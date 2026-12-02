@@ -28,10 +28,11 @@ import { createPhotoJob, markJobSucceeded } from "@/lib/services/photo-job.servi
 const PHOTOS_BUCKET = "photos";
 const SUBSCRIBE_TIMEOUT_MS = 5_000;
 const REALTIME_EVENT_TIMEOUT_MS = 10_000;
-// This smoke proves the Realtime + retention chain, not the FR-014 daily cap, so
-// it runs effectively uncapped. `admit_cloud_job`'s `p_cap` is int4 — stay well
-// inside 2147483647.
-const UNCAPPED = 1_000_000;
+// This smoke proves the Realtime + retention chain, not the FR-014 caps, so it
+// passes no env ceiling (the int4 maximum). The DATABASE caps still apply: the
+// stack's `cloud_settings` must be unpaused with room under every cap, or the
+// admission is declined and the reason is printed below.
+const NO_ENV_CEILING = 2147483647;
 
 function log(msg: string): void {
   // eslint-disable-next-line no-console
@@ -121,13 +122,16 @@ async function main(): Promise<void> {
       userId: user.id,
       fileExtension: "jpg",
       mimeType: "image/jpeg",
-      cap: UNCAPPED,
+      envCap: NO_ENV_CEILING,
     });
-    // Fail fast: `null` means the guarded write declined admission. At
-    // UNCAPPED that can only mean the function is missing or misbehaving —
-    // proceeding against a null would fail later with a confusing symptom.
-    if (!job) {
-      throw new Error(`createPhotoJob: admission declined at cap=${UNCAPPED} — check admit_cloud_job on this stack`);
+    // Fail fast on a declined admission, naming the reason so the operator knows
+    // which policy to check (paused / no_path → cloud_settings.paused and the
+    // active path; *_cap / *_budget → the caps and budgets in cloud_settings /
+    // cloud_paths). Proceeding would fail later with a confusing symptom.
+    if ("rejected" in job) {
+      throw new Error(
+        `createPhotoJob: admission declined (${job.rejected}) — check cloud_settings / cloud_paths on this stack`,
+      );
     }
     log(`  job.id=${job.jobId} sourcePath=${job.sourcePath}`);
 

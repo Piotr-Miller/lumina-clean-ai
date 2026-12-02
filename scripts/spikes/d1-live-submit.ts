@@ -25,10 +25,11 @@ const SAMPLE_IMAGE = process.argv[2] ?? "https://picsum.photos/seed/d1live/640/4
 const BUCKET = "photos";
 const POLL_MS = 2000;
 const MAX_WAIT_MS = 6 * 60 * 1000; // cold boot can be multi-minute (S-09)
-// This harness proves the live Replicate round trip, not the FR-014 daily cap,
-// so it runs effectively uncapped. `admit_cloud_job`'s `p_cap` is int4 — stay
-// well inside 2147483647.
-const UNCAPPED = 1_000_000;
+// This harness proves the live Replicate round trip, not the FR-014 caps, so it
+// passes no env ceiling (the int4 maximum). The DATABASE caps still apply: the
+// stack's `cloud_settings` must be unpaused with room under every cap, or the
+// admission is declined and the reason is printed below.
+const NO_ENV_CEILING = 2147483647;
 
 const admin = createClient(API_URL, SERVICE_ROLE_KEY, { auth: { persistSession: false } });
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -72,13 +73,15 @@ async function main() {
     userId,
     fileExtension: "jpg",
     mimeType: "image/jpeg",
-    cap: UNCAPPED,
+    envCap: NO_ENV_CEILING,
   });
-  // Fail fast: `null` means the guarded write declined admission. At UNCAPPED
-  // that can only mean admit_cloud_job is missing or misbehaving on this stack —
-  // destructuring a null here would abort with a far less useful message.
-  if (!created) {
-    throw new Error(`createPhotoJob: admission declined at cap=${UNCAPPED} — check admit_cloud_job on this stack`);
+  // Fail fast on a declined admission, naming the reason so the operator knows
+  // which policy to check (paused / no_path → cloud_settings.paused and the active
+  // path; *_cap / *_budget → the caps and budgets in cloud_settings / cloud_paths).
+  if ("rejected" in created) {
+    throw new Error(
+      `createPhotoJob: admission declined (${created.rejected}) — check cloud_settings / cloud_paths on this stack`,
+    );
   }
   const { jobId, uploadToken, sourcePath } = created;
   console.log(`job ${jobId} created (queued; webhook → /start fired). Uploading source now (racing /start)…`);

@@ -118,6 +118,17 @@ describe("submitCloudJob", () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
+  it("maps a 429 monthly_cap_reached from the route to the monthly message (no 'tomorrow') and never PUTs", async () => {
+    const fetchMock = vi.fn().mockResolvedValueOnce(jsonResponse({ error: { code: "monthly_cap_reached" } }, 429));
+    vi.stubGlobal("fetch", fetchMock);
+
+    await expect(submitCloudJob(jpeg())).rejects.toThrow(
+      "The monthly Cloud AI limit has been reached. Please use the Local engine until next month.",
+    );
+    expect(STRINGS.uploadErrors.route.monthly_cap_reached).not.toMatch(/tomorrow/i);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
   it("maps a 503 cloud_paused from the route to the pause message and never PUTs", async () => {
     const fetchMock = vi.fn().mockResolvedValueOnce(jsonResponse({ error: { code: "cloud_paused" } }, 503));
     vi.stubGlobal("fetch", fetchMock);

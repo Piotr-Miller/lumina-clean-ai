@@ -1,23 +1,18 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import {
-  countCloudJobsToday,
-  createPhotoJob,
-  isOverDailyCap,
-  sweepStalePendingJobsForOwner,
-} from "@/lib/services/photo-job.service";
+import { createPhotoJob, sweepStalePendingJobsForOwner } from "@/lib/services/photo-job.service";
 import { createPhotoJobRequestSchema } from "@/lib/services/photo-job.schema";
+import type { AdmissionRejection } from "@/types";
 
 /**
  * Env-free core of POST /api/enhance/cloud/create-job.
  *
- * Carries the full auth → parse → zod → sweep → cap fast path → guarded admission
+ * Carries the full auth → parse → zod → env pause → sweep → guarded admission
  * request→response sequence, but receives the already-built admin client and the
- * resolved cap as parameters instead of reading `astro:env/server`. Keeping this
- * module free of that build-time virtual import means Vitest can load it under
- * Node (Lesson #4) and drive the route-boundary contract with a stub admin
- * client — including the load-bearing reject-BEFORE-admission ordering of the
- * daily-cap fast path, and the 429 mapping of a declined guarded write
- * (PRD FR-014).
+ * raw env override as parameters instead of reading `astro:env/server`. Keeping
+ * this module free of that build-time virtual import means Vitest can load it
+ * under Node (Lesson #4) and drive the route-boundary contract with a stub admin
+ * client — including the env-0 pause answered before any database work, and the
+ * mapping of every admission reason onto its HTTP response (PRD FR-014).
  *
  * The thin route wrapper (`src/pages/api/enhance/cloud/create-job.ts`) owns the
  * env-coupled shell: reading the three `astro:env/server` values, the
@@ -40,10 +35,9 @@ export function json(body: unknown, status: number): Response {
 }
 
 /**
- * The ONE `daily_cap_reached` body. Two sites now return it — the handler's
- * non-authoritative pre-check and a decline from the guarded write in
- * `createPhotoJob` — and the user-facing contract must be byte-identical from
- * both, so it is written once here rather than duplicated at each return.
+ * The `daily_cap_reached` body: a daily job cap or a daily USD budget is used up,
+ * globally or on the active path. Byte-identical to the body clients have always
+ * received, so existing client copy keeps working.
  */
 const DAILY_CAP_REACHED_BODY = {
   error: {
@@ -53,11 +47,22 @@ const DAILY_CAP_REACHED_BODY = {
 } as const;
 
 /**
- * The kill-switch body. `cap = 0` is an operator pause (Cloud AI is held back
- * until a quality review passes), not a used-up day, so it must not tell the
- * user to come back tomorrow. It is a distinct code so the client can show its
- * own copy, and the ordinary `daily_cap_reached` contract stays byte-identical
- * for every `cap > 0`. Change `cloud-pause-message`.
+ * The `monthly_cap_reached` body: a monthly job cap or a monthly USD budget is
+ * used up. Its own code and copy, because "try again tomorrow" is wrong for a
+ * limit that resets on the first of the next UTC month.
+ */
+const MONTHLY_CAP_REACHED_BODY = {
+  error: {
+    code: "monthly_cap_reached",
+    message: "The monthly Cloud AI limit has been reached. Please use the Local engine until next month.",
+  },
+} as const;
+
+/**
+ * The pause body. A pause is an operator decision (env `CLOUD_DAILY_CAP=0`, the
+ * DB pause flag, a missing settings row, or no active Cloud AI path), not a
+ * used-up day, so it must not tell the user to come back tomorrow. Change
+ * `cloud-pause-message`.
  */
 const CLOUD_PAUSED_BODY = {
   error: {
@@ -66,6 +71,19 @@ const CLOUD_PAUSED_BODY = {
   },
 } as const;
 
+/** int4 maximum: the `p_env_cap` sent when no env override is configured, so the DB caps rule alone. */
+export const NO_ENV_CEILING = 2147483647;
+
+/** Every admission rejection onto its HTTP response. */
+const REJECTION_RESPONSES: Record<AdmissionRejection, { body: unknown; status: number }> = {
+  paused: { body: CLOUD_PAUSED_BODY, status: 503 },
+  no_path: { body: CLOUD_PAUSED_BODY, status: 503 },
+  daily_cap: { body: DAILY_CAP_REACHED_BODY, status: 429 },
+  daily_budget: { body: DAILY_CAP_REACHED_BODY, status: 429 },
+  monthly_cap: { body: MONTHLY_CAP_REACHED_BODY, status: 429 },
+  monthly_budget: { body: MONTHLY_CAP_REACHED_BODY, status: 429 },
+};
+
 export interface CreateCloudJobInput {
   /** Authoritative session user (`context.locals.user`); `null` for anonymous. */
   user: { id: string } | null;
@@ -73,8 +91,13 @@ export interface CreateCloudJobInput {
   request: Request;
   /** Service-role client (built via `createAdminClient`; bypasses RLS). */
   admin: SupabaseClient;
-  /** Resolved `CLOUD_DAILY_CAP`. `cap = 0` is the kill-switch: every submission gets 503 `cloud_paused`. */
-  cap: number;
+  /**
+   * The raw `CLOUD_DAILY_CAP` env override, `undefined` when unset. `0` pauses
+   * Cloud (503 `cloud_paused`, before any database work); a positive value is a
+   * ceiling on the database's global daily job cap; unset leaves the database
+   * caps in force alone.
+   */
+  envCap: number | undefined;
 }
 
 /**
@@ -87,7 +110,7 @@ export interface CreateCloudJobInput {
  * returned absolute `uploadUrl` (raw PUT) — this route never proxies them.
  */
 export async function createCloudJobResponse(input: CreateCloudJobInput): Promise<Response> {
-  const { user, request, admin, cap } = input;
+  const { user, request, admin, envCap } = input;
 
   if (!user) {
     return json({ error: { code: "unauthorized", message: "Sign in to use Cloud AI." } }, 401);
@@ -110,21 +133,20 @@ export async function createCloudJobResponse(input: CreateCloudJobInput): Promis
     );
   }
 
-  // Operator kill-switch: answer before any database work. The sweep exists to
-  // free cap slots and the count to compare against the cap; with a cap of 0
-  // neither can change the outcome. Auth and validation above still run first,
-  // so an anonymous caller keeps getting 401.
-  if (cap === 0) {
+  // Env kill-switch: answer before any database work. With env 0 neither the
+  // sweep nor the admission can change the outcome. Auth and validation above
+  // still run first, so an anonymous caller keeps getting 401.
+  if (envCap === 0) {
     return json(CLOUD_PAUSED_BODY, 503);
   }
 
   try {
     // Best-effort retention sweep (S-08 Phase 3): reclaim THIS caller's own
     // browser-closed stale jobs + their sources before doing new work. Runs
-    // BEFORE the cap count on purpose — flipping a pre-model abandoned row frees
-    // its daily-cap slot, so the subsequent count is more accurate. The helper is
-    // internally fail-safe; this guard is belt-and-suspenders so a sweep fault
-    // can never affect the cap check or createPhotoJob.
+    // BEFORE admission on purpose — flipping a pre-model abandoned row frees its
+    // cap slot and its cost estimate, so the admission count is more accurate.
+    // The helper is internally fail-safe; this guard is belt-and-suspenders so a
+    // sweep fault can never affect admission.
     try {
       await sweepStalePendingJobsForOwner(admin, user.id);
     } catch (sweepErr) {
@@ -135,36 +157,25 @@ export async function createCloudJobResponse(input: CreateCloudJobInput): Promis
       );
     }
 
-    // Global daily cap (PRD FR-014), part 1 of 2 — the NON-AUTHORITATIVE fast
-    // path. This count is an optimization, not the gate: it rejects an over-cap
-    // submission before any signed URL / storage / Replicate work, which is the
-    // PRD property worth keeping. It cannot be the invariant, because the count
-    // and the insert are two operations and nothing serializes them — N
-    // simultaneous requests at `count = cap - 1` all pass here. The enforcement
-    // point is the guarded write inside `createPhotoJob` below, which holds a
-    // transaction-scoped advisory lock across count-and-insert. `cap = 0` never
-    // reaches here (the kill-switch returns `cloud_paused` above). A count-query
-    // throw falls through to the outer catch → 500.
-    if (isOverDailyCap(await countCloudJobsToday(admin), cap)) {
-      return json(DAILY_CAP_REACHED_BODY, 429);
-    }
-
+    // THE admission gate, and the only one (PRD FR-014). `admit_cloud_job`
+    // checks the DB pause, the active path, and every job cap and USD budget —
+    // global and per path, per UTC day and month — inside one transaction-scoped
+    // advisory lock, and inserts the row only when every level admits. There is
+    // deliberately no JavaScript pre-check: a copy of four-level policy logic in
+    // JS would drift from the SQL, and a declined admission only costs an unused
+    // signed upload token. An RPC fault throws to the outer catch → 500.
     const result = await createPhotoJob(admin, {
       userId: user.id,
       fileExtension: parsed.data.fileExtension,
       mimeType: parsed.data.mimeType,
-      cap,
+      envCap: envCap ?? NO_ENV_CEILING,
       // S-12 Bread params (validated + bounded by the schema; undefined → defaults).
       gamma: parsed.data.gamma,
       strength: parsed.data.strength,
     });
-    // Part 2 of 2 — the ACTUAL FR-014 gate. `null` means the guarded write
-    // declined: the fast path above admitted this request, then the atomic
-    // count-and-insert found the cap already taken (a concurrent submission won,
-    // or the two clocks straddled UTC midnight). Same 429, same body — a race
-    // loser is rejected exactly like any other over-cap request.
-    if (result === null) {
-      return json(DAILY_CAP_REACHED_BODY, 429);
+    if ("rejected" in result) {
+      const { body, status } = REJECTION_RESPONSES[result.rejected];
+      return json(body, status);
     }
     return json(result, 200);
   } catch (err) {

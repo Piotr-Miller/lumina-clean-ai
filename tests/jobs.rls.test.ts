@@ -1,8 +1,9 @@
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { execFile } from "node:child_process";
+import { promisify } from "node:util";
+import { afterAll, afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createClient as createSupabaseClient, type SupabaseClient } from "@supabase/supabase-js";
 import {
   claimJobForProcessing,
-  countCloudJobsToday,
   createPhotoJob,
   markJobSucceeded,
   recordJobPrediction,
@@ -17,33 +18,7 @@ import type { CreatePhotoJobCommand, CreatePhotoJobResponse } from "@/types";
 import { supabaseAdmin, supabaseAnonKey, supabaseUrl } from "./env";
 import { createTestUser, deleteTestUser, type TestUser } from "./helpers/test-users";
 
-const PHOTOS_BUCKET = "photos";
-
-/**
- * "Effectively uncapped" sentinel for every `createPhotoJob` call that is SETUP
- * for a test about something else. `admit_cloud_job`'s `p_cap` is `integer`, so
- * this stays well inside int4 rather than reaching for a max-value constant.
- */
-const UNCAPPED = 1_000_000;
-
-/**
- * `createPhotoJob` returns `null` when the FR-014 guarded write declines
- * admission, so every call site now has to narrow. At `UNCAPPED` a decline can
- * only mean `admit_cloud_job` is missing or broken on this stack — it is never
- * the case under test — so throwing here turns that into one clear failure
- * instead of a `Cannot read properties of null` several lines later. Tests that
- * DO exercise a decline call `createPhotoJob` directly with a real cap.
- */
-async function createJobOrThrow(
-  cmd: Omit<CreatePhotoJobCommand, "cap">,
-  cap = UNCAPPED,
-): Promise<CreatePhotoJobResponse> {
-  const res = await createPhotoJob(supabaseAdmin, { ...cmd, cap });
-  if (!res) {
-    throw new Error(`createPhotoJob: guarded write declined admission at cap=${cap} — check admit_cloud_job`);
-  }
-  return res;
-}
+const execFileAsync = promisify(execFile);
 
 /**
  * The ONE transient failure this suite tolerates, matched narrowly on purpose.
@@ -117,6 +92,256 @@ function tinyJpegPayload(): Uint8Array {
     0xff,
     0xd9, // EOI
   ]);
+}
+
+const PHOTOS_BUCKET = "photos";
+
+/** int4 maximum: the `p_env_cap` a caller sends when no env override is configured. */
+const INT4_MAX = 2147483647;
+
+/** The admission lock key every admission and path edit takes (migration 20260828120000). */
+const ADMISSION_LOCK_KEY = 20260828140191n;
+
+// ---------------------------------------------------------------------------
+// Cloud AI policy fixtures
+// ---------------------------------------------------------------------------
+//
+// Since change `cloud-ai-paths-admin` the caps live in the database
+// (`cloud_settings`, `cloud_paths`), and the migration seeds them PAUSED. Every
+// test in this file therefore starts from a known policy baseline — unpaused,
+// Bread enabled and active, count caps far above anything a run creates, no
+// money budgets — so a test about something else is never declined. A test
+// about a limit overrides only the values it needs; the next `beforeEach` puts
+// the baseline back, and `afterAll` restores the migration's seed so a later
+// suite on the same stack meets the same state a fresh reset leaves.
+//
+// The job counts are GLOBAL (every user, every path), so a limit test derives
+// its cap from a freshly measured baseline (`readUsage`) rather than writing an
+// absolute — the same baseline-delta technique the S-16 tests used.
+
+const BASELINE_SETTINGS = {
+  paused: false,
+  global_daily_cap: 1_000_000,
+  global_monthly_cap: 1_000_000,
+  global_daily_budget_usd: null,
+  global_monthly_budget_usd: null,
+} as const;
+
+/** The migration's seed (20261127120000): paused, 3 a day, 90 a month, no budgets. */
+const SEED_SETTINGS = {
+  paused: true,
+  global_daily_cap: 3,
+  global_monthly_cap: 90,
+  global_daily_budget_usd: null,
+  global_monthly_budget_usd: null,
+} as const;
+
+/** Bread as the migration seeds it, which is also the baseline every test starts from. */
+const BREAD_BASELINE = {
+  enabled: true,
+  is_active: true,
+  daily_cap: null,
+  monthly_cap: null,
+  daily_budget_usd: null,
+  monthly_budget_usd: null,
+  est_cost_usd: 0.0011,
+} as const;
+
+async function setSettings(patch: Record<string, unknown>): Promise<void> {
+  const { data, error } = await withGatewayRetry(() =>
+    supabaseAdmin.from("cloud_settings").update(patch).eq("id", true).select("id"),
+  );
+  if (error) throw new Error(`setSettings(${JSON.stringify(patch)}): ${error.message}`);
+  // An update that matched nothing is not a success: every later admission
+  // would read `paused` and fail far from the cause.
+  if (data.length !== 1) {
+    throw new Error("setSettings: the cloud_settings row is missing on this stack — run `npx supabase db reset`");
+  }
+}
+
+async function setPath(id: string, patch: Record<string, unknown>): Promise<void> {
+  const { data, error } = await withGatewayRetry(() =>
+    supabaseAdmin.from("cloud_paths").update(patch).eq("id", id).select("id"),
+  );
+  if (error) throw new Error(`setPath(${id}, ${JSON.stringify(patch)}): ${error.message}`);
+  if (data.length !== 1) throw new Error(`setPath: no cloud_paths row with id ${id} on this stack`);
+}
+
+/** Put Bread back as the one active path, with the given settings. */
+async function applyPolicy(settings: Record<string, unknown>): Promise<void> {
+  // Any other path loses the active flag first: the partial unique index allows one.
+  const { error } = await withGatewayRetry(() =>
+    supabaseAdmin.from("cloud_paths").update({ is_active: false }).neq("id", "bread").eq("is_active", true),
+  );
+  if (error) throw new Error(`applyPolicy: clearing other active paths: ${error.message}`);
+  await setPath("bread", BREAD_BASELINE);
+  await setSettings(settings);
+}
+
+beforeEach(async () => {
+  await applyPolicy(BASELINE_SETTINGS);
+});
+
+afterAll(async () => {
+  await applyPolicy(SEED_SETTINGS);
+});
+
+/**
+ * Run ONE SQL statement as the database owner on the LOCAL stack, through the
+ * pinned Supabase CLI (`supabase db query --local`). Used only for fixtures the
+ * service role is deliberately not allowed to do — deleting the settings
+ * singleton, inserting or deleting a path, holding the admission lock from a
+ * separate transaction — on the ephemeral test database. `--local` targets the
+ * local container whatever the test env points at, and the CLI accepts a single
+ * statement per call. A failure throws with the CLI's own message.
+ */
+async function privilegedQuery<T = Record<string, unknown>>(sql: string): Promise<T[]> {
+  let stdout: string;
+  try {
+    ({ stdout } = await execFileAsync("npx", ["supabase", "db", "query", "--local", "-o", "json", sql], {
+      maxBuffer: 16 * 1024 * 1024,
+    }));
+  } catch (err) {
+    const e = err as { stderr?: string; message?: string };
+    // An empty stderr carries no diagnosis; fall back to the error's own message.
+    const stderr = e.stderr?.trim() ?? "";
+    throw new Error(`privilegedQuery failed for [${sql}]: ${stderr !== "" ? stderr : (e.message ?? String(err))}`);
+  }
+  const start = stdout.indexOf("{");
+  if (start < 0) {
+    // A data-changing statement prints its command tag (`DELETE 1`), not rows.
+    if (/^(INSERT|UPDATE|DELETE)\b/m.test(stdout)) return [];
+    throw new Error(`privilegedQuery: no JSON and no command tag in CLI output for [${sql}]: ${stdout}`);
+  }
+  return (JSON.parse(stdout.slice(start)) as { rows?: T[] }).rows ?? [];
+}
+
+interface UsageWindow {
+  jobs: number;
+  /** Estimated USD, a decimal string with scale 4. */
+  usd: string;
+}
+
+interface Usage {
+  as_of: string;
+  day_start: string;
+  month_start: string;
+  global: { day: UsageWindow; month: UsageWindow };
+  paths: Record<string, { day: UsageWindow; month: UsageWindow }>;
+}
+
+/** Counted jobs and estimated USD at one database as-of timestamp (`read_cloud_usage`). */
+async function readUsage(): Promise<Usage> {
+  const { data, error } = (await supabaseAdmin.rpc("read_cloud_usage")) as {
+    data: Usage | null;
+    error: { message: string } | null;
+  };
+  if (error || !data) throw new Error(`read_cloud_usage: ${error?.message ?? "no data"}`);
+  return data;
+}
+
+/** A scale-4 USD decimal string → integer ten-thousandths, so test arithmetic is exact. */
+function usdUnits(usd: string): bigint {
+  const [whole, frac = ""] = usd.split(".");
+  return BigInt(whole) * 10_000n + BigInt((frac + "0000").slice(0, 4));
+}
+
+/** Integer ten-thousandths → a scale-4 USD decimal string (PostgREST accepts it for `numeric`). */
+function usdString(units: bigint): string {
+  const whole = units / 10_000n;
+  const frac = (units % 10_000n).toString().padStart(4, "0");
+  return `${whole}.${frac}`;
+}
+
+interface AdmitResult {
+  data: string | null;
+  error: { message: string } | null;
+  jobId: string;
+}
+
+/**
+ * Invoke the guarded write directly. `envCap` defaults to the int4 maximum (no
+ * override); `null` is a first-class case — a null compared with `least()` or
+ * `>=` never branches, so a fall-through would admit every request.
+ */
+async function admit(
+  client: SupabaseClient,
+  userId: string,
+  opts: { envCap?: number | null; pathId?: string | null; jobId?: string } = {},
+): Promise<AdmitResult> {
+  const jobId = opts.jobId ?? crypto.randomUUID();
+  const result = (await client.rpc("admit_cloud_job", {
+    p_job_id: jobId,
+    p_user_id: userId,
+    p_source_path: `${userId}/${jobId}/source.jpg`,
+    p_gamma: 1.4,
+    p_strength: 0.15,
+    p_path_id: opts.pathId ?? null,
+    p_env_cap: opts.envCap === undefined ? INT4_MAX : opts.envCap,
+  })) as { data: string | null; error: { message: string } | null };
+  return { ...result, jobId };
+}
+
+async function jobExists(jobId: string): Promise<boolean> {
+  const { count, error } = await supabaseAdmin
+    .from("jobs")
+    .select("id", { count: "exact", head: true })
+    .eq("id", jobId);
+  expect(error).toBeNull();
+  return (count ?? 0) > 0;
+}
+
+/**
+ * Direct admin insert of job rows with a controlled status / prediction id /
+ * created_at / path / estimate — bypasses storage and admission so the counted-
+ * job predicate and the windows can be asserted in isolation. `source_path` is
+ * NOT NULL, so a placeholder is supplied.
+ */
+async function seedJobs(
+  userId: string,
+  count: number,
+  opts: {
+    status?: "queued" | "processing" | "succeeded" | "failed";
+    predictionId?: string | null;
+    createdAt?: string;
+    pathId?: string;
+    estCostUsd?: string;
+  } = {},
+): Promise<void> {
+  const rows = Array.from({ length: count }, () => {
+    const row: Record<string, unknown> = {
+      user_id: userId,
+      status: opts.status ?? "queued",
+      source_path: `${userId}/seed/source.jpg`,
+      replicate_prediction_id: opts.predictionId ?? null,
+    };
+    if (opts.createdAt) row.created_at = opts.createdAt;
+    if (opts.pathId) row.path_id = opts.pathId;
+    if (opts.estCostUsd) row.est_cost_usd = opts.estCostUsd;
+    return row;
+  });
+  const { error } = await withGatewayRetry(() => supabaseAdmin.from("jobs").insert(rows));
+  expect(error).toBeNull();
+}
+
+/** The instant one millisecond before `iso`, for "just before the boundary" fixtures. */
+function justBefore(iso: string): string {
+  return new Date(new Date(iso).getTime() - 1).toISOString();
+}
+
+/**
+ * Create a job through the full service for a test about something ELSE. Under
+ * the baseline policy a decline can only mean the policy fixtures or
+ * `admit_cloud_job` are broken on this stack — it is never the case under test —
+ * so throwing here turns that into one clear failure naming the reason instead
+ * of a `Cannot read properties` several lines later.
+ */
+async function createJobOrThrow(cmd: Omit<CreatePhotoJobCommand, "envCap">): Promise<CreatePhotoJobResponse> {
+  const res = await createPhotoJob(supabaseAdmin, { ...cmd, envCap: INT4_MAX });
+  if ("rejected" in res) {
+    throw new Error(`createPhotoJob: declined (${res.rejected}) under the baseline policy — check the fixtures`);
+  }
+  return res;
 }
 
 describe("public.jobs RLS + photo-job service", () => {
@@ -465,7 +690,7 @@ describe("public.jobs RLS + photo-job service", () => {
   });
 });
 
-describe("countCloudJobsToday (S-05 global daily-cap count)", () => {
+describe("read_cloud_usage (counted jobs and estimated USD)", () => {
   const created: TestUser[] = [];
 
   afterEach(async () => {
@@ -481,58 +706,50 @@ describe("countCloudJobsToday (S-05 global daily-cap count)", () => {
     return u;
   }
 
-  // Direct admin insert of a job row with a controlled status / prediction-id /
-  // created_at — bypasses the storage path so we can assert the count predicate
-  // in isolation. source_path is NOT NULL, so a placeholder is supplied.
-  async function seedJob(
-    userId: string,
-    status: "queued" | "processing" | "succeeded" | "failed",
-    replicatePredictionId: string | null,
-    createdAtIso?: string,
-  ): Promise<void> {
-    const row: Record<string, unknown> = {
-      user_id: userId,
-      status,
-      source_path: `${userId}/seed/source.jpg`,
-      replicate_prediction_id: replicatePredictionId,
-    };
-    if (createdAtIso) row.created_at = createdAtIso;
-    const { error } = await withGatewayRetry(() => supabaseAdmin.from("jobs").insert(row));
-    expect(error).toBeNull();
-  }
-
-  it("counts only billable jobs created today, excluding pre-model failures and earlier days", async () => {
-    const user = await makeUser("cap-count");
-
-    // The count is global; measure the delta so pre-existing rows don't break it.
-    const before = await countCloudJobsToday(supabaseAdmin);
-
+  it("counts only counted jobs created today, excluding pre-model failures and earlier days", async () => {
+    const user = await makeUser("usage-count");
+    const before = await readUsage();
     const yesterday = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
 
-    await seedJob(user.id, "queued", null); // billable (in flight)
-    await seedJob(user.id, "processing", "pred-a"); // billable (model started)
-    await seedJob(user.id, "succeeded", "pred-b"); // billable (completed)
-    await seedJob(user.id, "failed", "pred-c"); // billable (reached model, then failed)
-    await seedJob(user.id, "failed", null); // EXCLUDED (pre-model failure)
-    await seedJob(user.id, "queued", null, yesterday); // EXCLUDED (earlier UTC day)
+    await seedJobs(user.id, 1, { status: "queued" }); // counted (in flight: reserves its slot)
+    await seedJobs(user.id, 1, { status: "processing", predictionId: "pred-a" }); // counted
+    await seedJobs(user.id, 1, { status: "succeeded", predictionId: "pred-b" }); // counted
+    await seedJobs(user.id, 1, { status: "failed", predictionId: "pred-c" }); // counted: reached the model
+    await seedJobs(user.id, 1, { status: "failed", predictionId: null }); // EXCLUDED: pre-model failure
+    await seedJobs(user.id, 1, { status: "queued", createdAt: yesterday }); // EXCLUDED from today
 
-    const after = await countCloudJobsToday(supabaseAdmin);
-    expect(after - before).toBe(4);
+    const after = await readUsage();
+    expect(after.global.day.jobs - before.global.day.jobs).toBe(4);
+    expect(usdUnits(after.global.day.usd) - usdUnits(before.global.day.usd)).toBe(4n * 11n);
+    expect(after.paths.bread.day.jobs - before.paths.bread.day.jobs).toBe(4);
   });
 
-  it("returns the baseline (delta 0) when a user has only pre-model failures today", async () => {
-    const user = await makeUser("cap-count-zero");
-    const before = await countCloudJobsToday(supabaseAdmin);
+  it("releases the slot AND the estimate of a pre-model failure; a failure with a prediction id still counts", async () => {
+    const user = await makeUser("usage-failed");
+    const before = await readUsage();
 
-    await seedJob(user.id, "failed", null);
-    await seedJob(user.id, "failed", null);
+    await seedJobs(user.id, 2, { status: "failed", predictionId: null });
+    const mid = await readUsage();
+    expect(mid.global.day.jobs).toBe(before.global.day.jobs);
+    expect(mid.global.day.usd).toBe(before.global.day.usd);
 
-    const after = await countCloudJobsToday(supabaseAdmin);
-    expect(after - before).toBe(0);
+    await seedJobs(user.id, 1, { status: "failed", predictionId: "pred-billable" });
+    const after = await readUsage();
+    expect(after.global.day.jobs - mid.global.day.jobs).toBe(1);
+    expect(usdUnits(after.global.day.usd) - usdUnits(mid.global.day.usd)).toBe(11n);
+  });
+
+  it("reports every configured path, with zeros for an empty one, and USD as scale-4 strings", async () => {
+    const usage = await readUsage();
+    expect(Object.keys(usage.paths)).toContain("bread");
+    for (const w of [usage.global.day, usage.global.month, usage.paths.bread.day, usage.paths.bread.month]) {
+      expect(typeof w.jobs).toBe("number");
+      expect(w.usd).toMatch(/^\d+\.\d{4}$/);
+    }
   });
 });
 
-describe("admit_cloud_job (FR-014 guarded admission)", () => {
+describe("admit_cloud_job (FR-014 guarded admission, every level)", () => {
   const created: TestUser[] = [];
 
   afterEach(async () => {
@@ -548,117 +765,34 @@ describe("admit_cloud_job (FR-014 guarded admission)", () => {
     return u;
   }
 
-  // Same controlled-row seeder as the countCloudJobsToday block: a direct admin
-  // insert with an explicit status / prediction-id / created_at, bypassing the
-  // storage path so the RPC's predicate can be asserted in isolation.
-  async function seedJob(
-    userId: string,
-    status: "queued" | "processing" | "succeeded" | "failed",
-    replicatePredictionId: string | null,
-    createdAtIso?: string,
-  ): Promise<void> {
-    const row: Record<string, unknown> = {
-      user_id: userId,
-      status,
-      source_path: `${userId}/seed/source.jpg`,
-      replicate_prediction_id: replicatePredictionId,
-    };
-    if (createdAtIso) row.created_at = createdAtIso;
-    const { error } = await withGatewayRetry(() => supabaseAdmin.from("jobs").insert(row));
-    expect(error).toBeNull();
-  }
-
-  interface AdmitResult {
-    data: boolean | null;
-    error: { message: string } | null;
-  }
-
   /**
-   * Invoke the guarded write directly. `cap` is `number | null` on purpose — the
-   * null case is a first-class test (a plpgsql `IF NULL THEN` does not branch, so
-   * a fall-through would admit every request).
-   *
-   * The count is GLOBAL, so every cap below is derived from a freshly measured
-   * baseline (`countCloudJobsToday`) rather than written as an absolute — the same
-   * baseline-delta technique the countCloudJobsToday block uses.
+   * Discriminating probe for the EXECUTE grant ITSELF. A null env cap returns
+   * `paused` BEFORE the lock or any table, so under a leaked EXECUTE grant this
+   * call succeeds with `paused`; with the grant correctly absent it errors. An
+   * error-not-null assertion on a positive call cannot tell those apart, because
+   * the table grants would stop a leaked call further in.
    */
-  async function admit(
-    client: SupabaseClient,
-    userId: string,
-    cap: number | null,
-    jobId = crypto.randomUUID(),
-  ): Promise<AdmitResult & { jobId: string }> {
-    const result = (await client.rpc("admit_cloud_job", {
-      p_job_id: jobId,
-      p_user_id: userId,
-      p_source_path: `${userId}/${jobId}/source.jpg`,
-      p_gamma: 1.4,
-      p_strength: 0.15,
-      p_cap: cap,
-    })) as AdmitResult;
-    return { ...result, jobId };
-  }
-
-  async function jobExists(jobId: string): Promise<boolean> {
-    const { count, error } = await supabaseAdmin
-      .from("jobs")
-      .select("id", { count: "exact", head: true })
-      .eq("id", jobId);
-    expect(error).toBeNull();
-    return (count ?? 0) > 0;
-  }
-
-  /**
-   * Discriminating probe for the EXECUTE grant ITSELF.
-   *
-   * The positive-cap denial assertions below error under BOTH a correct grant
-   * model and a leaked one: with `execute` leaked, a `security invoker` call
-   * simply gets further before dying (`permission denied for table jobs` at the
-   * insert, or at the count for a role with no SELECT). An error-not-null
-   * assertion therefore cannot tell "execution was denied" apart from "execution
-   * was allowed and the table privileges saved us" — it stays green either way,
-   * which makes it a weak proof of the grant model it is supposed to prove.
-   *
-   * A negative cap returns `false` from the bad-cap guard BEFORE touching any
-   * table, so the only thing that can raise there is the missing EXECUTE grant.
-   * Measured on the local stack 2026-08-28: with `execute` granted to
-   * `authenticated` this returns `false` and no error; with the grant correctly
-   * absent it raises `permission denied for function admit_cloud_job`.
-   *
-   * Keep BOTH shapes: this one proves the grant, the positive-cap one proves the
-   * table-level backstop behind it.
-   */
-  async function expectExecuteDenied(client: SupabaseClient, userId: string): Promise<void> {
-    const { data, error } = await admit(client, userId, -1);
+  async function expectAdmitExecuteDenied(client: SupabaseClient, userId: string): Promise<void> {
+    const { data, error } = await admit(client, userId, { envCap: null });
     expect(error).not.toBeNull();
-    // Under a leaked EXECUTE grant this would be `false` — the bad-cap guard's
-    // return value — with no error at all.
-    expect(data).not.toBe(false);
+    expect(data).not.toBe("paused");
   }
 
-  it("admits and inserts a queued row while today's billable count is under the cap", async () => {
-    const user = await makeUser("admit-under");
-    const before = await countCloudJobsToday(supabaseAdmin);
+  // ---- the admitted shape ---------------------------------------------------
 
-    const { data, error, jobId } = await admit(supabaseAdmin, user.id, before + 1);
+  it("admits under every cap and inserts a queued row with the path and its cost snapshot", async () => {
+    const user = await makeUser("admit-under");
+    const before = await readUsage();
+
+    const { data, error, jobId } = await admit(supabaseAdmin, user.id);
     expect(error).toBeNull();
-    expect(data).toBe(true);
+    expect(data).toBe("admitted");
 
     const { data: row } = (await supabaseAdmin
       .from("jobs")
-      .select("id, user_id, status, source_path, gamma, strength, replicate_prediction_id")
+      .select("id, user_id, status, source_path, gamma, strength, replicate_prediction_id, path_id, est_cost_usd")
       .eq("id", jobId)
-      .single()) as {
-      data: {
-        id: string;
-        user_id: string;
-        status: string;
-        source_path: string;
-        gamma: number | null;
-        strength: number | null;
-        replicate_prediction_id: string | null;
-      } | null;
-    };
+      .single()) as { data: Record<string, unknown> | null };
     expect(row).toMatchObject({
       id: jobId,
       user_id: user.id,
@@ -667,156 +801,435 @@ describe("admit_cloud_job (FR-014 guarded admission)", () => {
       gamma: 1.4,
       strength: 0.15,
       replicate_prediction_id: null,
+      path_id: "bread",
+      est_cost_usd: 0.0011,
     });
 
-    expect(await countCloudJobsToday(supabaseAdmin)).toBe(before + 1);
+    const after = await readUsage();
+    expect(after.global.day.jobs).toBe(before.global.day.jobs + 1);
   });
 
-  it("admits the last slot and then rejects at exactly the cap, inserting nothing", async () => {
-    const user = await makeUser("admit-boundary");
-    const before = await countCloudJobsToday(supabaseAdmin);
-    const cap = before + 1;
+  // ---- daily job caps -------------------------------------------------------
 
-    const first = await admit(supabaseAdmin, user.id, cap);
-    expect(first.error).toBeNull();
-    expect(first.data).toBe(true);
+  it("admits the last global daily slot and then answers daily_cap, inserting nothing", async () => {
+    const user = await makeUser("admit-daily");
+    const { global } = await readUsage();
+    await setSettings({ global_daily_cap: global.day.jobs + 1 });
 
-    // The count is now exactly `cap`: `count >= cap` rejects, mirroring isOverDailyCap.
-    const second = await admit(supabaseAdmin, user.id, cap);
-    expect(second.error).toBeNull();
-    expect(second.data).toBe(false);
+    const first = await admit(supabaseAdmin, user.id);
+    expect(first).toMatchObject({ error: null, data: "admitted" });
+
+    const second = await admit(supabaseAdmin, user.id);
+    expect(second).toMatchObject({ error: null, data: "daily_cap" });
     expect(await jobExists(second.jobId)).toBe(false);
-
-    expect(await countCloudJobsToday(supabaseAdmin)).toBe(cap);
   });
 
-  it("rejects the first request when the cap is 0 (operator kill-switch)", async () => {
-    const user = await makeUser("admit-killswitch");
-    const before = await countCloudJobsToday(supabaseAdmin);
+  it("a positive env ceiling below the DB daily cap wins", async () => {
+    const user = await makeUser("admit-env-ceiling");
+    // At least one counted job today, so the ceiling below is positive (an env
+    // value of 0 is the pause, a different case).
+    await seedJobs(user.id, 1);
+    const { global } = await readUsage();
+    await setSettings({ global_daily_cap: global.day.jobs + 5 });
 
-    const { data, error, jobId } = await admit(supabaseAdmin, user.id, 0);
+    const { data, error, jobId } = await admit(supabaseAdmin, user.id, { envCap: global.day.jobs });
     expect(error).toBeNull();
-    expect(data).toBe(false);
+    expect(data).toBe("daily_cap");
     expect(await jobExists(jobId)).toBe(false);
-    expect(await countCloudJobsToday(supabaseAdmin)).toBe(before);
   });
 
-  it("fails closed on a null or negative cap, inserting nothing", async () => {
-    const user = await makeUser("admit-badcap");
-    const before = await countCloudJobsToday(supabaseAdmin);
+  it("a per-path daily cap of null is not enforced; 0 admits nothing on the path", async () => {
+    const user = await makeUser("admit-path-daily");
 
-    // `count >= NULL` is NULL and `IF NULL THEN` does not branch, so without the
-    // explicit guard this call would fall through to the insert and admit.
-    const nullCap = await admit(supabaseAdmin, user.id, null);
-    expect(nullCap.error).toBeNull();
-    expect(nullCap.data).toBe(false);
-    expect(await jobExists(nullCap.jobId)).toBe(false);
+    await setPath("bread", { daily_cap: null });
+    expect((await admit(supabaseAdmin, user.id)).data).toBe("admitted");
 
-    const negativeCap = await admit(supabaseAdmin, user.id, -1);
-    expect(negativeCap.error).toBeNull();
-    expect(negativeCap.data).toBe(false);
-    expect(await jobExists(negativeCap.jobId)).toBe(false);
-
-    expect(await countCloudJobsToday(supabaseAdmin)).toBe(before);
+    await setPath("bread", { daily_cap: 0 });
+    const zero = await admit(supabaseAdmin, user.id);
+    expect(zero).toMatchObject({ error: null, data: "daily_cap" });
+    expect(await jobExists(zero.jobId)).toBe(false);
   });
+
+  // ---- pause and fail-closed -----------------------------------------------
+
+  it("answers paused for env 0, null or negative, before any work, inserting nothing", async () => {
+    const user = await makeUser("admit-env-pause");
+    for (const envCap of [0, null, -1]) {
+      const { data, error, jobId } = await admit(supabaseAdmin, user.id, { envCap });
+      expect(error).toBeNull();
+      expect(data).toBe("paused");
+      expect(await jobExists(jobId)).toBe(false);
+    }
+  });
+
+  it("answers paused while the DB pause is on", async () => {
+    const user = await makeUser("admit-db-pause");
+    await setSettings({ paused: true });
+
+    const { data, error, jobId } = await admit(supabaseAdmin, user.id);
+    expect(error).toBeNull();
+    expect(data).toBe("paused");
+    expect(await jobExists(jobId)).toBe(false);
+  });
+
+  it("fails closed with paused when the settings row is missing, even with an active Bread and a positive env cap", async () => {
+    const user = await makeUser("admit-no-settings");
+    await privilegedQuery("delete from public.cloud_settings");
+    try {
+      const { data, error, jobId } = await admit(supabaseAdmin, user.id, { envCap: 1_000 });
+      expect(error).toBeNull();
+      expect(data).toBe("paused");
+      expect(await jobExists(jobId)).toBe(false);
+    } finally {
+      await privilegedQuery(
+        "insert into public.cloud_settings (global_daily_cap, global_monthly_cap, paused) values (3, 90, true)",
+      );
+    }
+  });
+
+  // ---- the active path ------------------------------------------------------
+
+  it("answers no_path when no path is active, or when an explicit id is not the active path", async () => {
+    const user = await makeUser("admit-no-path");
+
+    const wrongId = await admit(supabaseAdmin, user.id, { pathId: "gpt-image" });
+    expect(wrongId).toMatchObject({ error: null, data: "no_path" });
+    expect(await jobExists(wrongId.jobId)).toBe(false);
+
+    // An explicit id that IS the active path admits.
+    expect((await admit(supabaseAdmin, user.id, { pathId: "bread" })).data).toBe("admitted");
+
+    await setPath("bread", { is_active: false });
+    const none = await admit(supabaseAdmin, user.id);
+    expect(none).toMatchObject({ error: null, data: "no_path" });
+    expect(await jobExists(none.jobId)).toBe(false);
+  });
+
+  it("the database refuses an active path that is disabled", async () => {
+    const { error } = await supabaseAdmin.from("cloud_paths").update({ enabled: false }).eq("id", "bread");
+    expect(error).not.toBeNull();
+    expect(error?.message).toMatch(/cloud_paths_active_is_enabled/);
+
+    const { data } = (await supabaseAdmin
+      .from("cloud_paths")
+      .select("enabled, is_active")
+      .eq("id", "bread")
+      .single()) as {
+      data: { enabled: boolean; is_active: boolean } | null;
+    };
+    expect(data).toEqual({ enabled: true, is_active: true });
+  });
+
+  // ---- monthly job caps -----------------------------------------------------
+
+  it("answers monthly_cap when rows dated earlier in the same UTC month use up the monthly cap", async () => {
+    const user = await makeUser("admit-monthly");
+    const before = await readUsage();
+    // Dated at the very start of this UTC month — on any day but the 1st, that
+    // is before today, so only the MONTHLY window can see it.
+    await seedJobs(user.id, 1, { createdAt: before.month_start });
+    await setSettings({ global_monthly_cap: before.global.month.jobs + 1 });
+
+    const { data, error, jobId } = await admit(supabaseAdmin, user.id);
+    expect(error).toBeNull();
+    expect(data).toBe("monthly_cap");
+    expect(await jobExists(jobId)).toBe(false);
+  });
+
+  it("answers monthly_cap at a per-path monthly cap", async () => {
+    const user = await makeUser("admit-path-monthly");
+    const { paths } = await readUsage();
+    await setPath("bread", { monthly_cap: paths.bread.month.jobs });
+
+    const { data, jobId } = await admit(supabaseAdmin, user.id);
+    expect(data).toBe("monthly_cap");
+    expect(await jobExists(jobId)).toBe(false);
+  });
+
+  // ---- windows --------------------------------------------------------------
+
+  it("puts a row at 00:00:00 UTC in the new day and one just before it in the previous day", async () => {
+    const user = await makeUser("admit-day-boundary");
+    const before = await readUsage();
+    await seedJobs(user.id, 1, { createdAt: before.day_start }); // today
+    await seedJobs(user.id, 1, { createdAt: justBefore(before.day_start) }); // yesterday
+    // Room for exactly one more today: true only if the 00:00 row counts and the
+    // earlier one does not.
+    await setSettings({ global_daily_cap: before.global.day.jobs + 2 });
+
+    expect((await admit(supabaseAdmin, user.id)).data).toBe("admitted");
+    expect((await admit(supabaseAdmin, user.id)).data).toBe("daily_cap");
+  });
+
+  it("puts a row at the first instant of the UTC month in the new month and one just before it in the previous month", async () => {
+    const user = await makeUser("admit-month-boundary");
+    const before = await readUsage();
+    await seedJobs(user.id, 1, { createdAt: before.month_start }); // this month
+    await seedJobs(user.id, 1, { createdAt: justBefore(before.month_start) }); // last month
+    await setSettings({ global_monthly_cap: before.global.month.jobs + 2 });
+
+    expect((await admit(supabaseAdmin, user.id)).data).toBe("admitted");
+    expect((await admit(supabaseAdmin, user.id)).data).toBe("monthly_cap");
+  });
+
+  it("dates the row with a timestamp taken AFTER the admission lock, not at transaction start", async () => {
+    const user = await makeUser("admit-post-lock-ts");
+    // Hold the admission lock from a separate transaction. `ts` is read after
+    // the sleep, i.e. just before that transaction commits and releases the lock.
+    const holder = privilegedQuery<{ ts: string }>(
+      `with l as materialized (select pg_advisory_xact_lock(${ADMISSION_LOCK_KEY}) as x), ` +
+        "s as materialized (select pg_sleep(6) as y from l), " +
+        "t as materialized (select clock_timestamp() as ts from s) select ts from t",
+    );
+    // Wait until the holder really has the lock before submitting.
+    let held = false;
+    for (let i = 0; i < 20 && !held; i += 1) {
+      const rows = await privilegedQuery<{ n: number }>(
+        "select count(*)::int as n from pg_locks where locktype = 'advisory' and granted " +
+          `and classid::bigint = (${ADMISSION_LOCK_KEY} >> 32) and objid::bigint = (${ADMISSION_LOCK_KEY} & 4294967295)`,
+      );
+      held = (rows[0]?.n ?? 0) > 0;
+    }
+    expect(held).toBe(true);
+
+    // This call starts its transaction now, then blocks on the lock.
+    const admitted = await admit(supabaseAdmin, user.id);
+    const [{ ts }] = await holder;
+    expect(admitted).toMatchObject({ error: null, data: "admitted" });
+
+    // A row dated at transaction start (`now()`) would be EARLIER than `ts`.
+    const rows = await privilegedQuery<{ after_release: boolean }>(
+      `select created_at >= '${ts}'::timestamptz as after_release from public.jobs where id = '${admitted.jobId}'`,
+    );
+    expect(rows).toEqual([{ after_release: true }]);
+  });
+
+  // ---- money ----------------------------------------------------------------
+
+  it("admits when estimated usage + estimate equals the daily budget, and answers daily_budget one cent over", async () => {
+    const user = await makeUser("admit-daily-budget");
+    await setPath("bread", { est_cost_usd: "0.0500" });
+
+    const before = usdUnits((await readUsage()).global.day.usd);
+    await setSettings({ global_daily_budget_usd: usdString(before + 500n) });
+    expect((await admit(supabaseAdmin, user.id)).data).toBe("admitted");
+
+    const now = usdUnits((await readUsage()).global.day.usd);
+    expect(now).toBe(before + 500n);
+    // usage + estimate = budget + one cent.
+    await setSettings({ global_daily_budget_usd: usdString(now + 500n - 100n) });
+    const over = await admit(supabaseAdmin, user.id);
+    expect(over).toMatchObject({ error: null, data: "daily_budget" });
+    expect(await jobExists(over.jobId)).toBe(false);
+  });
+
+  it("admits at exactly the monthly budget and answers monthly_budget one cent over", async () => {
+    const user = await makeUser("admit-monthly-budget");
+    await setPath("bread", { est_cost_usd: "0.0500" });
+
+    const before = usdUnits((await readUsage()).paths.bread.month.usd);
+    await setPath("bread", { monthly_budget_usd: usdString(before + 500n) });
+    expect((await admit(supabaseAdmin, user.id)).data).toBe("admitted");
+
+    const now = usdUnits((await readUsage()).paths.bread.month.usd);
+    await setPath("bread", { monthly_budget_usd: usdString(now + 500n - 100n) });
+    const over = await admit(supabaseAdmin, user.id);
+    expect(over).toMatchObject({ error: null, data: "monthly_budget" });
+    expect(await jobExists(over.jobId)).toBe(false);
+  });
+
+  it("answers monthly_cap, not daily_budget, when the daily money and the monthly count are both used up", async () => {
+    const user = await makeUser("admit-order");
+    const usage = await readUsage();
+    await setSettings({
+      global_daily_budget_usd: usage.global.day.usd, // usage + 0.0011 > budget
+      global_monthly_cap: usage.global.month.jobs, // count >= cap
+    });
+
+    const { data, jobId } = await admit(supabaseAdmin, user.id);
+    expect(data).toBe("monthly_cap");
+    expect(await jobExists(jobId)).toBe(false);
+  });
+
+  it("keeps the snapshotted est_cost_usd when the path's estimate is edited after admission", async () => {
+    const user = await makeUser("admit-snapshot");
+    // An estimate unlike the column default (0.0011), so a row that took the
+    // default instead of the path's estimate is caught too.
+    await setPath("bread", { est_cost_usd: "0.0500" });
+    const { jobId, data } = await admit(supabaseAdmin, user.id);
+    expect(data).toBe("admitted");
+
+    await setPath("bread", { est_cost_usd: "0.2500" });
+
+    const { data: row } = (await supabaseAdmin.from("jobs").select("est_cost_usd").eq("id", jobId).single()) as {
+      data: { est_cost_usd: number } | null;
+    };
+    expect(row?.est_cost_usd).toBe(0.05);
+  });
+
+  describe("on a temporary path with no jobs", () => {
+    const TEMP = "it-temp-path";
+
+    beforeEach(async () => {
+      await privilegedQuery(
+        "insert into public.cloud_paths (id, label, enabled, is_active, est_cost_usd) " +
+          `values ('${TEMP}', 'Integration temp', true, false, 0.0011) on conflict (id) do nothing`,
+      );
+      // Activate it in two statements, as update_cloud_path does.
+      await setPath("bread", { is_active: false });
+      await setPath(TEMP, { is_active: true });
+    });
+
+    afterEach(async () => {
+      await applyPolicy(BASELINE_SETTINGS);
+      await privilegedQuery(`delete from public.jobs where path_id = '${TEMP}'`);
+      await privilegedQuery(`delete from public.cloud_paths where id = '${TEMP}'`);
+    });
+
+    it("an empty window starts at zero: estimate equal to the path budget admits once", async () => {
+      const user = await makeUser("admit-empty-window");
+      await setPath(TEMP, { daily_budget_usd: "0.0011" });
+
+      expect((await admit(supabaseAdmin, user.id)).data).toBe("admitted");
+      expect((await admit(supabaseAdmin, user.id)).data).toBe("daily_budget");
+    });
+
+    it("an estimate of 0 against a budget of 0 admits", async () => {
+      const user = await makeUser("admit-zero-zero");
+      await setPath(TEMP, { est_cost_usd: "0.0000", daily_budget_usd: "0.0000", monthly_budget_usd: "0.0000" });
+
+      const { data, jobId } = await admit(supabaseAdmin, user.id);
+      expect(data).toBe("admitted");
+      const { data: row } = (await supabaseAdmin.from("jobs").select("path_id").eq("id", jobId).single()) as {
+        data: { path_id: string } | null;
+      };
+      expect(row?.path_id).toBe(TEMP);
+    });
+  });
+
+  // ---- billable predicate under admission ----------------------------------
 
   it("does not let a pre-model failure consume a slot", async () => {
     const user = await makeUser("admit-premodel-fail");
-    const before = await countCloudJobsToday(supabaseAdmin);
+    const { global } = await readUsage();
+    await seedJobs(user.id, 1, { status: "failed", predictionId: null });
+    await setSettings({ global_daily_cap: global.day.jobs + 1 });
 
-    // `failed` with no prediction id never reached Replicate, so it cost nothing.
-    await seedJob(user.id, "failed", null);
-
-    // The cap sits exactly one above the baseline, so this admits ONLY if the
-    // seeded row was excluded from the count.
-    const { data, error } = await admit(supabaseAdmin, user.id, before + 1);
-    expect(error).toBeNull();
-    expect(data).toBe(true);
+    expect((await admit(supabaseAdmin, user.id)).data).toBe("admitted");
   });
 
   it("lets a failed job that reached the model consume a slot", async () => {
     const user = await makeUser("admit-postmodel-fail");
-    const before = await countCloudJobsToday(supabaseAdmin);
+    const { global } = await readUsage();
+    await seedJobs(user.id, 1, { status: "failed", predictionId: "pred-billable" });
+    await setSettings({ global_daily_cap: global.day.jobs + 1 });
 
-    // `failed` WITH a prediction id did invoke the model — it is billable.
-    await seedJob(user.id, "failed", "pred-billable");
-
-    const { data, error, jobId } = await admit(supabaseAdmin, user.id, before + 1);
-    expect(error).toBeNull();
-    expect(data).toBe(false);
+    const { data, jobId } = await admit(supabaseAdmin, user.id);
+    expect(data).toBe("daily_cap");
     expect(await jobExists(jobId)).toBe(false);
   });
 
-  it("does not count rows created on an earlier UTC day", async () => {
-    const user = await makeUser("admit-yesterday");
-    const before = await countCloudJobsToday(supabaseAdmin);
+  // ---- grants ---------------------------------------------------------------
 
-    const yesterday = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
-    await seedJob(user.id, "queued", null, yesterday);
-
-    const { data, error } = await admit(supabaseAdmin, user.id, before + 1);
-    expect(error).toBeNull();
-    expect(data).toBe(true);
-  });
-
-  it("is not executable by anon and inserts nothing", async () => {
+  it("anon cannot execute any of the three RPCs or read either policy table", async () => {
     const user = await makeUser("admit-deny-anon");
     const anon = createSupabaseClient(supabaseUrl, supabaseAnonKey);
-    const before = await countCloudJobsToday(supabaseAdmin);
+    const before = await readUsage();
 
-    // Assert "errored and no row appeared" rather than a specific PostgREST code:
-    // a missing EXECUTE grant and an unexposed function deny with different
-    // shapes, and either is a pass.
-    const { data, error, jobId } = await admit(anon, user.id, before + 1);
-    expect(error).not.toBeNull();
-    expect(data).not.toBe(true);
-    expect(await jobExists(jobId)).toBe(false);
-    expect(await countCloudJobsToday(supabaseAdmin)).toBe(before);
+    const positive = await admit(anon, user.id);
+    expect(positive.error).not.toBeNull();
+    expect(positive.data).not.toBe("admitted");
+    expect(await jobExists(positive.jobId)).toBe(false);
+    await expectAdmitExecuteDenied(anon, user.id);
 
-    await expectExecuteDenied(anon, user.id);
+    expect((await anon.rpc("read_cloud_usage")).error).not.toBeNull();
+    expect((await anon.rpc("update_cloud_path", updateBreadArgs())).error).not.toBeNull();
+    expect((await anon.from("cloud_settings").select("*")).error).not.toBeNull();
+    expect((await anon.from("cloud_paths").select("*")).error).not.toBeNull();
+
+    expect((await readUsage()).global.day.jobs).toBe(before.global.day.jobs);
   });
 
-  it("is not executable by an authenticated user and inserts nothing", async () => {
+  it("an authenticated user cannot execute any of the three RPCs or read either policy table", async () => {
     const user = await makeUser("admit-deny-user");
-    const before = await countCloudJobsToday(supabaseAdmin);
+    const before = await readUsage();
 
-    const { data, error, jobId } = await admit(user.client, user.id, before + 1);
-    expect(error).not.toBeNull();
-    expect(data).not.toBe(true);
-    expect(await jobExists(jobId)).toBe(false);
-    expect(await countCloudJobsToday(supabaseAdmin)).toBe(before);
+    const positive = await admit(user.client, user.id);
+    expect(positive.error).not.toBeNull();
+    expect(positive.data).not.toBe("admitted");
+    expect(await jobExists(positive.jobId)).toBe(false);
+    await expectAdmitExecuteDenied(user.client, user.id);
 
-    await expectExecuteDenied(user.client, user.id);
+    // A leaked EXECUTE on read_cloud_usage would SUCCEED for an authenticated
+    // user (they can SELECT their own jobs), so an error here is the grant.
+    const usage = await user.client.rpc("read_cloud_usage");
+    expect(usage.error).not.toBeNull();
+    expect(usage.error?.message).toMatch(/permission denied for function/);
+    const edit = await user.client.rpc("update_cloud_path", updateBreadArgs());
+    expect(edit.error).not.toBeNull();
+    expect(edit.error?.message).toMatch(/permission denied for function/);
+    expect((await user.client.from("cloud_settings").select("*")).error).not.toBeNull();
+    expect((await user.client.from("cloud_paths").select("*")).error).not.toBeNull();
+
+    expect((await readUsage()).global.day.jobs).toBe(before.global.day.jobs);
+  });
+
+  it("service_role can read and update both policy tables and execute all three RPCs", async () => {
+    const user = await makeUser("admit-service-role");
+
+    const settings = await supabaseAdmin.from("cloud_settings").select("*");
+    expect(settings.error).toBeNull();
+    expect(settings.data).toHaveLength(1);
+    const paths = await supabaseAdmin.from("cloud_paths").select("*");
+    expect(paths.error).toBeNull();
+    expect((paths.data ?? []).map((p: { id: string }) => p.id)).toContain("bread");
+
+    await setSettings({ global_monthly_cap: 1_000_000 });
+    await setPath("bread", { label: "Bread (Replicate)" });
+
+    expect((await supabaseAdmin.rpc("read_cloud_usage")).error).toBeNull();
+    const edit = await supabaseAdmin.rpc("update_cloud_path", updateBreadArgs());
+    expect(edit).toMatchObject({ error: null, data: "updated" });
+    expect((await admit(supabaseAdmin, user.id)).data).toBe("admitted");
   });
 });
 
+/** `update_cloud_path` arguments that restate Bread's baseline (a no-op edit). */
+function updateBreadArgs(): Record<string, unknown> {
+  return {
+    p_path_id: "bread",
+    p_admin: null,
+    p_enabled: true,
+    p_activate: false,
+    p_daily_cap: null,
+    p_monthly_cap: null,
+    p_daily_budget_usd: null,
+    p_monthly_budget_usd: null,
+    p_est_cost_usd: 0.0011,
+  };
+}
+
 /**
- * FR-014 at the CONCURRENT boundary — the claim the whole change exists for.
+ * FR-014 at the CONCURRENT boundary — the claim the whole gate exists for.
  *
- * Three tests, three DIFFERENT claims, deliberately not merged. The shipped racy
- * code would have passed a "the cap is checked" assertion, which is how the race
- * survived three slices.
+ * Distinct claims, deliberately not merged. The 2026-08 racy code would have
+ * passed a "the cap is checked" assertion, which is how the race survived three
+ * slices.
  *
- * Each was calibrated against a deliberately lock-less build of
- * `admit_cloud_job` (the real function with `pg_advisory_xact_lock` removed and
- * nothing else changed) on 2026-08-28/29 — first a standalone 10-round probe,
- * then these tests themselves, 3 runs:
+ * Calibrated on 2026-12-02 against a deliberately lock-less build of the
+ * CURRENT text-returning `admit_cloud_job` (migration 20261127120000 with the
+ * `pg_advisory_xact_lock` line removed, nothing else changed), applied to the
+ * local stack and then restored by `supabase db reset`:
  *
- *   | fan-out shape      | probe, 10 rounds | these tests, 3 runs |
- *   | ------------------ | ---------------- | ------------------- |
- *   | RPC-layer (warmed) | detected 10/10   | FAILED 3/3          |
- *   | service-layer      | detected 7/10    | FAILED 1/3          |
- *   | route-layer        | not probed       | FAILED 2/3          |
+ *   | oracle (RPC-layer, warmed) | lock-less build, 10 runs | real function, 10 runs |
+ *   | -------------------------- | ------------------------ | ---------------------- |
+ *   | last free count slot       | FAILED 10/10 (3–8 won)   | passed 10/10           |
+ *   | last money slot            | FAILED 10/10 (4–8 won)   | passed 10/10           |
  *
- * Against the REAL function all three pass — 10/10 probe rounds and every suite
- * run — so none of them carries a false positive.
- *
- * That measurement is why the RPC-layer test — not the service-layer one — is
- * labelled the oracle. The plan expected the service-layer fan-out to be it, on
- * the reasoning that every call reaches the RPC. Every call does; they just do
- * not ARRIVE together, because each `createPhotoJob` awaits a signed-URL mint
- * first and that storage round-trip staggers them past each other's window. A
- * 7-in-10 oracle is a coin flip on the one property this change exists to prove.
+ * The S-16 calibration of the boolean function (2026-08-28/29) found the
+ * RPC-layer fan-out the only reliable detector; the service-layer one staggers
+ * on the signed-URL mint ahead of each RPC and detected a lock-less function in
+ * only 7 of 10 rounds, so it and the route-layer test stay corroboration.
  */
 describe("FR-014 concurrent admission (guarded write under fan-out)", () => {
   const created: TestUser[] = [];
@@ -836,14 +1249,15 @@ describe("FR-014 concurrent admission (guarded write under fan-out)", () => {
 
   const FANOUT = 8;
 
-  function admitRpc(userId: string, cap: number, jobId: string) {
+  function admitRpc(userId: string, envCap: number, jobId: string) {
     return supabaseAdmin.rpc("admit_cloud_job", {
       p_job_id: jobId,
       p_user_id: userId,
       p_source_path: `${userId}/${jobId}/source.jpg`,
       p_gamma: null,
       p_strength: null,
-      p_cap: cap,
+      p_path_id: null,
+      p_env_cap: envCap,
     });
   }
 
@@ -856,45 +1270,64 @@ describe("FR-014 concurrent admission (guarded write under fan-out)", () => {
     return count ?? 0;
   }
 
-  it("admits exactly one of 8 simultaneous admissions at the last free slot (atomicity oracle)", async () => {
-    const user = await makeUser("fanout-rpc");
-
-    // Warm the PostgREST connection pool BEFORE measuring. This is load-bearing,
-    // not hygiene: on a cold pool the first requests of a run open connections
-    // one at a time, which staggers the fan-out and makes even a lock-less
-    // function return a single winner — a false pass on the only test that can
-    // catch a non-atomic admission. `p_cap = 0` always declines and inserts
-    // nothing, so warming cannot move the baseline measured below.
-    const warmup = await Promise.all(Array.from({ length: FANOUT }, () => admitRpc(user.id, 0, crypto.randomUUID())));
-    // Assert the warm-up actually ran. If these calls silently errored — a
-    // revoked grant, a dropped function — the pool would still be cold and the
-    // measurement below would be the very false pass the warm-up exists to
-    // prevent, with nothing in the output saying so.
+  /**
+   * Warm the PostgREST connection pool BEFORE measuring. Load-bearing, not
+   * hygiene: on a cold pool the first requests open connections one at a time,
+   * which staggers the fan-out and makes even a lock-less function return a
+   * single winner — a false pass on the only test that can catch a non-atomic
+   * admission. `p_env_cap = 0` answers `paused` before any table, so warming
+   * cannot move the usage measured afterwards. The warm-up is asserted: a
+   * silently failing warm-up would leave the pool cold with nothing saying so.
+   */
+  async function warmPool(userId: string): Promise<void> {
+    const warmup = await Promise.all(Array.from({ length: FANOUT }, () => admitRpc(userId, 0, crypto.randomUUID())));
     expect(warmup.filter((r) => r.error !== null)).toHaveLength(0);
-    expect(warmup.filter((r) => r.data === false)).toHaveLength(FANOUT);
+    expect(warmup.filter((r) => r.data === "paused")).toHaveLength(FANOUT);
+  }
 
-    const baseline = await countCloudJobsToday(supabaseAdmin);
+  it("admits exactly one of 8 simultaneous admissions at the last free count slot (atomicity oracle)", async () => {
+    const user = await makeUser("fanout-rpc");
+    await warmPool(user.id);
+
+    const { global } = await readUsage();
     // Exactly one slot left: `count >= cap` must reject everything after the winner.
-    const cap = baseline + 1;
+    await setSettings({ global_daily_cap: global.day.jobs + 1 });
 
     const jobIds = Array.from({ length: FANOUT }, () => crypto.randomUUID());
-    const results = await Promise.all(jobIds.map((jobId) => admitRpc(user.id, cap, jobId)));
+    const results = await Promise.all(jobIds.map((jobId) => admitRpc(user.id, INT4_MAX, jobId)));
 
     expect(results.filter((r) => r.error !== null)).toHaveLength(0);
-    // THE oracle. Against the lock-less build this reads 8 (or 6, or 2) here.
-    expect(results.filter((r) => r.data === true)).toHaveLength(1);
+    // THE oracle. Against the lock-less build this read 3 to 8, in 10 of 10 runs.
+    expect(results.filter((r) => r.data === "admitted")).toHaveLength(1);
+    expect(results.filter((r) => r.data === "daily_cap")).toHaveLength(FANOUT - 1);
     // …and the losers wrote nothing. The row count is the invariant, not the
-    // return value: a function that returned `false` and inserted anyway would
-    // satisfy the assertion above and still overshoot the cap. Scoped to this
-    // test's own user so a concurrent suite on the shared stack cannot perturb it.
+    // return value. Scoped to this test's own user.
     expect(await rowsOwnedBy(user.id)).toBe(1);
-    expect(await countCloudJobsToday(supabaseAdmin)).toBe(cap);
+  });
+
+  it("admits exactly one of 8 simultaneous admissions at the last money slot (money oracle)", async () => {
+    const user = await makeUser("fanout-money");
+    await warmPool(user.id);
+
+    await setPath("bread", { est_cost_usd: "0.0500" });
+    const usd = usdUnits((await readUsage()).global.day.usd);
+    // Exactly one estimate of room under the daily budget; counts stay ample.
+    await setSettings({ global_daily_budget_usd: usdString(usd + 500n) });
+
+    const jobIds = Array.from({ length: FANOUT }, () => crypto.randomUUID());
+    const results = await Promise.all(jobIds.map((jobId) => admitRpc(user.id, INT4_MAX, jobId)));
+
+    expect(results.filter((r) => r.error !== null)).toHaveLength(0);
+    // Against the lock-less build this read 4 to 8, in 10 of 10 runs.
+    expect(results.filter((r) => r.data === "admitted")).toHaveLength(1);
+    expect(results.filter((r) => r.data === "daily_budget")).toHaveLength(FANOUT - 1);
+    expect(await rowsOwnedBy(user.id)).toBe(1);
   });
 
   it("admits at most one of 8 simultaneous createPhotoJob calls (service composition)", async () => {
     const user = await makeUser("fanout-service");
-    const baseline = await countCloudJobsToday(supabaseAdmin);
-    const cap = baseline + 1;
+    const { global } = await readUsage();
+    await setSettings({ global_daily_cap: global.day.jobs + 1 });
 
     const results = await Promise.all(
       Array.from({ length: FANOUT }, () =>
@@ -902,26 +1335,23 @@ describe("FR-014 concurrent admission (guarded write under fan-out)", () => {
           userId: user.id,
           fileExtension: "jpg",
           mimeType: "image/jpeg",
-          cap,
+          envCap: INT4_MAX,
         }),
       ),
     );
 
     // What this proves: `createPhotoJob` routes admission through the guarded
-    // write and hands back `null` — not a job with no row — for every loser.
-    // What it does NOT prove: that all eight contended at the database gate. The
-    // signed-URL mint ahead of each RPC staggers them, so this shape detected a
-    // lock-less function in only 7 of 10 calibration rounds. The atomicity claim
-    // belongs to the RPC-layer test above; this one is corroboration.
-    expect(results.filter((r) => r !== null)).toHaveLength(1);
+    // write and hands back `{ rejected }` — not a job with no row — for every
+    // loser. The atomicity claim belongs to the RPC-layer oracle above.
+    expect(results.filter((r) => !("rejected" in r))).toHaveLength(1);
+    expect(results.filter((r) => "rejected" in r && r.rejected === "daily_cap")).toHaveLength(FANOUT - 1);
     expect(await rowsOwnedBy(user.id)).toBe(1);
-    expect(await countCloudJobsToday(supabaseAdmin)).toBe(cap);
   });
 
   it("returns exactly one 200 and seven 429s for 8 simultaneous route calls (outcome composition)", async () => {
     const user = await makeUser("fanout-route");
-    const baseline = await countCloudJobsToday(supabaseAdmin);
-    const cap = baseline + 1;
+    const { global } = await readUsage();
+    await setSettings({ global_daily_cap: global.day.jobs + 1 });
 
     const responses = await Promise.all(
       Array.from({ length: FANOUT }, () =>
@@ -933,30 +1363,94 @@ describe("FR-014 concurrent admission (guarded write under fan-out)", () => {
             body: JSON.stringify({ fileExtension: "jpg", mimeType: "image/jpeg" }),
           }),
           admin: supabaseAdmin,
-          cap,
+          envCap: undefined,
         }),
       ),
     );
     const statuses = responses.map((r) => r.status);
 
-    // What this proves: the ROUTE composes into the right outcome, and every
-    // loser gets the cap contract rather than a 500 or a second 200.
+    // Every request now reaches the database gate (there is no JS pre-check), so
+    // every loser gets the cap contract from the guarded write itself.
     expect(statuses.filter((status) => status === 200)).toHaveLength(1);
     expect(statuses.filter((status) => status === 429)).toHaveLength(FANOUT - 1);
     expect(await rowsOwnedBy(user.id)).toBe(1);
-
-    // What it does NOT prove: that all eight contended at `admit_cloud_job`. Each
-    // request runs a sweep and the fast-path count first, so a later one may
-    // observe the winner's committed row and 429 from the pre-check without ever
-    // reaching the guarded write. It still has teeth as a regression test: under
-    // the pre-change code all eight counts resolved before any insert committed,
-    // so this returned eight 200s.
     const bodies = await Promise.all(
       responses.filter((r) => r.status === 429).map((r) => r.json() as Promise<{ error?: { code?: string } }>),
     );
     for (const body of bodies) {
       expect(body.error?.code).toBe("daily_cap_reached");
     }
+  });
+});
+
+describe("create-job route on the database policy", () => {
+  const created: TestUser[] = [];
+
+  afterEach(async () => {
+    for (const u of created) {
+      await deleteTestUser(u.id);
+    }
+    created.length = 0;
+  });
+
+  async function makeUser(prefix?: string): Promise<TestUser> {
+    const u = await createTestUser(prefix);
+    created.push(u);
+    return u;
+  }
+
+  function submit(userId: string, envCap: number | undefined): Promise<Response> {
+    return createCloudJobResponse({
+      user: { id: userId },
+      request: new Request("https://example.test/api/enhance/cloud/create-job", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ fileExtension: "jpg", mimeType: "image/jpeg" }),
+      }),
+      admin: supabaseAdmin,
+      envCap,
+    });
+  }
+
+  it("with the env override unset, a DB daily cap above the old default of 50 admits; a lower env ceiling rejects", async () => {
+    const user = await makeUser("route-env-unset");
+    const { global } = await readUsage();
+    // At least 50 counted jobs today, so the old env default of 50 would reject.
+    if (global.day.jobs < 50) await seedJobs(user.id, 50 - global.day.jobs);
+    const today = (await readUsage()).global.day.jobs;
+    expect(today).toBeGreaterThanOrEqual(50);
+    await setSettings({ global_daily_cap: today + 1 });
+
+    const capped = await submit(user.id, today);
+    expect(capped.status).toBe(429);
+    expect(((await capped.json()) as { error?: { code?: string } }).error?.code).toBe("daily_cap_reached");
+
+    const res = await submit(user.id, undefined);
+    expect(res.status).toBe(200);
+  });
+
+  it("a service-role edit that lowers the daily cap to current usage makes the next route call return 429", async () => {
+    const user = await makeUser("route-edit");
+    expect((await submit(user.id, undefined)).status).toBe(200);
+
+    await setSettings({ global_daily_cap: (await readUsage()).global.day.jobs });
+
+    const res = await submit(user.id, undefined);
+    expect(res.status).toBe(429);
+    expect(((await res.json()) as { error?: { code?: string } }).error?.code).toBe("daily_cap_reached");
+  });
+
+  it("maps a monthly limit to 429 monthly_cap_reached and the DB pause to 503 cloud_paused", async () => {
+    const user = await makeUser("route-monthly");
+    await setSettings({ global_monthly_cap: 0 });
+    const monthly = await submit(user.id, undefined);
+    expect(monthly.status).toBe(429);
+    expect(((await monthly.json()) as { error?: { code?: string } }).error?.code).toBe("monthly_cap_reached");
+
+    await setSettings({ global_monthly_cap: 1_000_000, paused: true });
+    const paused = await submit(user.id, undefined);
+    expect(paused.status).toBe(503);
+    expect(((await paused.json()) as { error?: { code?: string } }).error?.code).toBe("cloud_paused");
   });
 });
 

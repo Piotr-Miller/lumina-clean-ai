@@ -1,7 +1,8 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type {
+  AdmissionRejection,
   CreatePhotoJobCommand,
-  CreatePhotoJobResponse,
+  CreatePhotoJobResult,
   MarkJobFailedCommand,
   MarkJobSucceededCommand,
   MarkPendingJobFailedCommand,
@@ -73,27 +74,38 @@ export async function deleteJobResult(admin: SupabaseClient, resultPath: string)
   await bestEffortRemove(admin, resultPath, "deleteJobResult");
 }
 
+/** Every reason `admit_cloud_job` can return other than `admitted`. */
+const ADMISSION_REJECTIONS: ReadonlySet<string> = new Set<AdmissionRejection>([
+  "paused",
+  "no_path",
+  "daily_cap",
+  "monthly_cap",
+  "daily_budget",
+  "monthly_budget",
+]);
+
 /**
  * Mint a one-shot signed upload URL for a new photo source object and admit the
  * matching `queued` row into `public.jobs` through the **guarded write**. The
  * client then PUTs the file directly to the absolute signed URL.
  *
- * **This function is the FR-014 enforcement point**, not the handler's
- * `countCloudJobsToday` pre-check. The row is created by
- * `public.admit_cloud_job` (migration `20260828120000`), which holds a
- * transaction-scoped advisory lock across the count AND the insert, so `N`
- * simultaneous submissions at `count = cap - 1` can no longer all pass the same
- * count and all insert. Returns `null` when the guarded write declines — the
- * same "someone else won" shape {@link claimJobForProcessing} already uses. An
- * RPC *error* still throws: that is a fault, not a rejection.
+ * **`public.admit_cloud_job` is the only admission gate** (migration
+ * `20261127120000`, change `cloud-ai-paths-admin`). It holds a transaction-scoped
+ * advisory lock across the counts AND the insert and checks every policy level —
+ * the DB pause, the active path, global and per-path job caps per UTC day and
+ * month, and the USD budgets — against values held in `cloud_settings` and
+ * `cloud_paths`. There is no JavaScript copy of that logic, so nothing here can
+ * drift from it. `cmd.envCap` is only the env override (`p_env_cap`): a ceiling
+ * on the global daily cap, or the int4 maximum when no override is configured.
  *
- * In the wired route the `null` return only happens when the handler's cheap
- * pre-check already admitted the request, so it **is the race signal** (or a
- * UTC-midnight disagreement between the Worker clock the pre-check uses and the
- * database clock the RPC uses — the database is authoritative by definition).
- * It is logged via `console.warn` AND `captureWarning`, matching every other
- * swallow site here: a `captureWarning`-only call is invisible locally, because
- * the hook defaults to a no-op and only production maps it to Sentry.
+ * Returns the job on `admitted`, or `{ rejected: <reason> }` when the database
+ * declines — a normal outcome the route maps to 429/503. The decline is logged
+ * via `console.warn` AND `captureWarning`, matching every other swallow site
+ * here: a `captureWarning`-only call is invisible locally, because the hook
+ * defaults to a no-op and only production maps it to Sentry. An RPC *error*, or
+ * a result that is not one of the known strings, throws: that is a fault (or a
+ * drifted database contract), never a used-up limit, and throwing keeps spend
+ * fail-closed — no job is returned, so no upload and no model work follow.
  *
  * Order is mint-then-admit, unchanged: a declined admission leaves an unused
  * signed upload token and no object, which costs nothing.
@@ -107,10 +119,7 @@ export async function deleteJobResult(admin: SupabaseClient, resultPath: string)
  * authoritative caller context (typically `context.locals.user.id`) — never
  * client-supplied.
  */
-export async function createPhotoJob(
-  admin: SupabaseClient,
-  cmd: CreatePhotoJobCommand,
-): Promise<CreatePhotoJobResponse | null> {
+export async function createPhotoJob(admin: SupabaseClient, cmd: CreatePhotoJobCommand): Promise<CreatePhotoJobResult> {
   const jobId = crypto.randomUUID();
   const sourcePath = `${cmd.userId}/${jobId}/source.${cmd.fileExtension}`;
 
@@ -119,93 +128,41 @@ export async function createPhotoJob(
     throw new Error(`createPhotoJob: failed to mint signed upload URL for ${sourcePath}: ${signError.message}`);
   }
 
-  const { data: admitted, error: admitError } = (await admin.rpc("admit_cloud_job", {
+  const { data: outcome, error: admitError } = (await admin.rpc("admit_cloud_job", {
     p_job_id: jobId,
     p_user_id: cmd.userId,
     p_source_path: sourcePath,
     // Per-job Bread params (S-12); null → Edge Function uses the locked defaults.
     p_gamma: cmd.gamma ?? null,
     p_strength: cmd.strength ?? null,
-    p_cap: cmd.cap,
-  })) as { data: boolean | null; error: { message: string } | null };
+    // null = the database's active path; only one path (Bread) exists today.
+    p_path_id: null,
+    p_env_cap: cmd.envCap,
+  })) as { data: unknown; error: { message: string } | null };
   if (admitError) {
     throw new Error(`createPhotoJob: guarded admission failed for job ${jobId}: ${admitError.message}`);
   }
-  // `false` is the ONE normal rejection: today's billable count met the cap.
-  if (admitted === false) {
-    const msg = `createPhotoJob: daily-cap guarded write rejected admission (cap=${cmd.cap})`;
+  if (outcome === "admitted") {
+    return {
+      jobId,
+      uploadUrl: signed.signedUrl,
+      uploadToken: signed.token,
+      sourcePath,
+    };
+  }
+  if (typeof outcome === "string" && ADMISSION_REJECTIONS.has(outcome)) {
+    const msg = `createPhotoJob: admit_cloud_job declined admission (${outcome}, envCap=${cmd.envCap})`;
     // eslint-disable-next-line no-console
     console.warn(msg);
     captureWarning(msg);
-    return null;
+    return { rejected: outcome as AdmissionRejection };
   }
-  // Anything that is neither `true` nor `false` means the database contract
-  // drifted — `admit_cloud_job` returns `boolean not null`, so a null or a
-  // non-boolean is a fault, NOT an exhausted cap. Folding it into the rejection
-  // path would tell the user "try again tomorrow" (429) for what is really a
-  // broken deployment, and hide it from the 500 the outer catch exists to
-  // report. Throwing stays fail-closed for spend: no job is returned, so no
-  // upload and no model work follow.
-  if (admitted !== true) {
-    throw new Error(
-      `createPhotoJob: admit_cloud_job returned a non-boolean result (${JSON.stringify(admitted)}) for job ${jobId}`,
-    );
-  }
-
-  return {
-    jobId,
-    uploadUrl: signed.signedUrl,
-    uploadToken: signed.token,
-    sourcePath,
-  };
-}
-
-/**
- * Count today's *billable* cloud jobs across ALL users, for the S-05 global
- * daily cap (PRD FR-014). "Today" is the current UTC calendar day. A job
- * counts unless it is a pre-model failure — i.e. excluded only when
- * `status = 'failed' AND replicate_prediction_id IS NULL` (a failure that
- * never reached Replicate, so it cost nothing). Everything that did or will
- * likely invoke the model — `queued`/`processing`/`succeeded`, plus `failed`
- * rows that retain a `replicate_prediction_id` — is counted.
- *
- * The predicate is the De Morgan form of `NOT (failed AND id IS NULL)`:
- * `status <> 'failed' OR replicate_prediction_id IS NOT NULL`.
- *
- * **Non-authoritative.** Since `atomic-cloud-daily-cap` this count is the
- * handler's cheap fast path, not the FR-014 gate: it rejects an over-cap request
- * before any storage or model work, but the enforcement point is the guarded
- * write inside {@link createPhotoJob}. The predicate below and its SQL twin in
- * `admit_cloud_job` must stay identical — change one, change both.
- *
- * This is a global (cross-user) count, so it MUST run via the service-role
- * `admin` client (RLS would otherwise scope it to one user). `admin` must be
- * built via `createAdminClient` (server-only, bypasses RLS).
- */
-export async function countCloudJobsToday(admin: SupabaseClient): Promise<number> {
-  const now = new Date();
-  const utcDayStartIso = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate())).toISOString();
-
-  // `head: true` returns only the count (data is null); read `count`, not data.
-  const { count, error } = await admin
-    .from(JOBS_TABLE)
-    .select("id", { count: "exact", head: true })
-    .gte("created_at", utcDayStartIso)
-    .or("status.neq.failed,replicate_prediction_id.not.is.null");
-  if (error) {
-    throw new Error(`countCloudJobsToday: failed to count today's cloud jobs: ${error.message}`);
-  }
-  return count ?? 0;
-}
-
-/**
- * Pure over-cap decision for the create-job guard. `count >= cap` so a cap of
- * `0` rejects the first request (operator kill-switch) and `cap - 1` is the
- * last allowed slot. Kept env-free and side-effect-free so it is unit-testable
- * without loading the route (which imports `astro:env/server`).
- */
-export function isOverDailyCap(count: number, cap: number): boolean {
-  return count >= cap;
+  // Anything else means the database contract drifted (an old boolean function,
+  // a new reason this code does not know). Folding it into a rejection would
+  // tell the user to come back later for what is really a broken deployment.
+  throw new Error(
+    `createPhotoJob: admit_cloud_job returned an unknown result (${JSON.stringify(outcome)}) for job ${jobId}`,
+  );
 }
 
 /**
@@ -413,10 +370,10 @@ export async function markPendingJobFailedForOwner(
  * submits). **Never throws** — a sweep fault must never block job creation.
  *
  * Cap interaction (intended): flipping a pre-model abandoned row
- * (`replicate_prediction_id IS NULL`) to `failed` releases its daily-cap slot,
- * since {@link countCloudJobsToday} excludes `failed AND prediction_id IS NULL`
- * (a job that never invoked Replicate cost nothing). Rows that reached Replicate
- * stay counted. The sweep thus makes the cap tally *more* accurate.
+ * (`replicate_prediction_id IS NULL`) to `failed` releases its cap slot and its
+ * cost estimate, since `admit_cloud_job` excludes `failed AND prediction_id IS
+ * NULL` (a job that never invoked Replicate cost nothing). Rows that reached
+ * Replicate stay counted. The sweep thus makes the cap tally *more* accurate.
  *
  * `admin` must be built via `createAdminClient` (server-only, bypasses RLS).
  */
