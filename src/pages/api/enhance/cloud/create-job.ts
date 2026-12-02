@@ -27,6 +27,8 @@ export const POST: APIRoute = async (context) => {
     user: context.locals.user,
     request: context.request,
     admin,
-    cap: CLOUD_DAILY_CAP,
+    // Optional env override: undefined when unset (the DB caps rule), 0 pauses,
+    // a positive value is a ceiling on the DB's global daily job cap.
+    envCap: CLOUD_DAILY_CAP,
   });
 };

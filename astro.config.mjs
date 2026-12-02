@@ -121,18 +121,22 @@ export default defineConfig({
       // Cost guard for the S-04 cloud pipeline. OFF in prod until S-05's daily
       // cap lands; the Edge Function `/start` route no-ops when this is false.
       CLOUD_PIPELINE_ENABLED: envField.boolean({ context: "server", access: "secret", default: false }),
-      // S-05 global daily cap: max Cloud AI jobs (across all users) per UTC day.
-      // create-job rejects with 429 daily_cap_reached once reached. 0 disables
-      // cloud entirely (operator kill-switch).
-      // Constrained to a valid int4: the cap is passed as the `p_cap integer`
-      // argument of the `public.admit_cloud_job` guarded write (migration
-      // 20260828120000), so a fractional, negative, or out-of-range value must
-      // fail at config load rather than as a runtime Postgres error inside the
-      // admission path.
+      // Emergency override for Cloud AI admission. The caps themselves live in
+      // the database (`cloud_settings` / `cloud_paths`, edited from the admin
+      // panel; migration 20261127120000), so this is OPTIONAL with no default:
+      //   - unset    → no override; the database caps rule alone;
+      //   - 0        → Cloud paused: create-job answers 503 cloud_paused before
+      //                any database work (the kill-switch);
+      //   - positive → a ceiling: the effective global daily job cap is
+      //                min(DB global daily cap, this value).
+      // Constrained to a valid int4: it is passed as the `p_env_cap integer`
+      // argument of `public.admit_cloud_job`, so a fractional, negative, or
+      // out-of-range value must fail at config load rather than as a runtime
+      // Postgres error inside the admission path.
       CLOUD_DAILY_CAP: envField.number({
         context: "server",
         access: "secret",
-        default: 50,
+        optional: true,
         int: true,
         min: 0,
         max: 2147483647,

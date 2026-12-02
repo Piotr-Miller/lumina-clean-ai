@@ -382,8 +382,9 @@ export function useCloudJob({
           } else if (outcome.processed) {
             // Success → a low-volume event so run-rate is queryable (the Phase-5
             // telemetry gate needs run-rate, not just fallback-rate). Quota is a
-            // non-issue: prod is bounded by CLOUD_DAILY_CAP (≤ a few/day); add
-            // sampling only if that cap rises materially. Scrub-safe (int dims +
+            // non-issue: prod is bounded by the Cloud AI job caps (≤ a few/day,
+            // held in `cloud_settings` / `cloud_paths`); add sampling only if
+            // those caps rise materially. Scrub-safe (int dims +
             // duration; the global scrubEvent runs on send).
             Sentry.captureMessage("chroma post-pass applied", {
               level: "info",

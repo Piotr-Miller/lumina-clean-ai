@@ -315,6 +315,24 @@ jobs:
             echo "::warning::supabase db reset failed; retrying once"
             npx supabase db reset
           }
+      # Cloud AI policy fixture for THIS ephemeral stack only (change
+      # `cloud-ai-paths-admin`). The caps live in the database now, and the
+      # migration seeds them paused (3 a day, 90 a month), so the stubbed Cloud
+      # flows would get 503 cloud_paused. Unpause with caps no run can reach and
+      # no money budgets, then verify the row actually holds those values — an
+      # update that matched nothing would otherwise surface as a puzzling 503 in
+      # a spec. The provider call stays disabled (CLOUD_PIPELINE_ENABLED=false
+      # below) and production is untouched: `--local` targets this runner's stack.
+      - name: Unpause the local Cloud AI policy for E2E (fixture, verified)
+        if: steps.scope.outputs.docs-only != 'true'
+        run: |
+          npx supabase db query --local "update public.cloud_settings set paused = false, global_daily_cap = 1000000, global_monthly_cap = 1000000, global_daily_budget_usd = null, global_monthly_budget_usd = null"
+          npx supabase db query --local -o json "select count(*) = 1 and bool_and(not paused and global_daily_cap = 1000000 and global_monthly_cap = 1000000 and global_daily_budget_usd is null and global_monthly_budget_usd is null) as fixture_ok from public.cloud_settings" > "$RUNNER_TEMP/policy-fixture.json"
+          cat "$RUNNER_TEMP/policy-fixture.json"
+          grep -q '"fixture_ok": true' "$RUNNER_TEMP/policy-fixture.json" || {
+            echo "::error::the E2E Cloud AI policy fixture did not take: public.cloud_settings is not unpaused with 1,000,000 caps and no budgets (see the query output above)"
+            exit 1
+          }
       # Export the three local creds to BOTH targets:
       #   - $GITHUB_ENV  → the Playwright TEST process (tests/e2e/helpers/env.ts
       #     loopback guard + resolveSigningSecret read process.env);

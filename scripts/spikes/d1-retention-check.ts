@@ -9,7 +9,8 @@
  *        and deletes the source (returns true).
  *   2b — create-job sweep: sweepStalePendingJobsForOwner reclaims a backdated
  *        stale row, deletes its source, and (pre-model row) releases its daily-cap
- *        slot — asserted as the countCloudJobsToday DELTA around the single sweep.
+ *        slot — asserted as the DELTA of today's counted jobs (`read_cloud_usage`)
+ *        around the single sweep.
  *   2c-i — late-/callback idempotency: a row flipped to `failed` (watchdog sim)
  *        then hit with a valid signed success callback returns
  *        200 {ignored:"already_terminal"}, stays `failed` (no resurrection), and
@@ -30,7 +31,6 @@ import {
   markJobFailed,
   markPendingJobFailedForOwner,
   sweepStalePendingJobsForOwner,
-  countCloudJobsToday,
 } from "../../src/lib/services/photo-job.service.ts";
 
 const API_URL = process.env.API_URL ?? "http://127.0.0.1:54321";
@@ -144,14 +144,29 @@ async function case2a() {
   assert("source object deleted", !(await objectExists(sourcePath)));
 }
 
+/**
+ * Today's counted Cloud AI jobs across all users, from the same SQL aggregate the
+ * admission gate's windows use (`public.read_cloud_usage`, database clock).
+ */
+async function countedJobsToday(): Promise<number> {
+  const { data, error } = (await admin.rpc("read_cloud_usage")) as {
+    data: { global?: { day?: { jobs?: unknown } } } | null;
+    error: { message: string } | null;
+  };
+  if (error) throw new Error(`read_cloud_usage: ${error.message}`);
+  const jobs = data?.global?.day?.jobs;
+  if (typeof jobs !== "number") throw new Error(`read_cloud_usage: no global.day.jobs in ${JSON.stringify(data)}`);
+  return jobs;
+}
+
 async function case2b() {
   console.log("\n[2b] create-job sweep reclaims a stale row + releases its cap slot");
   // Backdate 65 min (> STALE_PENDING_JOB_MS 1h); pre-model (prediction_id NULL) so the cap excludes it once failed.
   const createdAtIso = new Date(Date.now() - 65 * 60 * 1000).toISOString();
   const { jobId, userId, sourcePath } = await seedProcessing({ predictionId: null, createdAtIso });
-  const countBefore = await countCloudJobsToday(admin);
+  const countBefore = await countedJobsToday();
   const swept = await sweepStalePendingJobsForOwner(admin, userId);
-  const countAfter = await countCloudJobsToday(admin);
+  const countAfter = await countedJobsToday();
   const job = await readJob(jobId);
   assert("swept >= 1", swept >= 1);
   assert("status == failed", job?.status === "failed");

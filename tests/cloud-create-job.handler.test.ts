@@ -18,29 +18,28 @@ async function readBody(res: Response): Promise<ResponseBody> {
 }
 
 /**
- * Hermetic route-boundary tests for the S-05 global daily cap (PRD FR-014).
+ * Hermetic route-boundary tests for Cloud AI admission (PRD FR-014, change
+ * `cloud-ai-paths-admin`).
  *
- * The NEW signal here is the route wiring: that `createCloudJobResponse`
- * rejects an over-cap submission at the boundary with HTTP 429 + the exact
- * contract, and — load-bearing — does so BEFORE any admission / signed-URL work.
- * The count predicate itself (`countCloudJobsToday`) and the pure decision
- * (`isOverDailyCap`) are already covered against live Supabase in
- * tests/jobs.rls.test.ts and as a unit in tests/photo-job.service.test.ts, so
- * they are not re-asserted here. A stub admin client lets us drive the count to
- * a controlled `N` and spy on the side-effects, without `astro:env/server`
- * (Lesson #4) and without real infra.
+ * Since that change the database function `admit_cloud_job` is the ONLY
+ * admission gate: it checks the DB pause, the active path, and every job cap and
+ * USD budget, and returns a text reason. Its levels and windows are proven
+ * against live Supabase in tests/jobs.rls.test.ts. What is pinned HERE is the
+ * route wiring: every reason maps to the right status + body, the env pause
+ * (`CLOUD_DAILY_CAP=0`) answers before any database work, the raw env override
+ * reaches the database normalized (unset → int4 maximum), and an unknown reason
+ * is a 500, never a rejection the user is told to wait out.
  *
- * Since `atomic-cloud-daily-cap` the fast-path count is NOT the invariant — the
- * guarded write inside `createPhotoJob` is. The reject-before-work property these
- * tests pin is unchanged; only its observable moved from `insert` to `rpc`. The
- * separate case where the fast path admits and the guarded write then DECLINES
- * (the race loser) is the route-mapping proof at the bottom of this file.
+ * A stub admin client drives the RPC outcome and spies on the side-effects,
+ * without `astro:env/server` (Lesson #4) and without real infra.
  */
 
 const VALID_BODY = { fileExtension: "jpg", mimeType: "image/jpeg" } as const;
 const CAP_MESSAGE = "The daily Cloud AI limit has been reached. Please try again tomorrow.";
+const MONTHLY_MESSAGE = "The monthly Cloud AI limit has been reached. Please use the Local engine until next month.";
 const PAUSED_MESSAGE =
   "Cloud AI is temporarily unavailable due to maintenance. Please use the Local engine in the meantime.";
+const INT4_MAX = 2147483647;
 
 function jsonRequest(body: unknown): Request {
   return new Request("https://example.test/api/enhance/cloud/create-job", {
@@ -53,24 +52,21 @@ function jsonRequest(body: unknown): Request {
 /**
  * Build a stub admin client.
  *
- * `from(table)` returns one chainable, thenable query builder shared by every
- * call in the handler. Awaiting it resolves to `{ data: [], count, error: null }`:
- * the sweep destructures `{ data }` (empty → no-op, returns 0) and the cap count
- * destructures `{ count }` — both read the same resolved object.
+ * `from(table)` returns one chainable, thenable query builder: the owner sweep
+ * destructures `{ data }` (empty → no-op). No other table read happens on this
+ * route any more — the JS cap count was removed.
  *
- * `rpc` is the admission seam: since `atomic-cloud-daily-cap`, `createPhotoJob`
- * creates the row through `admit_cloud_job` rather than `.insert()`, so the
- * "rejected before any write" assertions below spy on `rpc`, not on `insert`.
- * `admitted` drives its verdict (default `true` = the guarded write admits).
- * `storage.from().createSignedUploadUrl` stays a spy for the same reason.
+ * `rpc` is the admission seam: `outcome` is what `admit_cloud_job` returns
+ * (default `"admitted"`). `storage.from().createSignedUploadUrl` is a spy so the
+ * "no work before the pause" assertions can see it.
  */
-function makeStubAdmin(count: number, opts: { admitted?: boolean } = {}) {
-  const rpc = vi.fn().mockResolvedValue({ data: opts.admitted ?? true, error: null });
+function makeStubAdmin(opts: { outcome?: unknown } = {}) {
+  const rpc = vi.fn().mockResolvedValue({ data: "outcome" in opts ? opts.outcome : "admitted", error: null });
   const createSignedUploadUrl = vi
     .fn()
     .mockResolvedValue({ data: { signedUrl: "https://signed.test/upload", token: "tok-123" }, error: null });
 
-  const resolved = { data: [] as unknown[], count, error: null };
+  const resolved = { data: [] as unknown[], error: null };
   const builder: Record<string, unknown> = {};
   for (const method of ["select", "eq", "in", "lt", "gte", "or", "order", "limit"]) {
     builder[method] = vi.fn(() => builder);
@@ -90,42 +86,52 @@ function makeStubAdmin(count: number, opts: { admitted?: boolean } = {}) {
 
 const USER = { id: "11111111-1111-1111-1111-111111111111" };
 
-describe("createCloudJobResponse — global daily-cap route boundary", () => {
-  it("rejects an over-cap submission with 429 and the exact contract, before any admission or signed URL", async () => {
-    const cap = 3;
-    const { admin, rpc, createSignedUploadUrl } = makeStubAdmin(cap); // N === cap → over
-
-    const res = await createCloudJobResponse({ user: USER, request: jsonRequest(VALID_BODY), admin, cap });
-
-    expect(res.status).toBe(429);
-    const body = await readBody(res);
-    expect(body).toEqual({ error: { code: "daily_cap_reached", message: CAP_MESSAGE } });
-    // CLAUDE.md envelope: no `status` field leaks into the body.
-    expect("status" in body).toBe(false);
-    // Reject-BEFORE-admission: the load-bearing ordering the fast path exists for.
-    // A status-only assertion would still pass against an admit-then-check
-    // reordering that mints a signed URL and burns a slot; these not-called
-    // assertions are what catch it.
-    expect(rpc).not.toHaveBeenCalled();
-    expect(createSignedUploadUrl).not.toHaveBeenCalled();
+describe("createCloudJobResponse — every admission reason maps to its response", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
   });
 
-  it("rejects when the count is above the cap (N = cap + 1) with 429", async () => {
-    const cap = 3;
-    const { admin, rpc, createSignedUploadUrl } = makeStubAdmin(cap + 1);
+  const CASES = [
+    { outcome: "paused", status: 503, code: "cloud_paused", message: PAUSED_MESSAGE },
+    { outcome: "no_path", status: 503, code: "cloud_paused", message: PAUSED_MESSAGE },
+    { outcome: "daily_cap", status: 429, code: "daily_cap_reached", message: CAP_MESSAGE },
+    { outcome: "daily_budget", status: 429, code: "daily_cap_reached", message: CAP_MESSAGE },
+    { outcome: "monthly_cap", status: 429, code: "monthly_cap_reached", message: MONTHLY_MESSAGE },
+    { outcome: "monthly_budget", status: 429, code: "monthly_cap_reached", message: MONTHLY_MESSAGE },
+  ] as const;
 
-    const res = await createCloudJobResponse({ user: USER, request: jsonRequest(VALID_BODY), admin, cap });
+  for (const c of CASES) {
+    it(`maps ${c.outcome} to ${c.status} ${c.code} with the exact body`, async () => {
+      vi.spyOn(console, "warn").mockImplementation(() => undefined);
+      const { admin, rpc } = makeStubAdmin({ outcome: c.outcome });
 
-    expect(res.status).toBe(429);
-    expect(rpc).not.toHaveBeenCalled();
-    expect(createSignedUploadUrl).not.toHaveBeenCalled();
+      const res = await createCloudJobResponse({ user: USER, request: jsonRequest(VALID_BODY), admin, envCap: 3 });
+
+      expect(res.status).toBe(c.status);
+      const body = await readBody(res);
+      expect(body).toEqual({ error: { code: c.code, message: c.message } });
+      // CLAUDE.md envelope: no `status` field leaks into the body.
+      expect("status" in body).toBe(false);
+      // The database decided it: the route asked exactly once.
+      expect(rpc).toHaveBeenCalledTimes(1);
+    });
+  }
+
+  it("keeps the daily_cap_reached body byte-identical to the pre-change contract", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    const { admin } = makeStubAdmin({ outcome: "daily_cap" });
+
+    const res = await createCloudJobResponse({ user: USER, request: jsonRequest(VALID_BODY), admin, envCap: 3 });
+
+    expect(await res.text()).toBe(
+      '{"error":{"code":"daily_cap_reached","message":"The daily Cloud AI limit has been reached. Please try again tomorrow."}}',
+    );
   });
 
-  it("lets the last slot below the cap proceed (N = cap - 1) with 200 and mints the job", async () => {
-    const cap = 3;
-    const { admin, rpc, createSignedUploadUrl } = makeStubAdmin(cap - 1);
+  it("answers 200 with the job on admitted", async () => {
+    const { admin, rpc, createSignedUploadUrl } = makeStubAdmin({ outcome: "admitted" });
 
-    const res = await createCloudJobResponse({ user: USER, request: jsonRequest(VALID_BODY), admin, cap });
+    const res = await createCloudJobResponse({ user: USER, request: jsonRequest(VALID_BODY), admin, envCap: 3 });
 
     expect(res.status).toBe(200);
     const body = await readBody(res);
@@ -136,75 +142,104 @@ describe("createCloudJobResponse — global daily-cap route boundary", () => {
     expect(body.sourcePath).toContain(`${USER.id}/`);
     expect(createSignedUploadUrl).toHaveBeenCalledTimes(1);
     expect(rpc).toHaveBeenCalledTimes(1);
-    // The env-resolved cap must reach the database gate, not stop at the fast
-    // path — dropping it here is exactly the uncapped-admission bypass.
-    expect(rpc).toHaveBeenCalledWith("admit_cloud_job", expect.objectContaining({ p_cap: cap }));
   });
 
-  it("answers the operator kill-switch (cap = 0) with 503 cloud_paused, before any database or storage work", async () => {
-    const cap = 0;
-    const { admin, from, rpc, createSignedUploadUrl } = makeStubAdmin(0);
+  it("answers 500 internal_error for an unknown reason — contract drift is a fault, not a limit", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const { admin } = makeStubAdmin({ outcome: "weekly_cap" });
 
-    const res = await createCloudJobResponse({ user: USER, request: jsonRequest(VALID_BODY), admin, cap });
+    const res = await createCloudJobResponse({ user: USER, request: jsonRequest(VALID_BODY), admin, envCap: 3 });
+
+    expect(res.status).toBe(500);
+    expect((await readBody(res)).error?.code).toBe("internal_error");
+  });
+
+  it("answers 500 for the old boolean result (an un-migrated database)", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const { admin } = makeStubAdmin({ outcome: true });
+
+    const res = await createCloudJobResponse({ user: USER, request: jsonRequest(VALID_BODY), admin, envCap: 3 });
+
+    expect(res.status).toBe(500);
+  });
+});
+
+describe("createCloudJobResponse — env override (CLOUD_DAILY_CAP)", () => {
+  it("answers env 0 with 503 cloud_paused, before any database or storage work", async () => {
+    const { admin, from, rpc, createSignedUploadUrl } = makeStubAdmin();
+
+    const res = await createCloudJobResponse({ user: USER, request: jsonRequest(VALID_BODY), admin, envCap: 0 });
 
     expect(res.status).toBe(503);
     const body = await readBody(res);
     expect(body).toEqual({ error: { code: "cloud_paused", message: PAUSED_MESSAGE } });
     expect("status" in body).toBe(false);
-    // A pause is not a used-up day: no sweep, no count, no admission, no signed URL.
+    // A pause is not a used-up day: no sweep, no admission, no signed URL.
     expect(from).not.toHaveBeenCalled();
     expect(rpc).not.toHaveBeenCalled();
     expect(createSignedUploadUrl).not.toHaveBeenCalled();
   });
 
-  it("keeps the daily-cap contract at the smallest real cap (cap = 1, one job today): 429, not cloud_paused", async () => {
-    const cap = 1;
-    const { admin, rpc, createSignedUploadUrl } = makeStubAdmin(1);
+  it("sends the int4 maximum when the env override is unset, so the database caps rule alone", async () => {
+    const { admin, rpc } = makeStubAdmin();
 
-    const res = await createCloudJobResponse({ user: USER, request: jsonRequest(VALID_BODY), admin, cap });
+    const res = await createCloudJobResponse({
+      user: USER,
+      request: jsonRequest(VALID_BODY),
+      admin,
+      envCap: undefined,
+    });
 
-    expect(res.status).toBe(429);
-    const body = await readBody(res);
-    expect(body).toEqual({ error: { code: "daily_cap_reached", message: CAP_MESSAGE } });
-    expect(rpc).not.toHaveBeenCalled();
-    expect(createSignedUploadUrl).not.toHaveBeenCalled();
+    expect(res.status).toBe(200);
+    expect(rpc).toHaveBeenCalledWith("admit_cloud_job", expect.objectContaining({ p_env_cap: INT4_MAX }));
+  });
+
+  it("passes a configured positive override through unchanged, as the ceiling", async () => {
+    const { admin, rpc } = makeStubAdmin();
+
+    await createCloudJobResponse({ user: USER, request: jsonRequest(VALID_BODY), admin, envCap: 2 });
+
+    expect(rpc).toHaveBeenCalledWith("admit_cloud_job", expect.objectContaining({ p_env_cap: 2 }));
+  });
+
+  it("asks for the database's active path rather than naming one", async () => {
+    const { admin, rpc } = makeStubAdmin();
+
+    await createCloudJobResponse({ user: USER, request: jsonRequest(VALID_BODY), admin, envCap: 3 });
+
+    expect(rpc).toHaveBeenCalledWith("admit_cloud_job", expect.objectContaining({ p_path_id: null }));
   });
 });
 
 describe("createCloudJobResponse — S-12 Bread params reach the guarded write", () => {
   it("passes the body's gamma/strength through to the admission RPC", async () => {
-    const cap = 3;
-    const { admin, rpc } = makeStubAdmin(cap - 1); // under cap → proceeds to admission
+    const { admin, rpc } = makeStubAdmin();
     const body = { fileExtension: "jpg", mimeType: "image/jpeg", gamma: 1.1, strength: 0.05 } as const;
 
-    const res = await createCloudJobResponse({ user: USER, request: jsonRequest(body), admin, cap });
+    const res = await createCloudJobResponse({ user: USER, request: jsonRequest(body), admin, envCap: 3 });
 
     expect(res.status).toBe(200);
     expect(rpc).toHaveBeenCalledTimes(1);
-    // The row is written by `admit_cloud_job`, so these are RPC parameters now.
-    // Asserting the old insert spy would pin a call that never happens again and
-    // pass vacuously.
     expect(rpc).toHaveBeenCalledWith(
       "admit_cloud_job",
-      expect.objectContaining({ p_user_id: USER.id, p_gamma: 1.1, p_strength: 0.05, p_cap: cap }),
+      expect.objectContaining({ p_user_id: USER.id, p_gamma: 1.1, p_strength: 0.05, p_env_cap: 3 }),
     );
   });
 
   it("sends null gamma/strength when the body omits them (server falls back to defaults)", async () => {
-    const cap = 3;
-    const { admin, rpc } = makeStubAdmin(cap - 1);
+    const { admin, rpc } = makeStubAdmin();
 
-    const res = await createCloudJobResponse({ user: USER, request: jsonRequest(VALID_BODY), admin, cap });
+    const res = await createCloudJobResponse({ user: USER, request: jsonRequest(VALID_BODY), admin, envCap: 3 });
 
     expect(res.status).toBe(200);
     expect(rpc).toHaveBeenCalledWith("admit_cloud_job", expect.objectContaining({ p_gamma: null, p_strength: null }));
   });
 
   it("rejects an out-of-range strength (>0.2) with 400 before any admission", async () => {
-    const { admin, rpc, createSignedUploadUrl } = makeStubAdmin(0);
+    const { admin, rpc, createSignedUploadUrl } = makeStubAdmin();
     const body = { fileExtension: "jpg", mimeType: "image/jpeg", strength: 0.5 };
 
-    const res = await createCloudJobResponse({ user: USER, request: jsonRequest(body), admin, cap: 3 });
+    const res = await createCloudJobResponse({ user: USER, request: jsonRequest(body), admin, envCap: 3 });
 
     expect(res.status).toBe(400);
     const parsed = await readBody(res);
@@ -215,18 +250,11 @@ describe("createCloudJobResponse — S-12 Bread params reach the guarded write",
 });
 
 /**
- * The ROUTE-MAPPING PROOF for FR-014: the fast path admits (`count = cap - 1`),
- * and the guarded write then declines — a race loser, or a request that straddled
- * UTC midnight between the Worker clock and the database clock.
- *
- * This is the only layer where that mapping can be pinned deterministically. The
- * warmed RPC-layer fan-out in tests/jobs.rls.test.ts is what proves the ATOMICITY
- * (only one of N concurrent admissions wins); this proves the loser is turned into the
- * byte-identical 429 the pre-check returns, and that the rejection is visible in
- * the LOCAL console rather than only in Sentry — `captureWarning` defaults to a
- * no-op, so a capture-only call would leave a developer with no signal at all.
+ * A declined admission is visible in the LOCAL console as well as in Sentry —
+ * `captureWarning` defaults to a no-op, so a capture-only call would leave a
+ * developer with no signal at all — and the warning names the reason.
  */
-describe("createCloudJobResponse — guarded write declines after the fast path admits", () => {
+describe("createCloudJobResponse — a declined admission is logged with its reason", () => {
   afterEach(() => {
     // The capture hook is module-level state on photo-job.service. Leaving it set
     // would leak this test's spy into every sibling test in the run.
@@ -234,31 +262,20 @@ describe("createCloudJobResponse — guarded write declines after the fast path 
     vi.restoreAllMocks();
   });
 
-  it("maps a declined admission onto the identical 429 and warns to console + Sentry", async () => {
-    const cap = 3;
-    // Fast path sees the last free slot and admits; the guarded write disagrees.
-    const { admin, createSignedUploadUrl } = makeStubAdmin(cap - 1, { admitted: false });
+  it("warns to console + Sentry, and the signed URL was minted before the decline", async () => {
+    const { admin, createSignedUploadUrl } = makeStubAdmin({ outcome: "monthly_budget" });
     const captured: string[] = [];
     setObservabilityWarnCapture((msg) => captured.push(msg));
     const consoleWarn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
 
-    const res = await createCloudJobResponse({ user: USER, request: jsonRequest(VALID_BODY), admin, cap });
+    const res = await createCloudJobResponse({ user: USER, request: jsonRequest(VALID_BODY), admin, envCap: 3 });
 
     expect(res.status).toBe(429);
-    const body = await readBody(res);
-    // Byte-identical to the fast path's rejection — a race loser is rejected
-    // exactly like any other over-cap request.
-    expect(body).toEqual({ error: { code: "daily_cap_reached", message: CAP_MESSAGE } });
-    expect("status" in body).toBe(false);
-
-    // The signed URL WAS minted before the decline (mint-then-admit): an unused
-    // one-shot token and no object, which costs nothing. Pinned so a future
-    // reorder is a deliberate decision rather than an accident.
+    // Mint-then-admit: an unused one-shot token and no object, which costs
+    // nothing. Pinned so a future reorder is a deliberate decision.
     expect(createSignedUploadUrl).toHaveBeenCalledTimes(1);
 
-    // Both legs of the warn seam, naming the cap. Sentry-only would be invisible
-    // locally; console-only would never reach production observability.
-    const expected = `createPhotoJob: daily-cap guarded write rejected admission (cap=${cap})`;
+    const expected = "createPhotoJob: admit_cloud_job declined admission (monthly_budget, envCap=3)";
     expect(captured).toContain(expected);
     expect(consoleWarn).toHaveBeenCalledWith(expected);
   });
@@ -273,14 +290,14 @@ describe("createCloudJobResponse — guarded write declines after the fast path 
  * boundary BEFORE any admission / signed-URL side-effect — so a missing session
  * can never mint a signed upload URL or create a job row. The full-stack 401 is
  * already covered by the slow E2E (tests/e2e/seed.spec.ts); this pins the gate
- * at the cheap hermetic layer. `cap`/`count` are irrelevant — the auth guard is
- * the handler's first statement, before the cap check ever runs.
+ * at the cheap hermetic layer. The env override is irrelevant — the auth guard is
+ * the handler's first statement, before any admission work.
  */
 describe("createCloudJobResponse — anonymous auth gate (Risk #2)", () => {
   it("rejects an anonymous request with 401 and the exact contract, before any admission or signed URL", async () => {
-    const { admin, rpc, createSignedUploadUrl } = makeStubAdmin(0);
+    const { admin, rpc, createSignedUploadUrl } = makeStubAdmin();
 
-    const res = await createCloudJobResponse({ user: null, request: jsonRequest(VALID_BODY), admin, cap: 3 });
+    const res = await createCloudJobResponse({ user: null, request: jsonRequest(VALID_BODY), admin, envCap: 3 });
 
     expect(res.status).toBe(401);
     const body = await readBody(res);

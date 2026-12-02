@@ -88,16 +88,56 @@ foundation owns:
    ≤24h backstop: a stale `source.*` object is removed (status-agnostic, age-
    driven), a fresh one is left in place, and a stale non-terminal job flips to
    `failed('abandoned')` while a fresh in-flight job is spared (don't-reap-live).
-8. **Guarded admission** (`admit_cloud_job`, FR-014) — predicate fidelity
-   (under/at cap, `cap = 0` kill-switch, null/negative cap, pre-model failures
-   free a slot, earlier UTC days excluded) plus the grant model: neither anon nor
-   an authenticated user can EXECUTE it.
-9. **FR-014 under concurrency** — three separate claims. The **RPC-layer fan-out
-   is the atomicity oracle** (8 simultaneous `admit_cloud_job` calls at the last
-   free slot → exactly one winner); the service- and route-layer fan-outs are
-   composition tests. Each is labelled in-file with its measured detection rate
-   against a lock-less build of the function — a concurrency test that has never
-   been run against the broken case proves nothing about itself.
+8. **Guarded admission** (`admit_cloud_job`, FR-014) — every policy level the
+   database holds in `cloud_settings` / `cloud_paths`: global and per-path job
+   caps per UTC day and month, USD budgets (equality admits, one cent over
+   rejects), the env override (`0`/null/negative → `paused`, a positive value is
+   a ceiling), the DB pause, a missing settings row, no active path, the UTC day
+   and month boundaries, the post-lock timestamp, the cost snapshot, and the
+   counted-job predicate (pre-model failures free their slot and estimate). Plus
+   the grant model: neither anon nor an authenticated user can EXECUTE
+   `admit_cloud_job`, `update_cloud_path` or `read_cloud_usage`, or read either
+   policy table; `service_role` can.
+9. **FR-014 under concurrency** — separate claims. The **RPC-layer fan-outs are
+   the atomicity oracles** (8 simultaneous `admit_cloud_job` calls at the last
+   free count slot, and at the last money slot → exactly one winner each); the
+   service- and route-layer fan-outs are composition tests. The oracles are
+   labelled in-file with their measured detection rate against a lock-less build
+   of the function — a concurrency test that has never been run against the
+   broken case proves nothing about itself.
+
+### Policy fixtures (the caps live in the database)
+
+Since change `cloud-ai-paths-admin` the migration seeds the Cloud AI policy
+**paused** (3 jobs a day, 90 a month). `jobs.rls.test.ts` therefore sets a known
+baseline before **every** test — unpaused, Bread enabled and active, caps of
+1,000,000, no money budgets — and restores the migration's seed after the file.
+A limit test overrides only the values it needs, derived from a freshly measured
+usage baseline, because the counts are global.
+
+A few fixtures need more than `service_role` may do (deleting the settings row,
+inserting a temporary path, holding the admission lock from a second
+transaction). The suite runs those through the pinned CLI,
+`npx supabase db query --local`, so the local stack must have been started by
+the CLI from this checkout — which steps 1–2 above already do.
+
+### The stubbed E2E stack needs the same unpause
+
+The Playwright suite (`npm run test:e2e`, run recipe in
+`context/foundation/test-plan.md` §6.3) submits Cloud jobs against a local
+stack, so after `npx supabase db reset` unpause that stack's policy, then check
+it took:
+
+```bash
+npx supabase db query --local "update public.cloud_settings set paused = false, global_daily_cap = 1000000, global_monthly_cap = 1000000, global_daily_budget_usd = null, global_monthly_budget_usd = null"
+npx supabase db query --local "select paused, global_daily_cap, global_monthly_cap from public.cloud_settings"
+```
+
+Keep `CLOUD_PIPELINE_ENABLED=false` (no provider call) and leave
+`CLOUD_DAILY_CAP` unset in `.dev.vars`, so the database caps apply. The CI `e2e`
+job runs the same update and fails if the row does not hold those values. This
+fixture is for an ephemeral local stack only: never run it against a linked or
+production project.
 
 ## How this runs in CI
 

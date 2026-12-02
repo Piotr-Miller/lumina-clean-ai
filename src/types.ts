@@ -43,12 +43,14 @@ export interface CreatePhotoJobCommand {
   fileExtension: "jpg" | "png" | "heic";
   mimeType: "image/jpeg" | "image/png" | "image/heic";
   /**
-   * Global daily cap (`CLOUD_DAILY_CAP`) handed to the guarded admission write
-   * (FR-014). **Required, never optional** — an optional cap would let a call
-   * site admit uncapped by omission, which is the bypass this change exists to
-   * close. `0` rejects every submission (operator kill-switch).
+   * The env override (`CLOUD_DAILY_CAP`) handed to the guarded admission write as
+   * `p_env_cap`. The caps themselves live in the database (`cloud_settings`,
+   * `cloud_paths`); a positive value here is a ceiling on the global daily job
+   * cap, and a caller with no override passes the int4 maximum. **Required,
+   * never optional**: an omitted value must not become "no ceiling" by accident.
+   * `0`, null or negative makes the database answer `paused`.
    */
-  cap: number;
+  envCap: number;
   /** Optional Bread params (S-12). Omitted → row stores null and the Edge Function uses locked defaults. */
   gamma?: number;
   strength?: number;
@@ -67,6 +69,17 @@ export interface CreatePhotoJobRequest {
   strength?: number;
 }
 
+/**
+ * Why `public.admit_cloud_job` declined a job. The function returns one of these
+ * or `admitted`; it inserts the row only on `admitted`.
+ *
+ * - `paused` — DB pause, env override 0, or the settings row is missing.
+ * - `no_path` — no enabled active Cloud AI path (or the requested path is not it).
+ * - `daily_cap` / `monthly_cap` — a global or per-path job count is used up.
+ * - `daily_budget` / `monthly_budget` — the job's USD estimate would exceed a budget.
+ */
+export type AdmissionRejection = "paused" | "no_path" | "daily_cap" | "monthly_cap" | "daily_budget" | "monthly_budget";
+
 /** Output of {@link createPhotoJob}. S-03 uploads with raw PUT to the absolute `uploadUrl`. */
 export interface CreatePhotoJobResponse {
   jobId: string;
@@ -74,6 +87,9 @@ export interface CreatePhotoJobResponse {
   uploadToken: string;
   sourcePath: string;
 }
+
+/** What {@link createPhotoJob} returns: the admitted job, or the database's reason for declining it. */
+export type CreatePhotoJobResult = CreatePhotoJobResponse | { rejected: AdmissionRejection };
 
 /** Input to {@link markJobSucceeded}. Called by S-04's Edge Function when Replicate returns a result. */
 export interface MarkJobSucceededCommand {
