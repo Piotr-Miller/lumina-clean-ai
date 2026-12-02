@@ -1,6 +1,6 @@
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
-import { afterAll, afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createClient as createSupabaseClient, type SupabaseClient } from "@supabase/supabase-js";
 import {
   claimJobForProcessing,
@@ -15,7 +15,7 @@ import { cancelCloudJobResponse } from "@/lib/services/cancel.handler";
 import { createCloudJobResponse } from "@/lib/services/cloud-create-job.handler";
 import { STRINGS } from "@/lib/enhance-strings";
 import type { CreatePhotoJobCommand, CreatePhotoJobResponse } from "@/types";
-import { supabaseAdmin, supabaseAnonKey, supabaseUrl } from "./env";
+import { supabaseAdmin, supabaseAnonKey, supabaseCli, supabaseUrl, supabaseWorkdir } from "./env";
 import { createTestUser, deleteTestUser, type TestUser } from "./helpers/test-users";
 
 const execFileAsync = promisify(execFile);
@@ -191,14 +191,14 @@ afterAll(async () => {
  * pinned Supabase CLI (`supabase db query --local`). Used only for fixtures the
  * service role is deliberately not allowed to do — deleting the settings
  * singleton, inserting or deleting a path, holding the admission lock from a
- * separate transaction — on the ephemeral test database. `--local` targets the
- * local container whatever the test env points at, and the CLI accepts a single
- * statement per call. A failure throws with the CLI's own message.
+ * separate transaction — on the ephemeral test database. tests/env.ts binds
+ * the Data API to the same local stack. The CLI accepts one statement per call.
  */
 async function privilegedQuery<T = Record<string, unknown>>(sql: string): Promise<T[]> {
   let stdout: string;
   try {
-    ({ stdout } = await execFileAsync("npx", ["supabase", "db", "query", "--local", "-o", "json", sql], {
+    ({ stdout } = await execFileAsync(process.execPath, [supabaseCli, "db", "query", "--local", "-o", "json", sql], {
+      cwd: supabaseWorkdir,
       maxBuffer: 16 * 1024 * 1024,
     }));
   } catch (err) {
@@ -998,10 +998,11 @@ describe("admit_cloud_job (FR-014 guarded admission, every level)", () => {
     expect(admitted).toMatchObject({ error: null, data: "admitted" });
 
     // A row dated at transaction start (`now()`) would be EARLIER than `ts`.
-    const rows = await privilegedQuery<{ after_release: boolean }>(
-      `select created_at >= '${ts}'::timestamptz as after_release from public.jobs where id = '${admitted.jobId}'`,
+    const rows = await privilegedQuery<{ after_release: boolean; initial_timestamps_match: boolean }>(
+      `select created_at >= '${ts}'::timestamptz as after_release, created_at = updated_at as initial_timestamps_match
+       from public.jobs where id = '${admitted.jobId}'`,
     );
-    expect(rows).toEqual([{ after_release: true }]);
+    expect(rows).toEqual([{ after_release: true, initial_timestamps_match: true }]);
   });
 
   // ---- money ----------------------------------------------------------------
@@ -1105,6 +1106,44 @@ describe("admit_cloud_job (FR-014 guarded admission, every level)", () => {
       };
       expect(row?.path_id).toBe(TEMP);
     });
+
+    it("counts another path against the global monthly budget and leaves this path's caps available", async () => {
+      const user = await makeUser("admit-global-monthly-budget");
+      await seedJobs(user.id, 1, { pathId: "bread", estCostUsd: "0.0800" });
+      const { global } = await readUsage();
+      const atBudget = usdUnits(global.month.usd) + 11n;
+      await setPath(TEMP, { daily_cap: 1, monthly_cap: 1, monthly_budget_usd: "0.0011" });
+
+      await setSettings({ global_monthly_budget_usd: usdString(atBudget - 1n) });
+      const blocked = await admit(supabaseAdmin, user.id);
+      expect(blocked).toMatchObject({ error: null, data: "monthly_budget" });
+      expect(await jobExists(blocked.jobId)).toBe(false);
+
+      await setSettings({ global_monthly_budget_usd: usdString(atBudget) });
+      expect(await admit(supabaseAdmin, user.id)).toMatchObject({ error: null, data: "admitted" });
+    });
+  });
+
+  it("rejects NaN in budgets and in path and job estimates", async () => {
+    for (const column of ["global_daily_budget_usd", "global_monthly_budget_usd"]) {
+      const { error } = await supabaseAdmin
+        .from("cloud_settings")
+        .update({ [column]: "NaN" })
+        .eq("id", true);
+      expect(error?.code, column).toBe("23514");
+    }
+    for (const column of ["daily_budget_usd", "monthly_budget_usd", "est_cost_usd"]) {
+      const { error } = await supabaseAdmin
+        .from("cloud_paths")
+        .update({ [column]: "NaN" })
+        .eq("id", "bread");
+      expect(error?.code, column).toBe("23514");
+    }
+    const user = await makeUser("admit-nan-estimate");
+    const admission = await admit(supabaseAdmin, user.id);
+    expect(admission).toMatchObject({ error: null, data: "admitted" });
+    const { error } = await supabaseAdmin.from("jobs").update({ est_cost_usd: "NaN" }).eq("id", admission.jobId);
+    expect(error?.code).toBe("23514");
   });
 
   // ---- billable predicate under admission ----------------------------------
@@ -1191,6 +1230,23 @@ describe("admit_cloud_job (FR-014 guarded admission, every level)", () => {
     const edit = await supabaseAdmin.rpc("update_cloud_path", updateBreadArgs());
     expect(edit).toMatchObject({ error: null, data: "updated" });
     expect((await admit(supabaseAdmin, user.id)).data).toBe("admitted");
+  });
+
+  it("limits service_role to SELECT and UPDATE on the policy tables", async () => {
+    const grants = await privilegedQuery<{ policy_table: string; privilege: string }>(
+      `select policy_table, privilege
+       from (values ('public.cloud_paths'), ('public.cloud_settings')) as policy_tables(policy_table)
+       cross join unnest(array['SELECT', 'INSERT', 'UPDATE', 'DELETE', 'TRUNCATE', 'REFERENCES', 'TRIGGER', 'MAINTAIN'])
+         as privileges(privilege)
+       where has_table_privilege('service_role', policy_table, privilege)
+       order by policy_table, privilege`,
+    );
+    expect(grants).toEqual([
+      { policy_table: "public.cloud_paths", privilege: "SELECT" },
+      { policy_table: "public.cloud_paths", privilege: "UPDATE" },
+      { policy_table: "public.cloud_settings", privilege: "SELECT" },
+      { policy_table: "public.cloud_settings", privilege: "UPDATE" },
+    ]);
   });
 });
 
@@ -1438,6 +1494,35 @@ describe("create-job route on the database policy", () => {
     const res = await submit(user.id, undefined);
     expect(res.status).toBe(429);
     expect(((await res.json()) as { error?: { code?: string } }).error?.code).toBe("daily_cap_reached");
+  });
+
+  it("reclaims a stale pre-model job and its source before checking the daily cap", async () => {
+    const user = await makeUser("route-reclaim-before-cap");
+    const stale = await admit(supabaseAdmin, user.id);
+    expect(stale).toMatchObject({ error: null, data: "admitted" });
+
+    const sourceDir = `${user.id}/${stale.jobId}`;
+    const bucket = supabaseAdmin.storage.from(PHOTOS_BUCKET);
+    const uploaded = await bucket.upload(`${sourceDir}/source.jpg`, tinyJpegPayload(), { contentType: "image/jpeg" });
+    expect(uploaded.error).toBeNull();
+
+    const usage = await readUsage();
+    await setSettings({ global_daily_cap: usage.global.day.jobs });
+    // Let the owner sweep see a two-hour-old job while the DB admission clock
+    // still counts the row in today's window. This also works just after UTC midnight.
+    const clock = vi.spyOn(Date, "now").mockReturnValue(Date.parse(usage.as_of) + 2 * 60 * 60 * 1000);
+    let response: Response;
+    try {
+      response = await submit(user.id, undefined);
+    } finally {
+      clock.mockRestore();
+    }
+
+    expect(response.status).toBe(200);
+    const reclaimed = await supabaseAdmin.from("jobs").select("status,error_code").eq("id", stale.jobId).single();
+    expect(reclaimed).toMatchObject({ error: null, data: { status: "failed", error_code: "abandoned" } });
+    const sources = await bucket.list(sourceDir);
+    expect(sources).toMatchObject({ error: null, data: [] });
   });
 
   it("maps a monthly limit to 429 monthly_cap_reached and the DB pause to 503 cloud_paused", async () => {

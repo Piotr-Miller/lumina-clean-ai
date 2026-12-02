@@ -59,8 +59,9 @@ create table public.cloud_settings (
   global_daily_cap          integer not null check (global_daily_cap >= 0),
   global_monthly_cap        integer not null check (global_monthly_cap >= 0),
   -- Optional money caps in estimated USD; null = that level is unrestricted.
-  global_daily_budget_usd   numeric(12,4) check (global_daily_budget_usd >= 0),
-  global_monthly_budget_usd numeric(12,4) check (global_monthly_budget_usd >= 0),
+  -- Postgres sorts numeric NaN above finite amounts, so exclude it explicitly.
+  global_daily_budget_usd   numeric(12,4) check (global_daily_budget_usd >= 0 and global_daily_budget_usd <> 'NaN'::numeric),
+  global_monthly_budget_usd numeric(12,4) check (global_monthly_budget_usd >= 0 and global_monthly_budget_usd <> 'NaN'::numeric),
   -- DB pause. Defaults ON: a fresh stack admits nothing until someone unpauses it.
   paused                    boolean not null default true,
   updated_at                timestamptz not null default now(),
@@ -78,10 +79,10 @@ create table public.cloud_paths (
   -- Optional per-path caps; null = unrestricted at that level, 0 = admit none.
   daily_cap          integer check (daily_cap >= 0),
   monthly_cap        integer check (monthly_cap >= 0),
-  daily_budget_usd   numeric(12,4) check (daily_budget_usd >= 0),
-  monthly_budget_usd numeric(12,4) check (monthly_budget_usd >= 0),
+  daily_budget_usd   numeric(12,4) check (daily_budget_usd >= 0 and daily_budget_usd <> 'NaN'::numeric),
+  monthly_budget_usd numeric(12,4) check (monthly_budget_usd >= 0 and monthly_budget_usd <> 'NaN'::numeric),
   -- The per-job USD estimate, snapshotted onto `jobs.est_cost_usd` at admission.
-  est_cost_usd       numeric(10,4) not null check (est_cost_usd >= 0),
+  est_cost_usd       numeric(10,4) not null check (est_cost_usd >= 0 and est_cost_usd <> 'NaN'::numeric),
   updated_at         timestamptz not null default now(),
   updated_by         uuid,
   -- An active path is always enabled. To stop admissions with one path, use the
@@ -112,17 +113,14 @@ values (3, 90, true);
 insert into public.cloud_paths (id, label, enabled, is_active, est_cost_usd)
 values ('bread', 'Bread (Replicate)', true, true, 0.0011);
 
--- RLS on, no policies: only service_role (BYPASSRLS) reads or writes these
--- tables. Revoke the platform's blanket grants from anon/authenticated, and make
--- service_role's grants EXPLICIT — the pinned CLI can boot a fresh stack without
--- them (see 20260804212000_explicit_service_role_grants_on_jobs.sql). No INSERT
--- or DELETE: paths arrive by migration and the settings row is a singleton.
+-- RLS on, no policies. These two policy tables are an exception to retaining
+-- Supabase's blanket service_role grants. Its access is SELECT and UPDATE only:
+-- migrations provision paths and the singleton. Set the same privileges on
+-- existing hosted projects and fresh CLI stacks with different defaults.
 alter table public.cloud_settings enable row level security;
 alter table public.cloud_paths enable row level security;
-revoke all on table public.cloud_settings from anon, authenticated;
-revoke all on table public.cloud_paths from anon, authenticated;
-grant select, update on table public.cloud_settings to service_role;
-grant select, update on table public.cloud_paths to service_role;
+revoke all on table public.cloud_settings, public.cloud_paths from public, anon, authenticated, service_role;
+grant select, update on table public.cloud_settings, public.cloud_paths to service_role;
 
 -- ---------------------------------------------------------------------------
 -- Jobs: a path and a cost snapshot
@@ -130,7 +128,8 @@ grant select, update on table public.cloud_paths to service_role;
 -- Legacy rows take the defaults: they are all Bread jobs, at Bread's estimate.
 alter table public.jobs
   add column path_id text not null default 'bread' references public.cloud_paths (id),
-  add column est_cost_usd numeric(10,4) not null default 0.0011 check (est_cost_usd >= 0);
+  add column est_cost_usd numeric(10,4) not null default 0.0011
+    check (est_cost_usd >= 0 and est_cost_usd <> 'NaN'::numeric);
 
 -- ---------------------------------------------------------------------------
 -- Admission: one guarded write, every level
@@ -266,7 +265,7 @@ begin
   end if;
 
   insert into public.jobs (
-    id, user_id, status, source_path, gamma, strength, path_id, est_cost_usd, created_at
+    id, user_id, status, source_path, gamma, strength, path_id, est_cost_usd, created_at, updated_at
   )
   values (
     p_job_id,
@@ -277,6 +276,7 @@ begin
     p_strength,
     v_path.id,
     v_path.est_cost_usd,
+    v_now,
     v_now
   );
 
