@@ -10,3 +10,6 @@ archived_at: null
 ## Notes
 
 Keep the Bread/Replicate Cloud AI path for future use, add a GPT-Image-2.6 Sunburst path (owner decision 2026-11-25, gpt-image-26-wider Outcome), let the owner choose between paths and add more later, and an admin/config panel for global and per-path daily and monthly caps.
+
+- 2026-12-02: reopened 1.5 — was accepted at f6347aafb58474bc03be93c2dd0013fd411f7dcd; changed: `tests/jobs.rls.test.ts`
+- 2026-12-02: reopened 1.6 — was accepted at f6347aafb58474bc03be93c2dd0013fd411f7dcd; changed: `supabase/migrations/20261127120000_cloud_paths_and_db_caps.sql`

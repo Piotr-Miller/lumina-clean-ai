@@ -361,10 +361,10 @@ Legacy rows get `path_id = 'bread'` and `est_cost_usd = 0.0011` from the column 
 
 #### Automated
 
-- [x] 1.1 Migrations apply on the local stack
-- [x] 1.2 Integration suite passes, including the new admission tests
-- [x] 1.3 Type checking passes
-- [x] 1.4 Formatting passes
+- [x] 1.1 Migrations apply on the local stack — f6347aa
+- [x] 1.2 Integration suite passes, including the new admission tests — f6347aa
+- [x] 1.3 Type checking passes — f6347aa
+- [x] 1.4 Formatting passes — f6347aa
 
 #### Manual
 
@@ -375,11 +375,11 @@ Legacy rows get `path_id = 'bread'` and `est_cost_usd = 0.0011` from the column 
 
 #### Automated
 
-- [ ] 2.1 Unit tests pass
-- [ ] 2.2 Type checking passes
-- [ ] 2.3 Linting passes
-- [ ] 2.4 Integration suite passes
-- [ ] 2.5 The removed helpers are gone
+- [x] 2.1 Unit tests pass
+- [x] 2.2 Type checking passes
+- [x] 2.3 Linting passes
+- [x] 2.4 Integration suite passes
+- [x] 2.5 The removed helpers are gone
 
 #### Manual
 

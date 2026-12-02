@@ -69,6 +69,11 @@ npm test
 
 Use `npm run test:watch` during development.
 
+Use a disposable local stack for integration tests. Before creating the
+test client, the suite compares `SUPABASE_URL` with the local CLI's API URL
+for this checkout. The scheme and port must match, and both endpoints must
+be on loopback. The suite connects to the CLI-reported URL.
+
 ## What the suite covers
 
 `jobs.rls.test.ts` asserts the privacy and lifecycle guardrails the F-01
@@ -119,7 +124,8 @@ A few fixtures need more than `service_role` may do (deleting the settings row,
 inserting a temporary path, holding the admission lock from a second
 transaction). The suite runs those through the pinned CLI,
 `npx supabase db query --local`, so the local stack must have been started by
-the CLI from this checkout — which steps 1–2 above already do.
+the CLI from this checkout — which steps 1–2 above already do. The tests
+invoke the pinned CLI's JavaScript entry point with Node on Unix and Windows.
 
 ### The stubbed E2E stack needs the same unpause
 
