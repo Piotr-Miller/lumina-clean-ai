@@ -12,7 +12,7 @@
 - **Email + password sign-in** — Returning users can sign in (FR-003).
 - **Sign-out** — Signed-in users can sign out (FR-004).
 - **Password reset** — Users can reset a forgotten password via an email-based flow (FR-015).
-- **Two-tier access model** — Anonymous (Local engine only) vs. signed-in User (Local + Cloud AI within the daily cap).
+- **Two-tier access model** — Visitors can use the Local engine. Signed-in users can also use Cloud AI when the admission policy allows it.
 
 ## Image Upload & Processing
 

@@ -122,7 +122,7 @@ Prepaid credit with auto-reload off is a **hard ceiling, and a stronger control 
 3. It **fails silently**. There are no documented low-balance emails, so exhaustion surfaces to users as failed cloud jobs, not to the operator as a warning.
 4. It is **one click from gone** — "Add credit" or enabling auto-reload removes it, with nothing in the repo connecting that action to FR-014.
 
-Treat it as defence in depth. The enforcing control is the daily cap itself — since S-16 (#191) a guarded database write, `public.admit_cloud_job`, holding a transaction-scoped advisory lock across count-and-insert. Since change `cloud-ai-paths-admin` (2026-12) that function enforces every DB-held level — global and per-path, daily and monthly, job counts and estimated USD — and the JS `countCloudJobsToday` fast path is gone (see `AGENTS.md`). The date it was applied to `luminaclean-prod` is recorded below (Phase 4, before PR #198 merged).
+Treat prepaid credit as defence in depth. The application enforces its admission limits in `public.admit_cloud_job`, a guarded database write that holds a transaction-scoped advisory lock across count-and-insert. The August deployment record below describes the original S-16 boolean RPC and its global daily job cap. The [December rollout](#cloud-ai-caps-in-the-database--owner-admin-panel--rollout-change-cloud-ai-paths-admin) covers the text-returning RPC, which enforces global and per-path daily and monthly limits on counted jobs and estimated USD.
 
 **Applied to `luminaclean-prod` on 2026-08-29** (S-16 `atomic-cloud-daily-cap`, #191)
 via `npx supabase db push --linked`, **before PR #198 merged on 2026-08-30**. Migration
@@ -207,11 +207,14 @@ never unpause Cloud. **Not yet applied to `luminaclean-prod`** — record the da
 
 Order — the deployed Worker calls the OLD `admit_cloud_job` signature until it is redeployed:
 
-1. **Confirm the precondition:** the live Worker has `CLOUD_DAILY_CAP=0`
-   (`npx wrangler secret list` shows the name only — confirm the value from this file's §2 record
-   and the last `wrangler secret put`). With env `0`, create-job answers 503 `cloud_paused` before
-   calling the RPC, so the old Worker never reaches the dropped signature.
-2. **Apply both migrations before merging:** `npx supabase db push --linked`. CI deploys the
+1. **Establish the pause on the live Worker.** In the Cloudflare account in §1, run
+   `npx wrangler secret put CLOUD_DAILY_CAP --name lumina-clean-ai` and enter `0`. Verify with
+   `npx wrangler deployments status --name lumina-clean-ai` that the version created by the
+   secret update serves 100% of traffic. With env `0`, create-job answers 503 `cloud_paused`
+   before calling the RPC. [Cloudflare Worker secrets](https://developers.cloudflare.com/workers/configuration/secrets/)
+2. **Verify the linked Supabase project and apply both migrations before merging.** The checkout
+   must be linked to `luminaclean-prod` (ref `tebdkqpgjjypdethpezo`, §2). Run
+   `npx supabase db push --linked` once the Worker pause and project link are verified. CI deploys the
    Worker and the Edge Function on merge but **not** migrations; the new admin page needs the
    tables and RPCs on its first request.
 3. **Merge** the PR; the `deploy` job ships the new Worker.

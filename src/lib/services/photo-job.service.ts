@@ -99,10 +99,9 @@ const ADMISSION_REJECTIONS: ReadonlySet<string> = new Set<AdmissionRejection>([
  * on the global daily cap, or the int4 maximum when no override is configured.
  *
  * Returns the job on `admitted`, or `{ rejected: <reason> }` when the database
- * declines — a normal outcome the route maps to 429/503. The decline is logged
- * via `console.warn` AND `captureWarning`, matching every other swallow site
- * here: a `captureWarning`-only call is invisible locally, because the hook
- * defaults to a no-op and only production maps it to Sentry. An RPC *error*, or
+ * declines. The route maps the reason to 429/503. An unavailable active path
+ * warns locally and in Sentry so the owner can correct the configuration.
+ * Cap, budget and pause responses are expected policy outcomes. An RPC *error*, or
  * a result that is not one of the known strings, throws: that is a fault (or a
  * drifted database contract), never a used-up limit, and throwing keeps spend
  * fail-closed — no job is returned, so no upload and no model work follow.
@@ -151,10 +150,12 @@ export async function createPhotoJob(admin: SupabaseClient, cmd: CreatePhotoJobC
     };
   }
   if (typeof outcome === "string" && ADMISSION_REJECTIONS.has(outcome)) {
-    const msg = `createPhotoJob: admit_cloud_job declined admission (${outcome}, envCap=${cmd.envCap})`;
-    // eslint-disable-next-line no-console
-    console.warn(msg);
-    captureWarning(msg);
+    if (outcome === "no_path") {
+      const msg = "createPhotoJob: no enabled active Cloud AI path; admission is unavailable (no_path)";
+      // eslint-disable-next-line no-console
+      console.warn(msg);
+      captureWarning(msg);
+    }
     return { rejected: outcome as AdmissionRejection };
   }
   // Anything else means the database contract drifted (an old boolean function,

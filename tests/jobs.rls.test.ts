@@ -980,35 +980,72 @@ describe("admit_cloud_job (FR-014 guarded admission, every level)", () => {
 
   it("dates the row with a timestamp taken AFTER the admission lock, not at transaction start", async () => {
     const user = await makeUser("admit-post-lock-ts");
-    // Hold the admission lock from a separate transaction. `ts` is read after
-    // the sleep, i.e. just before that transaction commits and releases the lock.
-    const holder = privilegedQuery<{ ts: string }>(
-      `with l as materialized (select pg_advisory_xact_lock(${ADMISSION_LOCK_KEY}) as x), ` +
-        "s as materialized (select pg_sleep(6) as y from l), " +
-        "t as materialized (select clock_timestamp() as ts from s) select ts from t",
+    const holderTag = `/* admission-clock-holder:${user.id} */`;
+    const fixtureHolder = `pid <> pg_backend_pid() and state = 'active' and strpos(query, '${holderTag}') > 0`;
+    const admissionLock = `locktype = 'advisory' and objsubid = 1
+      and classid::bigint = (${ADMISSION_LOCK_KEY} >> 32) and objid::bigint = (${ADMISSION_LOCK_KEY} & 4294967295)`;
+    // The sleep bounds the fixture's lifetime if the controller fails.
+    // Cancellation after observing a waiter is the normal release path.
+    const holder = privilegedQuery(
+      `with holder as materialized (select pg_advisory_xact_lock(${ADMISSION_LOCK_KEY}))
+       select pg_sleep(20) from holder ${holderTag}`,
+    ).then(
+      () => "The admission lock holder reached its fallback timeout.",
+      (error: unknown) => (error instanceof Error ? error.message : String(error)),
     );
-    // Wait until the holder really has the lock before submitting.
-    let held = false;
-    for (let i = 0; i < 20 && !held; i += 1) {
-      const rows = await privilegedQuery<{ n: number }>(
-        "select count(*)::int as n from pg_locks where locktype = 'advisory' and granted " +
-          `and classid::bigint = (${ADMISSION_LOCK_KEY} >> 32) and objid::bigint = (${ADMISSION_LOCK_KEY} & 4294967295)`,
+    let admission: Promise<AdmitResult> | undefined;
+
+    try {
+      const holderPid = await vi.waitFor(
+        async () => {
+          const holders = await privilegedQuery<{ pid: number }>(
+            `select pid from pg_locks join pg_stat_activity using (pid)
+           where ${admissionLock} and granted and ${fixtureHolder}`,
+          );
+          const row = holders.at(0);
+          if (!row) throw new Error("The fixture has not acquired the admission lock.");
+          return row.pid;
+        },
+        { timeout: 7_000 },
       );
-      held = (rows[0]?.n ?? 0) > 0;
+
+      admission = admit(supabaseAdmin, user.id);
+      const [admitted, releaseTimestamp] = await Promise.all([
+        admission,
+        vi.waitFor(
+          async () => {
+            const releases = await privilegedQuery<{ ts: string; released: boolean }>(
+              `with observed as materialized (
+               select clock_timestamp() as ts
+               where exists (select from pg_locks where ${admissionLock}
+                 and not granted and ${holderPid} = any(pg_blocking_pids(pid)))
+             )
+             select ts, pg_cancel_backend(${holderPid}) as released from observed`,
+            );
+            const row = releases.at(0);
+            if (!row?.released) throw new Error("The admission did not wait on the fixture's lock.");
+            return row.ts;
+          },
+          { timeout: 7_000 },
+        ),
+      ]);
+      expect(await holder).toContain("canceling statement due to user request");
+      expect(admitted).toMatchObject({ error: null, data: "admitted" });
+
+      // The admitted row must use a clock value taken after the observed wait.
+      const rows = await privilegedQuery<{ after_release: boolean; initial_timestamps_match: boolean }>(
+        `select created_at >= '${releaseTimestamp}'::timestamptz as after_release,
+                created_at = updated_at as initial_timestamps_match
+           from public.jobs where id = '${admitted.jobId}'`,
+      );
+      expect(rows).toEqual([{ after_release: true, initial_timestamps_match: true }]);
+    } finally {
+      try {
+        await privilegedQuery(`select pg_cancel_backend(pid) from pg_stat_activity where ${fixtureHolder}`);
+      } finally {
+        await Promise.allSettled([holder, admission]);
+      }
     }
-    expect(held).toBe(true);
-
-    // This call starts its transaction now, then blocks on the lock.
-    const admitted = await admit(supabaseAdmin, user.id);
-    const [{ ts }] = await holder;
-    expect(admitted).toMatchObject({ error: null, data: "admitted" });
-
-    // A row dated at transaction start (`now()`) would be EARLIER than `ts`.
-    const rows = await privilegedQuery<{ after_release: boolean; initial_timestamps_match: boolean }>(
-      `select created_at >= '${ts}'::timestamptz as after_release, created_at = updated_at as initial_timestamps_match
-       from public.jobs where id = '${admitted.jobId}'`,
-    );
-    expect(rows).toEqual([{ after_release: true, initial_timestamps_match: true }]);
   });
 
   // ---- money ----------------------------------------------------------------
