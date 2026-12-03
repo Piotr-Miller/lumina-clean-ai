@@ -11,11 +11,10 @@
  * The panel is gated twice: src/middleware.ts answers 404 to anyone off the
  * ADMIN_USER_IDS allowlist, and src/pages/admin/cloud.astro re-checks the same
  * allowlist itself. The e2e server runs WITHOUT ADMIN_USER_IDS, so the
- * storage-state user is a non-admin by construction. This test fails when the
- * page renders for that signed-in user or for an anonymous visitor: the 404
- * becomes a 200, or the panel's "Cloud AI admin" heading appears.
+ * storage-state user is a non-admin by construction. Both cases require a
+ * direct 404 at /admin/cloud and check that the panel heading is absent.
  *
- * The signed-in half first proves the storage-state session is real (the
+ * The signed-in case first proves the storage-state session is real (the
  * middleware-protected /dashboard renders instead of bouncing to sign-in), so a
  * broken auth setup cannot silently turn it into a second anonymous check.
  *
@@ -31,20 +30,13 @@ const PANEL_HEADING = "Cloud AI admin";
 
 async function expectAdminPanelNotFound(page: Page) {
   const response = await page.goto(ADMIN_PATH);
-  // The guard's plain-text 404 (adminNotFound in src/lib/admin-access.ts):
-  // the panel is indistinguishable from a missing route.
   expect(response?.status()).toBe(404);
-  await expect(page.getByText("Not found", { exact: true })).toBeVisible();
+  expect(response?.request().redirectedFrom()).toBeNull();
   await expect(page.getByRole("heading", { name: PANEL_HEADING })).not.toBeVisible();
 }
 
 test.describe("A non-admin cannot reach the Cloud AI admin panel", () => {
-  test("a signed-in non-admin and an anonymous visitor both get a 404 at /admin/cloud and never see the panel", async ({
-    page,
-    browser,
-    baseURL,
-  }) => {
-    // ——— Signed-in half (the chromium project's storageState user) ———
+  test("a signed-in non-admin gets a 404 at /admin/cloud and never sees the panel", async ({ page }) => {
     // The session is live: /dashboard is middleware-protected and renders only
     // for a signed-in user.
     await page.goto("/dashboard");
@@ -52,13 +44,13 @@ test.describe("A non-admin cannot reach the Cloud AI admin panel", () => {
     await expect(page.getByRole("heading", { name: "Dashboard" })).toBeVisible();
 
     await expectAdminPanelNotFound(page);
+  });
 
-    // ——— Anonymous half: a fresh context with no cookies ———
-    const anonContext = await browser.newContext({ baseURL, storageState: { cookies: [], origins: [] } });
-    try {
-      await expectAdminPanelNotFound(await anonContext.newPage());
-    } finally {
-      await anonContext.close();
-    }
+  test.describe("Anonymous access", () => {
+    test.use({ storageState: { cookies: [], origins: [] } });
+
+    test("an anonymous visitor gets a 404 at /admin/cloud and never sees the panel", async ({ page }) => {
+      await expectAdminPanelNotFound(page);
+    });
   });
 });

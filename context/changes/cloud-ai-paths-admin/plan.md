@@ -408,7 +408,7 @@ Legacy rows get `path_id = 'bread'` and `est_cost_usd = 0.0011` from the column 
 
 #### Automated
 
-- [x] 4.1 The spec passes
+- [x] 4.1 The spec passes — e488b1f
 
 #### Manual
 
