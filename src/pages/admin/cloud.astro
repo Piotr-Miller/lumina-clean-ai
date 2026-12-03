@@ -1,0 +1,58 @@
+---
+import Layout from "@/layouts/Layout.astro";
+import CloudAdminPanel from "@/components/admin/CloudAdminPanel";
+import { ADMIN_USER_IDS, CLOUD_DAILY_CAP, SUPABASE_SERVICE_ROLE_KEY, SUPABASE_URL } from "astro:env/server";
+import { adminNotFound, isAdmin, parseAdminIds } from "@/lib/admin-access";
+import { createAdminClient } from "@/lib/supabase-admin";
+import { loadCloudAdminState } from "@/lib/services/cloud-admin.handler";
+import type { CloudAdminState } from "@/types";
+
+// Owner admin panel (change `cloud-ai-paths-admin`). The middleware already
+// answers 404 to anyone off the ADMIN_USER_IDS allowlist; the page checks again
+// so it never depends on that gate alone.
+const admins = parseAdminIds(ADMIN_USER_IDS);
+if (!isAdmin(Astro.locals.user?.id, admins)) {
+  return adminNotFound(Astro.url.pathname);
+}
+
+// Live policy and usage: never cache this page anywhere.
+Astro.response.headers.set("Cache-Control", "no-store");
+
+let state: CloudAdminState | null = null;
+let loadError: string | null = null;
+if (!SUPABASE_URL || !SUPABASE_SERVICE_ROLE_KEY) {
+  loadError = "SUPABASE_URL or SUPABASE_SERVICE_ROLE_KEY is not configured on this server, so nothing can be read.";
+} else {
+  try {
+    state = await loadCloudAdminState(
+      createAdminClient({ url: SUPABASE_URL, serviceRoleKey: SUPABASE_SERVICE_ROLE_KEY }),
+      CLOUD_DAILY_CAP,
+    );
+  } catch (err) {
+    loadError = err instanceof Error ? err.message : String(err);
+    // eslint-disable-next-line no-console
+    console.error("admin/cloud: loading the panel state failed:", loadError);
+  }
+}
+---
+
+<Layout title="Cloud AI admin · LuminaClean AI">
+  <meta slot="head" name="robots" content="noindex, nofollow" />
+  <main class="mx-auto max-w-4xl px-4 py-10 text-(--lc-ink)">
+    <h1 class="mb-2 text-3xl font-bold">Cloud AI admin</h1>
+    <p class="mb-8 text-sm text-(--lc-dim)">
+      Caps, budgets and paths for Cloud AI admission. Every value here is read by the database at each admission.
+    </p>
+    {
+      loadError !== null || state === null ? (
+        <div role="alert" class="rounded-xl border border-red-400/40 bg-red-500/10 p-4 text-sm text-red-100">
+          <p class="font-semibold">The panel could not load the Cloud AI policy or its usage.</p>
+          <p class="mt-1">{loadError}</p>
+          <p class="mt-1">No values are shown, because a failed read is not the same as zero usage. Reload to retry.</p>
+        </div>
+      ) : (
+        <CloudAdminPanel client:load initialState={state} />
+      )
+    }
+  </main>
+</Layout>

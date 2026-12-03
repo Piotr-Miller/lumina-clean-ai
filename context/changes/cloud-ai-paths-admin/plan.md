@@ -369,31 +369,31 @@ Legacy rows get `path_id = 'bread'` and `est_cost_usd = 0.0011` from the column 
 #### Manual
 
 - [ ] 1.5 Re-measure the concurrency oracle against a lock-less build of the new function
-- [ ] 1.6 The owner reads the migration header and confirms it states the reversal correctly
+- [x] 1.6 The owner reads the migration header and confirms it states the reversal correctly — accepted at aff728b64dfbffc5f9c10727a7ea59de2454ba72
 
 ### Phase 2: Worker admission on the new gate
 
 #### Automated
 
-- [x] 2.1 Unit tests pass
-- [x] 2.2 Type checking passes
-- [x] 2.3 Linting passes
-- [x] 2.4 Integration suite passes
-- [x] 2.5 The removed helpers are gone
+- [x] 2.1 Unit tests pass — aff728b
+- [x] 2.2 Type checking passes — aff728b
+- [x] 2.3 Linting passes — aff728b
+- [x] 2.4 Integration suite passes — aff728b
+- [x] 2.5 The removed helpers are gone — aff728b
 
 #### Manual
 
-- [ ] 2.6 Monthly and paused messages shown in a local Cloud submission
+- [x] 2.6 Monthly and paused messages shown in a local Cloud submission — accepted at aff728b64dfbffc5f9c10727a7ea59de2454ba72
 
 ### Phase 3: Owner admin panel
 
 #### Automated
 
-- [ ] 3.1 Unit tests pass, including admin-access and handler cases
-- [ ] 3.2 Type checking passes
-- [ ] 3.3 Linting passes
-- [ ] 3.4 Integration suite passes
-- [ ] 3.5 Production build contains the panel
+- [x] 3.1 Unit tests pass, including admin-access and handler cases
+- [x] 3.2 Type checking passes
+- [x] 3.3 Linting passes
+- [x] 3.4 Integration suite passes
+- [x] 3.5 Production build contains the panel
 
 #### Manual
 

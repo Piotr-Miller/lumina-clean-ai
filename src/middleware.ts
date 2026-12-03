@@ -1,8 +1,10 @@
 import { defineMiddleware } from "astro:middleware";
+import { ADMIN_USER_IDS } from "astro:env/server";
 import { parseCookieHeader } from "@supabase/ssr";
 import { createClient } from "@/lib/supabase";
 import { httpsRedirectTarget } from "@/lib/https-redirect";
 import { ACTIVITY_COOKIE, IDLE_SIGNOUT_MESSAGE, decideIdleAction } from "@/lib/idle-session";
+import { adminConfigWarnings, adminNotFound, isAdmin, isAdminRoute, parseAdminIds } from "@/lib/admin-access";
 
 const PROTECTED_ROUTES = ["/dashboard"];
 
@@ -90,6 +92,21 @@ export const onRequest = defineMiddleware(async (context, next) => {
     }
     case "noop":
       break;
+  }
+
+  // Owner admin surface (change `cloud-ai-paths-admin`): anyone who is not on
+  // the ADMIN_USER_IDS allowlist — anonymous included — gets a 404, so the panel
+  // is indistinguishable from a missing route. Every admin page and API route
+  // re-checks the identity itself; this is the outer gate, not the only one.
+  if (isAdminRoute(context.url.pathname)) {
+    const admins = parseAdminIds(ADMIN_USER_IDS);
+    for (const warning of adminConfigWarnings(admins)) {
+      // eslint-disable-next-line no-console
+      console.warn(warning);
+    }
+    if (!isAdmin(context.locals.user?.id, admins)) {
+      return adminNotFound(context.url.pathname);
+    }
   }
 
   if (PROTECTED_ROUTES.some((route) => context.url.pathname.startsWith(route))) {

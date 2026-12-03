@@ -135,3 +135,97 @@ export interface MarkPendingJobFailedCommand {
   errorCode: string;
   errorMessage: string;
 }
+
+// ---------------------------------------------------------------------------
+// DTOs for the owner admin panel (cloud-admin.handler.ts, change `cloud-ai-paths-admin`)
+// ---------------------------------------------------------------------------
+//
+// Every USD amount is a decimal STRING (scale 4, as Postgres prints `numeric`),
+// never a JS number: budgets, estimates and usage totals must not pass through
+// floating point on their way to or from the panel.
+
+/** The `cloud_settings` singleton, as the panel shows and edits it. */
+export interface CloudSettingsAdmin {
+  paused: boolean;
+  global_daily_cap: number;
+  global_monthly_cap: number;
+  global_daily_budget_usd: string | null;
+  global_monthly_budget_usd: string | null;
+  updated_at: string;
+  updated_by: string | null;
+}
+
+/** One `cloud_paths` row, as the panel shows and edits it. A null cap or budget leaves that level unrestricted. */
+export interface CloudPathAdmin {
+  id: string;
+  label: string;
+  enabled: boolean;
+  is_active: boolean;
+  daily_cap: number | null;
+  monthly_cap: number | null;
+  daily_budget_usd: string | null;
+  monthly_budget_usd: string | null;
+  est_cost_usd: string;
+  updated_at: string;
+  updated_by: string | null;
+}
+
+/** Counted jobs and estimated USD in one window (`read_cloud_usage`). */
+export interface CloudUsageWindow {
+  jobs: number;
+  usd: string;
+}
+
+/** `read_cloud_usage()`: today's and this month's counted jobs, globally and per path, at one as-of timestamp. */
+export interface CloudUsage {
+  as_of: string;
+  day_start: string;
+  month_start: string;
+  global: { day: CloudUsageWindow; month: CloudUsageWindow };
+  paths: Record<string, { day: CloudUsageWindow; month: CloudUsageWindow }>;
+}
+
+/**
+ * How the `CLOUD_DAILY_CAP` env override bears on the global daily job cap:
+ * `unset` → the DB cap alone; `paused` → env 0 pauses Cloud whatever the DB
+ * says; `ceiling` → effective cap is min(DB cap, env).
+ */
+export interface CloudEnvOverride {
+  mode: "unset" | "paused" | "ceiling";
+  /** The configured env value, null when unset. */
+  configured: number | null;
+  /** The global daily job cap admission actually applies (0 when env-paused). */
+  effective_daily_cap: number;
+  /** Which control sets `effective_daily_cap`. */
+  source: "database" | "env";
+}
+
+/** Everything the panel renders. */
+export interface CloudAdminState {
+  settings: CloudSettingsAdmin;
+  paths: CloudPathAdmin[];
+  usage: CloudUsage;
+  env: CloudEnvOverride;
+}
+
+/** Body of `PUT /api/admin/cloud-settings` — the complete global form. */
+export interface UpdateCloudSettingsRequest {
+  paused: boolean;
+  global_daily_cap: number;
+  global_monthly_cap: number;
+  global_daily_budget_usd: string | null;
+  global_monthly_budget_usd: string | null;
+}
+
+/** Body of `PUT /api/admin/cloud-paths` — the complete form of one path. */
+export interface UpdateCloudPathRequest {
+  id: string;
+  enabled: boolean;
+  /** true makes this path the active one; false leaves the active designation as it is. */
+  activate: boolean;
+  daily_cap: number | null;
+  monthly_cap: number | null;
+  daily_budget_usd: string | null;
+  monthly_budget_usd: string | null;
+  est_cost_usd: string;
+}

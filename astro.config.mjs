@@ -31,7 +31,7 @@ export default defineConfig({
     // sitemap should list only indexable content: `/` + the three guides.
     sitemap({
       customPages: ["https://luminacleanai.com/"],
-      filter: (page) => !/\/(auth|dashboard)(\/|$)/.test(page),
+      filter: (page) => !/\/(auth|dashboard|admin)(\/|$)/.test(page),
     }),
     sentry({
       org: process.env.SENTRY_ORG,
@@ -141,6 +141,11 @@ export default defineConfig({
         min: 0,
         max: 2147483647,
       }),
+      // Owner admin panel (`/admin/cloud`, change `cloud-ai-paths-admin`): the
+      // comma-separated auth uuids allowed in. Unset or empty → no admin, and
+      // every `/admin` + `/api/admin` route answers 404 for everyone. Malformed
+      // entries are ignored with a warning; matching is case-insensitive.
+      ADMIN_USER_IDS: envField.string({ context: "server", access: "secret", optional: true }),
       // Chroma-denoise post-pass (S-11) — a client-side quality layer over the
       // Bread result. Read at SSR and threaded into the enhance island as the
       // `chromaEnabled` prop, so it's a runtime kill-switch (`wrangler secret put`,
