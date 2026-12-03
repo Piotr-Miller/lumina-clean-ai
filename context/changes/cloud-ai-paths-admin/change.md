@@ -1,7 +1,7 @@
 ---
 change_id: cloud-ai-paths-admin
 title: "Selectable Cloud AI paths (Bread kept, GPT-Image-2.6 added) with an admin panel for caps"
-status: implementing
+status: implemented
 created: 2026-11-26
 updated: 2026-12-03
 archived_at: null
