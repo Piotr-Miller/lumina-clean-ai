@@ -3,7 +3,7 @@ change_id: cloud-ai-paths-admin
 title: "Selectable Cloud AI paths (Bread kept, GPT-Image-2.6 added) with an admin panel for caps"
 status: implementing
 created: 2026-11-26
-updated: 2026-12-02
+updated: 2026-12-03
 archived_at: null
 ---
 
@@ -13,3 +13,4 @@ Keep the Bread/Replicate Cloud AI path for future use, add a GPT-Image-2.6 Sunbu
 
 - 2026-12-02: reopened 1.5 — was accepted at f6347aafb58474bc03be93c2dd0013fd411f7dcd; changed: `tests/jobs.rls.test.ts`
 - 2026-12-02: reopened 1.6 — was accepted at f6347aafb58474bc03be93c2dd0013fd411f7dcd; changed: `supabase/migrations/20261127120000_cloud_paths_and_db_caps.sql`
+- 2026-12-03: reopened 1.5 — was accepted at aff728b64dfbffc5f9c10727a7ea59de2454ba72; changed: `tests/jobs.rls.test.ts`

@@ -13,8 +13,14 @@ import { BREAD_VERSION } from "@/lib/services/bread";
 import { failTimedOutJobResponse } from "@/lib/services/timeout.handler";
 import { cancelCloudJobResponse } from "@/lib/services/cancel.handler";
 import { createCloudJobResponse } from "@/lib/services/cloud-create-job.handler";
+import {
+  loadCloudAdminState,
+  updateCloudPathResponse,
+  updateCloudSettingsResponse,
+} from "@/lib/services/cloud-admin.handler";
+import { parseAdminIds } from "@/lib/admin-access";
 import { STRINGS } from "@/lib/enhance-strings";
-import type { CreatePhotoJobCommand, CreatePhotoJobResponse } from "@/types";
+import type { CloudAdminState, CreatePhotoJobCommand, CreatePhotoJobResponse } from "@/types";
 import { supabaseAdmin, supabaseAnonKey, supabaseCli, supabaseUrl, supabaseWorkdir } from "./env";
 import { createTestUser, deleteTestUser, type TestUser } from "./helpers/test-users";
 
@@ -1536,6 +1542,304 @@ describe("create-job route on the database policy", () => {
     const paused = await submit(user.id, undefined);
     expect(paused.status).toBe(503);
     expect(((await paused.json()) as { error?: { code?: string } }).error?.code).toBe("cloud_paused");
+  });
+});
+
+describe("owner admin panel on the live policy (cloud-admin handler + update_cloud_path)", () => {
+  const created: TestUser[] = [];
+  const TEMP = "it-admin-temp";
+
+  afterEach(async () => {
+    // Bread back as the one active, enabled path BEFORE the temporary path goes.
+    await applyPolicy(BASELINE_SETTINGS);
+    await privilegedQuery(`delete from public.jobs where path_id = '${TEMP}'`);
+    await privilegedQuery(`delete from public.cloud_paths where id = '${TEMP}'`);
+    for (const u of created) {
+      await deleteTestUser(u.id);
+    }
+    created.length = 0;
+  });
+
+  async function makeUser(prefix?: string): Promise<TestUser> {
+    const u = await createTestUser(prefix);
+    created.push(u);
+    return u;
+  }
+
+  /** A temporary enabled, inactive path with no jobs (privileged: service_role cannot insert paths). */
+  async function createTempPath(): Promise<void> {
+    await privilegedQuery(
+      "insert into public.cloud_paths (id, label, enabled, is_active, est_cost_usd) " +
+        `values ('${TEMP}', 'Admin temp', true, false, 0.0011) on conflict (id) do nothing`,
+    );
+  }
+
+  function adminInput(adminId: string, body: unknown) {
+    return {
+      user: { id: adminId },
+      admins: parseAdminIds(adminId),
+      request: new Request("https://example.test/api/admin/x", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      }),
+      admin: supabaseAdmin,
+      envCap: undefined,
+    };
+  }
+
+  function submit(userId: string): Promise<Response> {
+    return createCloudJobResponse({
+      user: { id: userId },
+      request: new Request("https://example.test/api/enhance/cloud/create-job", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ fileExtension: "jpg", mimeType: "image/jpeg" }),
+      }),
+      admin: supabaseAdmin,
+      envCap: undefined,
+    });
+  }
+
+  /** The complete path form for `update_cloud_path`, from Bread's baseline. */
+  function pathArgs(id: string, overrides: Record<string, unknown> = {}): Record<string, unknown> {
+    return {
+      p_path_id: id,
+      p_admin: null,
+      p_enabled: true,
+      p_activate: false,
+      p_daily_cap: null,
+      p_monthly_cap: null,
+      p_daily_budget_usd: null,
+      p_monthly_budget_usd: null,
+      p_est_cost_usd: "0.0011",
+      ...overrides,
+    };
+  }
+
+  async function pathRows(): Promise<Record<string, unknown>[]> {
+    const { data, error } = await supabaseAdmin
+      .from("cloud_paths")
+      .select(
+        "id, enabled, is_active, daily_cap, monthly_cap, daily_budget_usd::text, monthly_budget_usd::text, est_cost_usd::text, updated_at, updated_by",
+      )
+      .order("id");
+    expect(error).toBeNull();
+    return data as Record<string, unknown>[];
+  }
+
+  interface RpcResult {
+    data: unknown;
+    error: { message: string } | null;
+  }
+
+  /**
+   * Fire two path edits at once, alternating which request leaves first on
+   * each round so both serialization orders are exercised — sent in a fixed
+   * order, the first request nearly always wins the lock.
+   */
+  async function race(
+    first: () => PromiseLike<RpcResult>,
+    second: () => PromiseLike<RpcResult>,
+    round: number,
+  ): Promise<[RpcResult, RpcResult]> {
+    if (round % 2 === 0) return Promise.all([first(), second()]);
+    const [b, a] = await Promise.all([second(), first()]);
+    return [a, b];
+  }
+
+  /** The active-path invariant the panel must never break: exactly one active path, and it is enabled. */
+  async function expectOneActiveEnabledPath(): Promise<string> {
+    const active = (await pathRows()).filter((r) => r.is_active === true);
+    expect(active).toHaveLength(1);
+    expect(active[0].enabled).toBe(true);
+    return active[0].id as string;
+  }
+
+  it("a settings write through the handler changes admission and records the session uuid", async () => {
+    const owner = await makeUser("admin-settings");
+    const user = await makeUser("admin-settings-submitter");
+    expect((await submit(user.id)).status).toBe(200);
+
+    const today = (await readUsage()).global.day.jobs;
+    const res = await updateCloudSettingsResponse(
+      adminInput(owner.id, {
+        paused: false,
+        global_daily_cap: today,
+        global_monthly_cap: 1_000_000,
+        global_daily_budget_usd: null,
+        global_monthly_budget_usd: "12.3456",
+      }),
+    );
+    expect(res.status).toBe(200);
+    const state = (await res.json()) as CloudAdminState;
+    expect(state.settings).toMatchObject({
+      global_daily_cap: today,
+      global_monthly_budget_usd: "12.3456",
+      updated_by: owner.id,
+    });
+
+    const after = await submit(user.id);
+    expect(after.status).toBe(429);
+    expect(((await after.json()) as { error?: { code?: string } }).error?.code).toBe("daily_cap_reached");
+  });
+
+  it("a path write through the handler changes admission, keeps the estimate exact and records the session uuid", async () => {
+    const owner = await makeUser("admin-path");
+    const user = await makeUser("admin-path-submitter");
+
+    const res = await updateCloudPathResponse(
+      adminInput(owner.id, {
+        id: "bread",
+        enabled: true,
+        activate: false,
+        daily_cap: 0,
+        monthly_cap: null,
+        daily_budget_usd: null,
+        monthly_budget_usd: "7.0001",
+        est_cost_usd: "0.0123",
+      }),
+    );
+    expect(res.status).toBe(200);
+    const bread = (await pathRows()).find((r) => r.id === "bread");
+    expect(bread).toMatchObject({
+      daily_cap: 0,
+      monthly_budget_usd: "7.0001",
+      est_cost_usd: "0.0123",
+      updated_by: owner.id,
+    });
+
+    const after = await submit(user.id);
+    expect(after.status).toBe(429);
+    expect(((await after.json()) as { error?: { code?: string } }).error?.code).toBe("daily_cap_reached");
+  });
+
+  it("a rejected path edit leaves caps, estimate, flags and audit fields intact", async () => {
+    const owner = await makeUser("admin-reject");
+    const before = (await pathRows()).find((r) => r.id === "bread");
+
+    // Disabling the ACTIVE path, with every other field changed too.
+    const res = await updateCloudPathResponse(
+      adminInput(owner.id, {
+        id: "bread",
+        enabled: false,
+        activate: false,
+        daily_cap: 1,
+        monthly_cap: 2,
+        daily_budget_usd: "3",
+        monthly_budget_usd: "4",
+        est_cost_usd: "5",
+      }),
+    );
+    expect(res.status).toBe(400);
+    expect(((await res.json()) as { error?: { code?: string } }).error?.code).toBe("active_path_must_stay_enabled");
+    expect((await pathRows()).find((r) => r.id === "bread")).toEqual(before);
+
+    const unknown = await updateCloudPathResponse(
+      adminInput(owner.id, {
+        id: "no-such-path",
+        enabled: true,
+        activate: true,
+        daily_cap: null,
+        monthly_cap: null,
+        daily_budget_usd: null,
+        monthly_budget_usd: null,
+        est_cost_usd: "0",
+      }),
+    );
+    expect(unknown.status).toBe(400);
+    expect(((await unknown.json()) as { error?: { code?: string } }).error?.code).toBe("unknown_path");
+  });
+
+  it("activating a disabled path is refused and changes nothing", async () => {
+    await createTempPath();
+    const before = await pathRows();
+    const { data, error } = (await supabaseAdmin.rpc(
+      "update_cloud_path",
+      pathArgs(TEMP, { p_enabled: false, p_activate: true }),
+    )) as { data: unknown; error: { message: string } | null };
+    expect(error).toBeNull();
+    expect(data).toBe("disabled_path");
+    expect(await pathRows()).toEqual(before);
+  });
+
+  it("racing an activation against disabling the active path keeps exactly one active, enabled path", async () => {
+    await createTempPath();
+    for (let round = 0; round < 6; round += 1) {
+      await applyPolicy(BASELINE_SETTINGS);
+      await setPath(TEMP, { enabled: true, is_active: false });
+
+      const [activate, disable] = await race(
+        () => supabaseAdmin.rpc("update_cloud_path", pathArgs(TEMP, { p_activate: true })),
+        () => supabaseAdmin.rpc("update_cloud_path", pathArgs("bread", { p_enabled: false })),
+        round,
+      );
+      expect(activate).toMatchObject({ error: null, data: "updated" });
+      expect(disable.error).toBeNull();
+      // Serialized by the admission lock: the disable either ran first (Bread
+      // still active → refused) or after the activation (Bread no longer active → applied).
+      expect(["updated", "active_path_must_stay_enabled"]).toContain(disable.data);
+
+      expect(await expectOneActiveEnabledPath()).toBe(TEMP);
+      const bread = (await pathRows()).find((r) => r.id === "bread");
+      expect(bread?.enabled).toBe(disable.data === "updated" ? false : true);
+    }
+  });
+
+  it("racing an activation of a path against disabling that same path keeps exactly one active, enabled path", async () => {
+    await createTempPath();
+    for (let round = 0; round < 6; round += 1) {
+      await applyPolicy(BASELINE_SETTINGS);
+      await setPath(TEMP, { enabled: true, is_active: false });
+
+      const [activate, disable] = await race(
+        () => supabaseAdmin.rpc("update_cloud_path", pathArgs(TEMP, { p_activate: true })),
+        () => supabaseAdmin.rpc("update_cloud_path", pathArgs(TEMP, { p_enabled: false })),
+        round,
+      );
+      expect(activate).toMatchObject({ error: null, data: "updated" });
+      expect(disable.error).toBeNull();
+      expect(["updated", "active_path_must_stay_enabled"]).toContain(disable.data);
+
+      // The activation form carries enabled = true, so whichever ran last, TEMP ends active AND enabled.
+      expect(await expectOneActiveEnabledPath()).toBe(TEMP);
+    }
+  });
+
+  it("panel usage matches admission on an empty window and on 1,001 counted rows, with exact decimal totals", async () => {
+    const owner = await makeUser("admin-usage");
+    await createTempPath();
+
+    const empty = await loadCloudAdminState(supabaseAdmin, undefined);
+    expect(empty.usage.paths[TEMP]).toEqual({
+      day: { jobs: 0, usd: "0.0000" },
+      month: { jobs: 0, usd: "0.0000" },
+    });
+
+    // 1,001 rows: more than the Data API's default 1,000-row page, so a total
+    // computed from fetched rows would be short. `processing`, not `queued`, so
+    // the insert does not fire the enqueue webhook a thousand times.
+    await privilegedQuery(
+      "insert into public.jobs (user_id, status, source_path, path_id, est_cost_usd) " +
+        `select '${owner.id}', 'processing', '${owner.id}/seed/source.jpg', '${TEMP}', 0.0003 from generate_series(1, 1001)`,
+    );
+    const populated = await loadCloudAdminState(supabaseAdmin, undefined);
+    expect(populated.usage.paths[TEMP]).toEqual({
+      day: { jobs: 1001, usd: "0.3003" },
+      month: { jobs: 1001, usd: "0.3003" },
+    });
+
+    // Admission sees the same numbers: TEMP active, its daily cap at the reported count.
+    await setPath("bread", { is_active: false });
+    await setPath(TEMP, { is_active: true, daily_cap: populated.usage.paths[TEMP].day.jobs });
+    expect((await admit(supabaseAdmin, owner.id)).data).toBe("daily_cap");
+
+    // ...and the same money: reported usage + the 0.0011 estimate is exactly the budget.
+    const atBudget = usdUnits(populated.usage.paths[TEMP].day.usd) + 11n;
+    await setPath(TEMP, { daily_cap: null, daily_budget_usd: usdString(atBudget - 1n) });
+    expect((await admit(supabaseAdmin, owner.id)).data).toBe("daily_budget");
+    await setPath(TEMP, { daily_budget_usd: usdString(atBudget) });
+    expect((await admit(supabaseAdmin, owner.id)).data).toBe("admitted");
   });
 });
 
