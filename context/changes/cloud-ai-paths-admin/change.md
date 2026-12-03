@@ -19,3 +19,4 @@ Keep the Bread/Replicate Cloud AI path for future use, add a GPT-Image-2.6 Sunbu
 - 2026-12-03: reopened 5.3 — was accepted at 6a3ff807ee2a59674056a8941b9213a9fa7057fa; changed: `context/foundation/production-config.md`
 - 2026-12-03: reopened 1.5 — was accepted at d4b5ed677f9241e31b0200c97b8a8799cf4beb40; changed: `tests/jobs.rls.test.ts`
 - 2026-12-03: reopened 5.3 — was accepted at b1e5420b1a43aa91763b269f06a68a52f6c9646c; changed: `context/foundation/production-config.md`
+- 2026-12-03: reopened 1.5 — was accepted at b1e5420b1a43aa91763b269f06a68a52f6c9646c; changed: `tests/jobs.rls.test.ts`
