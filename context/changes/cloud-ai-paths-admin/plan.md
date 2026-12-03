@@ -419,10 +419,10 @@ Legacy rows get `path_id = 'bread'` and `est_cost_usd = 0.0011` from the column 
 
 #### Automated
 
-- [x] 5.1 No live doc claims the cap value is env-only
-- [x] 5.2 Formatting passes
+- [x] 5.1 No live doc claims the cap value is env-only — 6a3ff80
+- [x] 5.2 Formatting passes — 6a3ff80
 
 #### Manual
 
-- [ ] 5.3 The owner reads the AGENTS.md paragraph and the production-config rollout entry
+- [x] 5.3 The owner reads the AGENTS.md paragraph and the production-config rollout entry — accepted at 6a3ff807ee2a59674056a8941b9213a9fa7057fa
 - [ ] 5.4 (owner, external) Confirm env 0, db push before merge, set ADMIN_USER_IDS, open the live panel
