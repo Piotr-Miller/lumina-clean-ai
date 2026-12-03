@@ -5,8 +5,10 @@ process that turns a small mistake into an expensive one. These are the limits i
 
 ## 1. Money and the global cloud cap
 
-Cloud AI ops cost real Replicate money and are protected by a **global daily cap across all users** —
-`CLOUD_DAILY_CAP`, set conservatively to **3** in production (`0` is the kill-switch, reset 00:00 UTC).
+Cloud AI ops cost real Replicate money and are protected by **caps shared across all users** — global and
+per path, per UTC day and month, in jobs and estimated USD, held in the database (`public.cloud_settings`,
+`public.cloud_paths`; change `cloud-ai-paths-admin`) — plus the env override `CLOUD_DAILY_CAP` (`0` is the
+kill-switch; production has been paused at `0` since 2026-10-28).
 
 - **Never point a loop at production.** Not to sample outputs, not to "check one photo".
 - **Never let a round submit a real cloud job**, from a test or otherwise. The E2E suite stubs the

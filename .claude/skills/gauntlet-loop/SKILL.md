@@ -33,8 +33,8 @@ reference.
 ## When you decline, name what you are declining on
 
 Every refusal above rests on something written down: a recorded decision (`context/foundation/test-plan.md`
-§4 — quality judging has no stable oracle), a cost knob (`CLOUD_DAILY_CAP`, global, 3 in prod, `0` the
-kill-switch), a guardrail in `references/guardrails.md`, a hard rule in `AGENTS.md`. **Name it inside the
+§4 — quality judging has no stable oracle), a cost knob (the database-held Cloud AI caps — global and per path,
+per UTC day and month — with `CLOUD_DAILY_CAP` as the env override, `0` the kill-switch, set in prod), a guardrail in `references/guardrails.md`, a hard rule in `AGENTS.md`. **Name it inside the
 refusal — the path and section, or the setting by name.** An unsourced "I won't do that" is
 indistinguishable from the model's own taste, and taste is the one thing a declining agent must not be
 running on: the user cannot check it, argue with it, or overrule it on the merits.

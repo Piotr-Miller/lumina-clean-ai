@@ -183,8 +183,9 @@ at rather than an opinion about denoising.
    photo you did not shoot needs its owner's consent before it becomes a bar.
 3. Every subsequent round runs only the local engine over the frozen sources. **Zero cloud ops.**
 
-**Cost rule — non-negotiable.** Cloud AI ops are metered and globally capped: `CLOUD_DAILY_CAP` is **3**
-in production (`0` is the kill-switch), shared across _all_ users. A loop that submits cloud jobs burns
+**Cost rule — non-negotiable.** Cloud AI ops are metered and capped by the database-held global and per-path
+limits, shared across _all_ users, with `CLOUD_DAILY_CAP` as the env override (`0` is the kill-switch, set
+in production). A loop that submits cloud jobs burns
 real Replicate money and denies the cap to actual users. Never point a loop at production, and never let
 a test submit a real cloud job. See `guardrails.md`.
 

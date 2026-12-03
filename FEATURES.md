@@ -31,7 +31,7 @@
 
 ## Cost Protection & Guardrails
 
-- **Global daily cap** — Cloud AI requests that would exceed the global daily quota are rejected with a clear user-facing message before the model is invoked (FR-014).
+- **Cloud AI caps** — Cloud AI requests that would exceed a daily or monthly limit, global or per path, in jobs or estimated USD, are rejected with a clear user-facing message before the model is invoked (FR-014). The owner edits the limits at `/admin/cloud`.
 - **Auth-gated cloud access** — No path (direct URL, API call, etc.) lets an unauthenticated request reach cloud processing.
 - **Private source storage** — Uploaded source photos are not publicly readable; no anonymous URL exposes another user's source photo (RLS-gated storage).
 - **24-hour source retention** — Source photos do not persist in operator-accessible storage beyond 24 hours after processing completes.
@@ -57,8 +57,8 @@
 - Advanced local engine (OpenCV.js / WASM / Web Worker / CLAHE / NLM denoising / WebGPU).
 - Native mobile apps (web only at launch).
 - Social features (sharing galleries, public profiles, collaborative editing).
-- Admin role / admin UI (operator tasks handled out-of-band; deferred to v2).
-- Per-user rate limiting (v1 uses only the global daily cap; deferred to v2).
+- Admin role system (a single-owner Cloud AI caps panel shipped in v1; roles, per-user views and stuck-job tooling are deferred to v2).
+- Per-user rate limiting (v1 caps are global and per path, not per user; deferred to v2).
 - History UI (data persists, but the list view is deferred to v2).
 - Formal anti-bot defense (CAPTCHA / Turnstile / WAF).
 - Committed offline functionality.

@@ -170,7 +170,7 @@ The product has two tiers of access for v1. Sign-up and sign-in use **email + pa
 
 **Gated routes**: when an Anonymous visitor attempts to switch the engine toggle to Cloud AI, they are prompted to sign in. The action is not silently denied.
 
-**Admin role — deferred to v2.** In v1, operator concerns (inspecting daily-cap consumption, watching cloud-processing spend, manually clearing a stuck job, pausing cloud processing) are handled out-of-band via direct database access. Introducing a first-class Admin role and admin UI is deferred to v2 — see `## Non-Goals`. v2 will add: per-user usage view, manual override, cost dashboard, and a Cloud AI kill switch.
+**Admin role — deferred to v2.** In v1, operator concerns (inspecting daily-cap consumption, watching cloud-processing spend, manually clearing a stuck job, pausing cloud processing) are handled out-of-band via direct database access. Introducing a first-class Admin role and admin UI is deferred to v2 — see `## Non-Goals`. v2 will add: per-user usage view, manual override, cost dashboard, and a Cloud AI kill switch. ⚠️ **Reversed in part 2026-12-03 (change `cloud-ai-paths-admin`):** a single-owner admin panel shipped in v1 — `/admin/cloud`, gated by the `ADMIN_USER_IDS` server secret — for Cloud AI caps, budgets, the pause and the active path, with today's and this month's usage. A role system, per-user usage views and stuck-job tooling stay deferred.
 
 ## Non-Goals
 
@@ -180,8 +180,8 @@ The product has two tiers of access for v1. Sign-up and sign-in use **email + pa
 - **No advanced Local engine.** The Local engine in v1 applies a simple brightening/blurring transformation; sophisticated denoising algorithms and GPU-accelerated processing are out of scope. The visible quality gap to Cloud is intentional and motivates the upgrade.
 - **No native mobile apps** in v1. Web only at launch; native iOS/Android are a separate product surface.
 - **No social features** — no sharing galleries, no public profiles, no collaborative editing. Single-tenant by design in v1.
-- **No Admin role or Admin UI in v1.** Deferred to v2. Operator tasks (inspecting daily-cap consumption, watching cloud-processing spend, pausing cloud processing, manually clearing a stuck job) are handled out-of-band until v2.
-- **No per-user rate limiting in v1.** Deferred to v2. v1 enforces only a global daily cap (FR-014) plus a cost-alert backstop from the cloud-model provider. ⚠️ **Corrected 2026-08-29:** no such backstop has ever existed — Replicate deprecated self-service spend limits on 2025-07-01 (`production-config.md` §7). The global cap is the only enforcing control, which is why S-16 (#191) made it atomic.
+- **No Admin role or Admin UI in v1.** Deferred to v2. Operator tasks (inspecting daily-cap consumption, watching cloud-processing spend, pausing cloud processing, manually clearing a stuck job) are handled out-of-band until v2. ⚠️ **Reversed in part 2026-12-03:** a single-owner Cloud AI caps panel (`/admin/cloud`, `ADMIN_USER_IDS`) shipped in v1 (change `cloud-ai-paths-admin`); an Admin role system stays deferred.
+- **No per-user rate limiting in v1.** Deferred to v2. v1 enforces only a global daily cap (FR-014) plus a cost-alert backstop from the cloud-model provider. ⚠️ **Corrected 2026-08-29:** no such backstop has ever existed — Replicate deprecated self-service spend limits on 2025-07-01 (`production-config.md` §7). The global cap is the only enforcing control, which is why S-16 (#191) made it atomic. _(Note 2026-12-03: the v1 caps are now global and per path, per UTC day and month, in jobs and estimated USD — change `cloud-ai-paths-admin` — but still not per user.)_
 - **No history UI in v1.** Job data persists (it must, for the result push in FR-010), but the user-facing history list view is deferred to v2.
 
 **Non-functional non-goals (quality dimensions v1 will NOT aim for):**

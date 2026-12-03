@@ -69,7 +69,7 @@ The product has two tiers of access for v1. Sign-up and sign-in use **email + pa
 
 **Gated routes**: when an Anonymous visitor attempts to switch the engine toggle to Cloud AI, they are prompted to sign in. The action is not silently denied.
 
-**Admin role — deferred to v2.** In v1, operator concerns (inspecting daily cap consumption, watching Replicate spend, manually clearing a stuck job, pausing cloud processing) are handled out-of-band via direct Supabase dashboard access. Introducing a first-class Admin role and admin UI is deferred to v2 — see `## Non-Goals`. v2 will add: per-user usage view, manual override, cost dashboard, and Cloud AI kill switch.
+**Admin role — deferred to v2.** In v1, operator concerns (inspecting daily cap consumption, watching Replicate spend, manually clearing a stuck job, pausing cloud processing) are handled out-of-band via direct Supabase dashboard access. Introducing a first-class Admin role and admin UI is deferred to v2 — see `## Non-Goals`. v2 will add: per-user usage view, manual override, cost dashboard, and Cloud AI kill switch. ⚠️ **Note 2026-12-03:** a single-owner Cloud AI caps panel (`/admin/cloud`, `ADMIN_USER_IDS`) shipped in v1 (change `cloud-ai-paths-admin`); a role system stays deferred. Current state: `prd.md`.
 
 ## Success Criteria
 
@@ -209,7 +209,7 @@ The decisions the app does NOT make — and explicitly delegates to the user —
 - **No advanced Local engine** (OpenCV.js / WASM / CLAHE / NLM denoising / WebGPU shaders). Local stays naive (gamma correction + Gaussian blur via Canvas API) in v1; the quality gap to Cloud is intentional.
 - **No native mobile apps** in v1. Web only at launch; iOS/Android native are a separate product surface.
 - **No social features** — no sharing galleries, no public profiles, no collaborative editing. Single-tenant by design in v1.
-- **No Admin role or Admin UI in v1.** Deferred to v2. Operator tasks (inspecting daily-cap consumption, watching cloud spend, pausing cloud processing, manually clearing a stuck job) are handled out-of-band via direct Supabase dashboard access until v2.
+- **No Admin role or Admin UI in v1.** Deferred to v2. Operator tasks (inspecting daily-cap consumption, watching cloud spend, pausing cloud processing, manually clearing a stuck job) are handled out-of-band via direct Supabase dashboard access until v2. ⚠️ **Note 2026-12-03:** a single-owner Cloud AI caps panel (`/admin/cloud`, `ADMIN_USER_IDS`) shipped in v1 (change `cloud-ai-paths-admin`); a role system stays deferred. Current state: `prd.md`.
 - **No per-user rate limiting in v1.** Deferred to v2. v1 enforces only a global daily cap (FR-014) plus a billing alert from the cloud-model provider as backstop. ⚠️ **Corrected 2026-08-29:** no such backstop has ever existed — Replicate deprecated self-service spend limits on 2025-07-01 (`production-config.md` §7). The global cap is the only enforcing control, which is why S-16 (#191) made it atomic.
 - **No history UI in v1.** Job data persists (it must, for Realtime delivery in FR-010), but the user-facing history list view is deferred to v2.
 
@@ -247,7 +247,7 @@ User-volunteered stack hints from `idea-notes.md`:
 - **Engine toggle**: Strategy Pattern between Cloud AI and Local engine.
 - **Auth & data**: Supabase Auth + Row-Level Security (RLS) for cloud usage gating.
 - **Async cloud pipeline**: signed upload → Database Webhook → Edge Function → Replicate prediction with webhook callback → Supabase Realtime push to frontend.
-- **Cost protection**: RLS-gated cloud access + a SQL-enforced global daily cap on Cloud AI ops across all users (default 50, reset 00:00 UTC; configurable via `CLOUD_DAILY_CAP`, `0` = kill-switch). ⚠️ **Note 2026-08-29:** not the original seed text — `cap-doc-drift` rewrote this bullet on 2026-06-10 (seed: "SQL-side rate limiting (20 AI ops / user / 24h)") and introduced "SQL-enforced", false until S-16 `atomic-cloud-daily-cap` (#191) made it true. Third instance of the drift class `AGENTS.md` records; the neighbouring `Cloudflare Pages` hint shows this block is otherwise a verbatim capture.
+- **Cost protection**: RLS-gated cloud access + a SQL-enforced global daily cap on Cloud AI ops across all users (default 50, reset 00:00 UTC; configurable via `CLOUD_DAILY_CAP`, `0` = kill-switch). ⚠️ **Note 2026-08-29:** not the original seed text — `cap-doc-drift` rewrote this bullet on 2026-06-10 (seed: "SQL-side rate limiting (20 AI ops / user / 24h)") and introduced "SQL-enforced", false until S-16 `atomic-cloud-daily-cap` (#191) made it true. Third instance of the drift class `AGENTS.md` records; the neighbouring `Cloudflare Pages` hint shows this block is otherwise a verbatim capture. ⚠️ **Note 2026-12-03:** the cap value no longer lives only in `CLOUD_DAILY_CAP` — global and per-path daily/monthly job and USD caps are held in the database (change `cloud-ai-paths-admin`); see `AGENTS.md` § Cloud AI cost protection.
 - **Hosting**: Cloudflare Pages.
 
 These will be evaluated, accepted, or revisited downstream — they are NOT pre-committed by the PRD.
