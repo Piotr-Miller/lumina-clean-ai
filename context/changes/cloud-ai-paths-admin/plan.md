@@ -370,7 +370,7 @@ Legacy rows get `path_id = 'bread'` and `est_cost_usd = 0.0011` from the column 
 
 #### Manual
 
-- [ ] 1.5 Re-measure the concurrency oracle against a lock-less build of the new function
+- [x] 1.5 Re-measure the concurrency oracle against a lock-less build of the new function — accepted at d4b5ed677f9241e31b0200c97b8a8799cf4beb40
 - [x] 1.6 The owner reads the migration header and confirms it states the reversal correctly — accepted at aff728b64dfbffc5f9c10727a7ea59de2454ba72
 
 ### Phase 2: Worker admission on the new gate
@@ -399,10 +399,10 @@ Legacy rows get `path_id = 'bread'` and `est_cost_usd = 0.0011` from the column 
 
 #### Manual
 
-- [ ] 3.6 The owner edits caps in the panel and the values persist
-- [ ] 3.7 Env-pause and env-ceiling banners shown
-- [ ] 3.8 Disabling the active path is refused with a readable message
-- [ ] 3.9 Non-admin and anonymous get 404 on the page and the API
+- [x] 3.6 The owner edits caps in the panel and the values persist — accepted at d4b5ed677f9241e31b0200c97b8a8799cf4beb40
+- [x] 3.7 Env-pause and env-ceiling banners shown — accepted at d4b5ed677f9241e31b0200c97b8a8799cf4beb40
+- [x] 3.8 Disabling the active path is refused with a readable message — accepted at d4b5ed677f9241e31b0200c97b8a8799cf4beb40
+- [x] 3.9 Non-admin and anonymous get 404 on the page and the API — accepted at d4b5ed677f9241e31b0200c97b8a8799cf4beb40
 
 ### Phase 4: A non-admin cannot reach the admin panel
 
