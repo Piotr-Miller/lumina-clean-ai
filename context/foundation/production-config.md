@@ -122,7 +122,7 @@ Prepaid credit with auto-reload off is a **hard ceiling, and a stronger control 
 3. It **fails silently**. There are no documented low-balance emails, so exhaustion surfaces to users as failed cloud jobs, not to the operator as a warning.
 4. It is **one click from gone** — "Add credit" or enabling auto-reload removes it, with nothing in the repo connecting that action to FR-014.
 
-Treat it as defence in depth. The enforcing control is the daily cap itself — since S-16 (#191) a guarded database write, `public.admit_cloud_job`, holding a transaction-scoped advisory lock across count-and-insert; the handler's `countCloudJobsToday` check is a non-authoritative fast path (see `AGENTS.md`). The date it was applied to `luminaclean-prod` is recorded below (Phase 4, before PR #198 merged).
+Treat it as defence in depth. The enforcing control is the daily cap itself — since S-16 (#191) a guarded database write, `public.admit_cloud_job`, holding a transaction-scoped advisory lock across count-and-insert. Since change `cloud-ai-paths-admin` (2026-12) that function enforces every DB-held level — global and per-path, daily and monthly, job counts and estimated USD — and the JS `countCloudJobsToday` fast path is gone (see `AGENTS.md`). The date it was applied to `luminaclean-prod` is recorded below (Phase 4, before PR #198 merged).
 
 **Applied to `luminaclean-prod` on 2026-08-29** (S-16 `atomic-cloud-daily-cap`, #191)
 via `npx supabase db push --linked`, **before PR #198 merged on 2026-08-30**. Migration
@@ -196,6 +196,39 @@ yielding exactly one `true` and exactly one row (`tests/jobs.rls.test.ts`, "FR-0
 admission (guarded write under fan-out)"). Record it that way; a smoke that never reached the
 RPC is not evidence that the RPC declines.
 
+### Cloud AI caps in the database + owner admin panel — rollout (change `cloud-ai-paths-admin`)
+
+Two migrations change admission: `20261127120000_cloud_paths_and_db_caps.sql` (policy tables,
+`jobs.path_id` + `jobs.est_cost_usd`, and `admit_cloud_job` **dropped and re-created** with a
+text return and two more arguments) and `20261203113101_cloud_policy_revisions.sql` (a revision
+column on both policy tables and a revision-checked `update_cloud_path`). The seed leaves
+`cloud_settings.paused = true`, daily cap 3, monthly cap 90 and no budgets, so applying them can
+never unpause Cloud. **Not yet applied to `luminaclean-prod`** — record the date here when it is.
+
+Order — the deployed Worker calls the OLD `admit_cloud_job` signature until it is redeployed:
+
+1. **Confirm the precondition:** the live Worker has `CLOUD_DAILY_CAP=0`
+   (`npx wrangler secret list` shows the name only — confirm the value from this file's §2 record
+   and the last `wrangler secret put`). With env `0`, create-job answers 503 `cloud_paused` before
+   calling the RPC, so the old Worker never reaches the dropped signature.
+2. **Apply both migrations before merging:** `npx supabase db push --linked`. CI deploys the
+   Worker and the Edge Function on merge but **not** migrations; the new admin page needs the
+   tables and RPCs on its first request.
+3. **Merge** the PR; the `deploy` job ships the new Worker.
+4. **After the deploy:** `npx wrangler secret put ADMIN_USER_IDS` with the owner's auth uuid
+   (Supabase dashboard → Authentication → Users). Unset, every `/admin` and `/api/admin` route
+   answers 404 to everyone. Then open `https://luminacleanai.com/admin/cloud` signed in and check
+   that it shows the env-pause banner.
+5. **Keep env `0` throughout.** Unpausing later is two deliberate acts: clear the DB pause in the
+   panel **and** change or unset `CLOUD_DAILY_CAP` (unset → the DB caps rule; positive → a ceiling
+   on the global daily cap).
+
+⚠️ **Never apply a migration that changes `admit_cloud_job`'s signature or return type while Cloud
+is unpaused.** Between `db push` and the Worker deploy, every create-job would call a function
+that no longer exists. Pause with env `0` first. **Rollback:** keep env `0`, re-create the boolean
+function from `20260828120000_atomic_cloud_daily_cap.sql`, then revert the Worker; keep the new
+tables and columns, which committed job history uses.
+
 ---
 
 ## Credential inventory (names + location, NEVER values)
@@ -210,6 +243,8 @@ RPC is not evidence that the RPC declines.
 | Replicate token + webhook secret + DB webhook secret | **set 2026-06-08** — Edge Function secrets + Vault (flip-ON / D.1)    | webhook secret = Replicate's real account default (F1) |
 
 ## Pending / follow-ups
+
+- **Cloud AI caps in the database + admin panel (`cloud-ai-paths-admin`)** — apply both migrations with `npx supabase db push --linked` **before** merge, keep `CLOUD_DAILY_CAP=0`, then `wrangler secret put ADMIN_USER_IDS` after the deploy. Steps and the rollback: §7 "Cloud AI caps in the database + owner admin panel — rollout".
 
 - ~~**Replicate billing alert (the S-05 backstop)**~~ — **CLOSED 2026-08-26 as NOT AVAILABLE:** the self-service monthly spend limit was deprecated 2025-07-01, so the backstop S-05 promised never existed. Effective replacement already in place: prepaid credit **$19.77** with **auto-reload disabled** = hard ceiling. Full record + its four limits in §7. Optional, not taken: request a spend limit from Replicate support.
 

@@ -12,7 +12,7 @@ Night and low-light photos taken on mobile devices suffer from heavy digital noi
 - Simple user account system for storing jobs and gating cloud usage (Supabase Auth + RLS)
 - Before / After comparison slider for the processed result
 - Async cloud pipeline: signed upload → Database Webhook → Edge Function → Replicate prediction with webhook callback → Supabase Realtime push to frontend
-- Basic cost protection: RLS-gated cloud access + a global daily cap (50 cloud AI ops / day across all users, resetting at 00:00 UTC; configurable via `CLOUD_DAILY_CAP`). The cap value stays in application config, but the **enforcement is one guarded database write** — `public.admit_cloud_job`, a `SECURITY INVOKER` function that holds a transaction-scoped advisory lock across the count and the insert, so simultaneous submissions at the boundary can no longer all pass (change `atomic-cloud-daily-cap`, S-16, issue #191). The handler's pre-insert count is a non-authoritative fast path that avoids storage work in the common case. **Set conservatively to 3 in prod; `0` = kill-switch.**
+- Basic cost protection: RLS-gated cloud access + caps on Cloud AI ops. Originally one global daily cap (50 ops / day across all users, resetting at 00:00 UTC, configurable via `CLOUD_DAILY_CAP`), made atomic by S-16 (`atomic-cloud-daily-cap`, issue #191). **Since 2026-12 (change `cloud-ai-paths-admin`) the policy lives in the database**: global and per-path caps per UTC day and month, in job counts and in estimated USD, all enforced by one guarded database write — `public.admit_cloud_job`, a `SECURITY INVOKER` function that holds a transaction-scoped advisory lock across the counts and the insert, so simultaneous submissions at the boundary cannot all pass. `CLOUD_DAILY_CAP` remains an emergency override: `0` = kill-switch, a positive value caps the global daily count, unset leaves the database caps in charge. **Production is paused (`CLOUD_DAILY_CAP=0`, DB `paused`).**
 
 **Added after MVP launch (post-MVP, already shipped):**
 
@@ -22,6 +22,7 @@ Night and low-light photos taken on mobile devices suffer from heavy digital noi
 - **Landing 2.0 + SEO** — below-the-fold growth: How-it-works / FAQ sections, three photography guides under `/guides/*`, sitemap (incl. guides), meta/OG/canonical, robots.txt, a 1200×630 OG card (change `landing-content`, PR #89).
 - **Idle-session logout** — a signed-in user's session expires after 30 min of inactivity, enforced in middleware (change `session-idle-timeout`).
 - **Custom production SMTP (Resend)** — transactional email (password reset, notifications) scaled past the built-in Supabase sender's cap; live in prod.
+- **Owner admin panel for Cloud AI caps** — `/admin/cloud`, reachable only by the uuids in `ADMIN_USER_IDS` (404 for everyone else): today's and this month's counted jobs and estimated USD beside every global and per-path cap, budget and estimate, plus the DB pause and the active path (change `cloud-ai-paths-admin`). A role system stays out of scope.
 
 ### What is NOT in MVP Scope
 

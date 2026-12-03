@@ -104,7 +104,7 @@ produce the denoised pixels. That leaves two ways to close the loop, and both de
 - a vision model that _outputs_ images is the same class of thing as Bread, so the Replicate dependency
   is swapped, not removed — for a general-purpose model doing a task Bread is specialised for;
 - our own engine as the producer with a model as the judge means **N metered calls per photo instead of
-  one**. `CLOUD_DAILY_CAP` (3, global, `0` = kill-switch) exists precisely because metered operations
+  one**. The Cloud AI caps (database-held since 2026-12, with `CLOUD_DAILY_CAP` as the env override, `0` = kill-switch) exist precisely because metered operations
   are this product's main cost risk; an iterative runtime loop multiplies that risk by the iteration
   count and adds latency to a flow whose selling point is "instantly, right in your browser".
 

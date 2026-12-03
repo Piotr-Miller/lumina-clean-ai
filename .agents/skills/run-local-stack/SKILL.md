@@ -206,9 +206,10 @@ SUPABASE_URL=http://127.0.0.1:54321
 SUPABASE_KEY=<ANON_KEY>
 SUPABASE_SERVICE_ROLE_KEY=<SERVICE_ROLE_KEY>
 CLOUD_PIPELINE_ENABLED=false
-CLOUD_DAILY_CAP=50
 PUBLIC_SENTRY_ENVIRONMENT=development
 ```
+
+Leave `CLOUD_DAILY_CAP` unset: Cloud AI caps live in the database (`public.cloud_settings`, `public.cloud_paths`), and a positive env value would cap the global daily count on top of them (`0` pauses Cloud). A fresh local stack seeds `paused = true`; to admit local Cloud jobs, clear it with the `npx supabase db query --local` update in `tests/README.md` (local stack only) or at `/admin/cloud` with your uuid in `ADMIN_USER_IDS`.
 
 The local keys are the fixed Supabase demo keys — not secrets, but `.env` stays gitignored.
 

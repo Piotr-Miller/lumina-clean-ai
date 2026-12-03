@@ -133,8 +133,13 @@ app.settings.*`, so config moved to Vault — migration `20260608120000_jobs_web
 3. **Worker secrets** — flip the flags on:
    ```bash
    npx wrangler secret put CLOUD_PIPELINE_ENABLED   # "true"
-   npx wrangler secret put CLOUD_DAILY_CAP          # desired cap, e.g. "3"
+   npx wrangler secret put CLOUD_DAILY_CAP          # positive = a ceiling on the DB global daily cap
    ```
+   Since change `cloud-ai-paths-admin` the caps themselves live in the database and are edited at
+   `/admin/cloud` (owner only — `ADMIN_USER_IDS`). Unpausing takes **both** clearing the DB pause
+   in the panel **and** lifting the env kill-switch: set a positive ceiling, or
+   `npx wrangler secret delete CLOUD_DAILY_CAP` to let the DB caps rule alone. A monthly limit
+   answers `monthly_cap_reached` (429).
 4. **Verify end-to-end:** submit one cloud job → it should go `queued → processing → succeeded`
    via Realtime, source deleted, result present. Submit beyond the cap → `daily_cap_reached`
    (429). Check a Replicate prediction has `webhook` set (not `NONE`).

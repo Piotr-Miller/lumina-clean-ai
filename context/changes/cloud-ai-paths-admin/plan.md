@@ -300,6 +300,7 @@ Every live pointer to the old fact ("cap value lives in env, one global daily co
 - `context/foundation/production-config.md` — new rollout entry: the env-0 precondition, `supabase db push --linked` before merge, `wrangler secret put ADMIN_USER_IDS`, and the warning about migrations that change `admit_cloud_job` while Cloud is unpaused.
 - `context/foundation/manual-setup-runbook.md`, `context/foundation/shape-notes.md`, `context/foundation/test-plan.md`, `context/foundation/github-issues.md`, `README.md`, `tests/README.md`, `.env.example` (add `ADMIN_USER_IDS=` and document `CLOUD_DAILY_CAP` with commented examples so copying the template leaves the cap unset) — every hit that restates the old model.
 - `context/changes/local-engine-ceiling/change.md`, `context/changes/local-jev-gate/change.md`, `context/mvp-check-report.md`, `temp_steps.md` — check each hit. Correct only claims about the current model; leave historical statements that are dated and still true.
+- `.claude/skills/gauntlet-loop/SKILL.md`, `.claude/skills/gauntlet-loop/references/guardrails.md`, `.claude/skills/gauntlet-loop/references/bars.md`, `.claude/skills/run-local-stack/SKILL.md` and their byte-identical `.agents/skills/` copies, `FEATURES.md` — the plan's own grep hits them: correct their current-model claims (the env cap as the only cost guard, `CLOUD_DAILY_CAP=50` in `.dev.vars`, admin UI deferred to v2). Leave the dated eval records in `references/eval-matrix.md` as history (owner decision 2026-12-03).
 - `context/foundation/lessons.md` — only through `/rune-lesson`, after the owner approves: amend the rule at `:240` so the limit value may live in the database when the policy has more dimensions than one integer, keeping a fail-closed env override.
 
 ### Success Criteria:
@@ -412,14 +413,14 @@ Legacy rows get `path_id = 'bread'` and `est_cost_usd = 0.0011` from the column 
 
 #### Manual
 
-- [ ] 4.2 A staged deliberate break makes the spec fail
+- [x] 4.2 A staged deliberate break makes the spec fail — accepted at 4d747f615d0879589756f1804654949ce976320c
 
 ### Phase 5: Correct the record, rollout notes, follow-ups
 
 #### Automated
 
-- [ ] 5.1 No live doc claims the cap value is env-only
-- [ ] 5.2 Formatting passes
+- [x] 5.1 No live doc claims the cap value is env-only
+- [x] 5.2 Formatting passes
 
 #### Manual
 
