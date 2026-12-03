@@ -20,3 +20,10 @@ Keep the Bread/Replicate Cloud AI path for future use, add a GPT-Image-2.6 Sunbu
 - 2026-12-03: reopened 1.5 — was accepted at d4b5ed677f9241e31b0200c97b8a8799cf4beb40; changed: `tests/jobs.rls.test.ts`
 - 2026-12-03: reopened 5.3 — was accepted at b1e5420b1a43aa91763b269f06a68a52f6c9646c; changed: `context/foundation/production-config.md`
 - 2026-12-03: reopened 1.5 — was accepted at b1e5420b1a43aa91763b269f06a68a52f6c9646c; changed: `tests/jobs.rls.test.ts`
+- 2026-12-03: re-confirmed 1.6 — was accepted at aff728b64dfbffc5f9c10727a7ea59de2454ba72; accepted at 653f9aa8509ad4651a7d0b3df824a908edba3187
+- 2026-12-03: re-confirmed 2.6 — was accepted at aff728b64dfbffc5f9c10727a7ea59de2454ba72; accepted at 653f9aa8509ad4651a7d0b3df824a908edba3187
+- 2026-12-03: re-confirmed 3.6 — was accepted at d4b5ed677f9241e31b0200c97b8a8799cf4beb40; accepted at 653f9aa8509ad4651a7d0b3df824a908edba3187
+- 2026-12-03: re-confirmed 3.7 — was accepted at d4b5ed677f9241e31b0200c97b8a8799cf4beb40; accepted at 653f9aa8509ad4651a7d0b3df824a908edba3187
+- 2026-12-03: re-confirmed 3.8 — was accepted at d4b5ed677f9241e31b0200c97b8a8799cf4beb40; accepted at 653f9aa8509ad4651a7d0b3df824a908edba3187
+- 2026-12-03: re-confirmed 3.9 — was accepted at d4b5ed677f9241e31b0200c97b8a8799cf4beb40; accepted at 653f9aa8509ad4651a7d0b3df824a908edba3187
+- 2026-12-03: re-confirmed 4.2 — was accepted at 4d747f615d0879589756f1804654949ce976320c; accepted at 653f9aa8509ad4651a7d0b3df824a908edba3187

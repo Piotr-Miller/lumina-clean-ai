@@ -371,8 +371,8 @@ Legacy rows get `path_id = 'bread'` and `est_cost_usd = 0.0011` from the column 
 
 #### Manual
 
-- [ ] 1.5 Re-measure the concurrency oracle against a lock-less build of the new function
-- [x] 1.6 The owner reads the migration header and confirms it states the reversal correctly — accepted at aff728b64dfbffc5f9c10727a7ea59de2454ba72
+- [x] 1.5 Re-measure the concurrency oracle against a lock-less build of the new function — accepted at 653f9aa8509ad4651a7d0b3df824a908edba3187
+- [x] 1.6 The owner reads the migration header and confirms it states the reversal correctly — accepted at 653f9aa8509ad4651a7d0b3df824a908edba3187
 
 ### Phase 2: Worker admission on the new gate
 
@@ -386,7 +386,7 @@ Legacy rows get `path_id = 'bread'` and `est_cost_usd = 0.0011` from the column 
 
 #### Manual
 
-- [x] 2.6 Monthly and paused messages shown in a local Cloud submission — accepted at aff728b64dfbffc5f9c10727a7ea59de2454ba72
+- [x] 2.6 Monthly and paused messages shown in a local Cloud submission — accepted at 653f9aa8509ad4651a7d0b3df824a908edba3187
 
 ### Phase 3: Owner admin panel
 
@@ -400,10 +400,10 @@ Legacy rows get `path_id = 'bread'` and `est_cost_usd = 0.0011` from the column 
 
 #### Manual
 
-- [x] 3.6 The owner edits caps in the panel and the values persist — accepted at d4b5ed677f9241e31b0200c97b8a8799cf4beb40
-- [x] 3.7 Env-pause and env-ceiling banners shown — accepted at d4b5ed677f9241e31b0200c97b8a8799cf4beb40
-- [x] 3.8 Disabling the active path is refused with a readable message — accepted at d4b5ed677f9241e31b0200c97b8a8799cf4beb40
-- [x] 3.9 Non-admin and anonymous get 404 on the page and the API — accepted at d4b5ed677f9241e31b0200c97b8a8799cf4beb40
+- [x] 3.6 The owner edits caps in the panel and the values persist — accepted at 653f9aa8509ad4651a7d0b3df824a908edba3187
+- [x] 3.7 Env-pause and env-ceiling banners shown — accepted at 653f9aa8509ad4651a7d0b3df824a908edba3187
+- [x] 3.8 Disabling the active path is refused with a readable message — accepted at 653f9aa8509ad4651a7d0b3df824a908edba3187
+- [x] 3.9 Non-admin and anonymous get 404 on the page and the API — accepted at 653f9aa8509ad4651a7d0b3df824a908edba3187
 
 ### Phase 4: A non-admin cannot reach the admin panel
 
@@ -413,7 +413,7 @@ Legacy rows get `path_id = 'bread'` and `est_cost_usd = 0.0011` from the column 
 
 #### Manual
 
-- [x] 4.2 A staged deliberate break makes the spec fail — accepted at 4d747f615d0879589756f1804654949ce976320c
+- [x] 4.2 A staged deliberate break makes the spec fail — accepted at 653f9aa8509ad4651a7d0b3df824a908edba3187
 
 ### Phase 5: Correct the record, rollout notes, follow-ups
 
@@ -424,5 +424,5 @@ Legacy rows get `path_id = 'bread'` and `est_cost_usd = 0.0011` from the column 
 
 #### Manual
 
-- [ ] 5.3 The owner reads the AGENTS.md paragraph and the production-config rollout entry
-- [ ] 5.4 (owner, external) Confirm env 0, db push before merge, set ADMIN_USER_IDS, open the live panel
+- [x] 5.3 The owner reads the AGENTS.md paragraph and the production-config rollout entry — accepted at 653f9aa8509ad4651a7d0b3df824a908edba3187
+- [x] 5.4 (owner, external) Confirm env 0, db push before merge, set ADMIN_USER_IDS, open the live panel — accepted at 653f9aa8509ad4651a7d0b3df824a908edba3187
