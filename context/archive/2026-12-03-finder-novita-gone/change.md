@@ -1,10 +1,12 @@
 ---
 change_id: finder-novita-gone
 title: "Route the AI review finder off Novita, which no longer serves z-ai/glm-4.6"
-status: implementing
+status: archived
+outcome: completed
+outcome_note: "Fix merged in PR #385 (6e8d531); live ai-review run 47201095048 passed on Venice. No plan.md or implementation review: a one-constant fix done directly on the owner's request."
 created: 2026-12-03
 updated: 2026-12-03
-archived_at: null
+archived_at: 2026-12-03T21:03:10Z
 ---
 
 ## Notes
