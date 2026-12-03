@@ -227,6 +227,8 @@ Admin identity from env, a 404 guard, the panel page and its write routes.
 
 **Contract**: every route checks `isAdmin` itself and returns 404 if not. It requires `Content-Type: application/json`, else 415 `unsupported_media_type` (a cross-site form post cannot send that). Bodies are validated with zod: integer caps in `0..1_000_000`, null allowed only where the Definitions allow it, budgets and estimates as non-negative decimals with at most 4 places and an upper bound of 10 000 USD. Errors use the `{ error: { code, message } }` envelope. `updated_by` is the session user id, never a body field. The settings PUT updates its singleton in one statement. The path PUT accepts the path id, enabled state, activation intent, caps, budgets and estimate, and forwards the full edit to `update_cloud_path`. Map expected RPC rejections to readable 400 errors with stable snake_case codes. Treat an absent global settings row as a configuration fault.
 
+**Phase 3 review F2**: `supabase/migrations/20261203113101_cloud_policy_revisions.sql` adds a per-row revision to both policy tables and replaces the path RPC with a revision-checked signature. Both PUTs require the revision displayed by the form and return 409 `stale_policy` when it has changed. Apply this migration alongside the Phase 1 migration before deploying the Worker.
+
 #### 3. Panel page
 
 **Files**:
@@ -250,9 +252,9 @@ Admin identity from env, a 404 guard, the panel page and its write routes.
 
 #### Manual Verification:
 
-- The owner, signed in with their uuid in `.dev.vars` `ADMIN_USER_IDS`, opens `/admin/cloud` under `wrangler dev`, sees usage, edits a global cap, a Bread budget and the estimate, reloads and sees the values kept — surface: src/pages/admin/cloud.astro, src/components/admin/CloudAdminPanel.tsx, src/pages/api/admin/cloud-settings.ts, src/pages/api/admin/cloud-paths.ts, src/lib/services/cloud-admin.handler.ts, supabase/migrations/20261127120000_cloud_paths_and_db_caps.sql
+- The owner, signed in with their uuid in `.dev.vars` `ADMIN_USER_IDS`, opens `/admin/cloud` under `wrangler dev`, sees usage, edits a global cap, a Bread budget and the estimate, reloads and sees the values kept — surface: src/pages/admin/cloud.astro, src/components/admin/CloudAdminPanel.tsx, src/pages/api/admin/cloud-settings.ts, src/pages/api/admin/cloud-paths.ts, src/lib/services/cloud-admin.handler.ts, supabase/migrations/20261127120000_cloud_paths_and_db_caps.sql, supabase/migrations/20261203113101_cloud_policy_revisions.sql
 - With DB daily cap 100, confirm env unset uses 100, env 2 uses 2, and env 0 shows the env-pause banner — surface: astro.config.mjs, src/pages/admin/cloud.astro, src/components/admin/CloudAdminPanel.tsx, src/lib/services/cloud-admin.handler.ts
-- The active path cannot be disabled, and the panel explains how to pause admissions — surface: src/components/admin/CloudAdminPanel.tsx, src/pages/api/admin/cloud-paths.ts, src/lib/services/cloud-admin.handler.ts, supabase/migrations/20261127120000_cloud_paths_and_db_caps.sql
+- The active path cannot be disabled, and the panel explains how to pause admissions — surface: src/components/admin/CloudAdminPanel.tsx, src/pages/api/admin/cloud-paths.ts, src/lib/services/cloud-admin.handler.ts, supabase/migrations/20261127120000_cloud_paths_and_db_caps.sql, supabase/migrations/20261203113101_cloud_policy_revisions.sql
 - A signed-in non-admin and an anonymous visitor both get a 404 at `/admin/cloud` and both admin PUT routes — surface: src/middleware.ts, src/lib/admin-access.ts, src/pages/admin/cloud.astro, src/pages/api/admin/cloud-settings.ts, src/pages/api/admin/cloud-paths.ts
 
 ---
@@ -275,7 +277,7 @@ E2E phase, driven by `/rune-e2e`: the browser-level access risk that a signed-in
 
 #### Manual Verification:
 
-- A staged deliberate break (the middleware guard removed) makes the spec fail — surface: tests/e2e/admin-panel-hidden-from-non-admin.spec.ts
+- A staged deliberate break that disables both the middleware gate and the page's independent allowlist gate makes the same page spec fail against a disposable local build. Restore both guards and rerun the spec on the restored build — surface: tests/e2e/admin-panel-hidden-from-non-admin.spec.ts, src/middleware.ts, src/pages/admin/cloud.astro
 
 **Implementation Note**: `/rune-e2e` drives this phase — one reviewed test, proven by a single-spec run and a staged deliberate break; `/rune-implement` hands it off.
 
@@ -310,7 +312,7 @@ Every live pointer to the old fact ("cap value lives in env, one global daily co
 #### Manual Verification:
 
 - The owner reads the AGENTS.md paragraph and the production-config rollout entry — surface: AGENTS.md, context/foundation/production-config.md
-- (owner, external) Confirm prod `CLOUD_DAILY_CAP=0`, run `npx supabase db push --linked` before merge, then set `ADMIN_USER_IDS` with `wrangler secret put` after the deploy, and open the live panel — surface: context/foundation/production-config.md, astro.config.mjs, src/pages/admin/cloud.astro, supabase/migrations/20261127120000_cloud_paths_and_db_caps.sql
+- (owner, external) Confirm prod `CLOUD_DAILY_CAP=0`, run `npx supabase db push --linked` before merge, then set `ADMIN_USER_IDS` with `wrangler secret put` after the deploy, and open the live panel — surface: context/foundation/production-config.md, astro.config.mjs, src/pages/admin/cloud.astro, supabase/migrations/20261127120000_cloud_paths_and_db_caps.sql, supabase/migrations/20261203113101_cloud_policy_revisions.sql
 
 ---
 
@@ -389,11 +391,11 @@ Legacy rows get `path_id = 'bread'` and `est_cost_usd = 0.0011` from the column 
 
 #### Automated
 
-- [x] 3.1 Unit tests pass, including admin-access and handler cases
-- [x] 3.2 Type checking passes
-- [x] 3.3 Linting passes
-- [x] 3.4 Integration suite passes
-- [x] 3.5 Production build contains the panel
+- [x] 3.1 Unit tests pass, including admin-access and handler cases — 95e9b92
+- [x] 3.2 Type checking passes — 95e9b92
+- [x] 3.3 Linting passes — 95e9b92
+- [x] 3.4 Integration suite passes — 95e9b92
+- [x] 3.5 Production build contains the panel — 95e9b92
 
 #### Manual
 

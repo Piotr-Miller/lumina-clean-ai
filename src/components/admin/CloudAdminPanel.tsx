@@ -1,5 +1,6 @@
 import { useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
+import { MAX_ADMIN_CAP, parseAdminCap } from "@/lib/cloud-admin-caps";
 import { cn } from "@/lib/utils";
 import type {
   CloudAdminState,
@@ -23,13 +24,9 @@ interface Props {
   initialState: CloudAdminState;
 }
 
-/** The global form as sent: a required cap may still be empty, and the server says so. */
-type SettingsFormBody = Omit<UpdateCloudSettingsRequest, "global_daily_cap" | "global_monthly_cap"> & {
-  global_daily_cap: number | null;
-  global_monthly_cap: number | null;
-};
-
 type SaveStatus = { kind: "idle" } | { kind: "saving" } | { kind: "saved" } | { kind: "error"; message: string };
+type SaveResult = { state: CloudAdminState } | { error: string };
+type SavePolicy = (url: string, body: UpdateCloudSettingsRequest | UpdateCloudPathRequest) => Promise<SaveResult>;
 
 const ZERO_WINDOW: CloudUsageWindow = { jobs: 0, usd: "0.0000" };
 
@@ -41,19 +38,13 @@ function toText(value: number | string | null): string {
   return value === null ? "" : String(value);
 }
 
-/** A cap field: empty → null (only where allowed), otherwise an integer the server validates. */
-function capValue(text: string): number | null {
-  const trimmed = text.trim();
-  return trimmed === "" ? null : Number(trimmed);
-}
-
 /** A USD field stays a string end to end; empty → null. */
 function usdValue(text: string): string | null {
   const trimmed = text.trim();
   return trimmed === "" ? null : trimmed;
 }
 
-async function putJson(url: string, body: unknown): Promise<{ state: CloudAdminState } | { error: string }> {
+const putJson: SavePolicy = async (url, body) => {
   let res: Response;
   try {
     res = await fetch(url, {
@@ -62,7 +53,7 @@ async function putJson(url: string, body: unknown): Promise<{ state: CloudAdminS
       body: JSON.stringify(body),
     });
   } catch {
-    return { error: "The request did not reach the server. Nothing was saved." };
+    return { error: "The save could not be confirmed. Reload to check the current values before retrying." };
   }
   let payload: unknown = null;
   try {
@@ -72,8 +63,10 @@ async function putJson(url: string, body: unknown): Promise<{ state: CloudAdminS
   }
   if (res.ok && payload !== null) return { state: payload as CloudAdminState };
   const message = (payload as { error?: { message?: string } } | null)?.error?.message;
-  return { error: message ?? `The server answered ${res.status}. Nothing may have been saved; reload to check.` };
-}
+  return {
+    error: message ?? `The save could not be confirmed (HTTP ${res.status}). Reload to check the current values.`,
+  };
+};
 
 function Usage({ window, label }: { window: CloudUsageWindow; label: string }) {
   return (
@@ -112,8 +105,18 @@ function Field({
 }
 
 function StatusLine({ status }: { status: SaveStatus }) {
-  if (status.kind === "saving") return <span className="text-sm text-(--lc-dim)">Saving…</span>;
-  if (status.kind === "saved") return <span className="text-sm text-emerald-300">Saved.</span>;
+  if (status.kind === "saving")
+    return (
+      <span role="status" className="text-sm text-(--lc-dim)">
+        Saving…
+      </span>
+    );
+  if (status.kind === "saved")
+    return (
+      <span role="status" className="text-sm text-emerald-300">
+        Saved.
+      </span>
+    );
   if (status.kind === "error") {
     return (
       <span role="alert" className="text-sm text-red-300">
@@ -156,33 +159,69 @@ function EnvBanner({ state }: { state: CloudAdminState }) {
   );
 }
 
-function GlobalForm({ state, onSaved }: { state: CloudAdminState; onSaved: (next: CloudAdminState) => void }) {
+interface FormProps {
+  state: CloudAdminState;
+  saving: boolean;
+  onSave: SavePolicy;
+}
+
+interface PolicyDraft {
+  revision: number;
+  dailyCap: string;
+  monthlyCap: string;
+  dailyBudget: string;
+  monthlyBudget: string;
+}
+
+interface SettingsDraft extends PolicyDraft {
+  paused: boolean;
+}
+
+function GlobalForm({ state, saving, onSave }: FormProps) {
   const { settings, usage } = state;
-  const [paused, setPaused] = useState(settings.paused);
-  const [dailyCap, setDailyCap] = useState(String(settings.global_daily_cap));
-  const [monthlyCap, setMonthlyCap] = useState(String(settings.global_monthly_cap));
-  const [dailyBudget, setDailyBudget] = useState(toText(settings.global_daily_budget_usd));
-  const [monthlyBudget, setMonthlyBudget] = useState(toText(settings.global_monthly_budget_usd));
+  const [draft, setDraft] = useState<SettingsDraft | null>(null);
   const [status, setStatus] = useState<SaveStatus>({ kind: "idle" });
+  const form = draft ?? {
+    revision: settings.revision,
+    paused: settings.paused,
+    dailyCap: String(settings.global_daily_cap),
+    monthlyCap: String(settings.global_monthly_cap),
+    dailyBudget: toText(settings.global_daily_budget_usd),
+    monthlyBudget: toText(settings.global_monthly_budget_usd),
+  };
+
+  function edit(changes: Partial<SettingsDraft>) {
+    setDraft({ ...form, ...changes });
+    setStatus({ kind: "idle" });
+  }
 
   async function save() {
+    if (saving) return;
+    const dailyCap = parseAdminCap(form.dailyCap);
+    const monthlyCap = parseAdminCap(form.monthlyCap);
+    if (dailyCap == null || monthlyCap == null) {
+      setStatus({
+        kind: "error",
+        message: `Enter daily and monthly job caps as whole numbers from 0 to ${MAX_ADMIN_CAP}.`,
+      });
+      return;
+    }
+
     setStatus({ kind: "saving" });
-    const body: SettingsFormBody = {
-      paused,
-      // Required caps: an empty field is sent as null and the server refuses it
-      // with a readable message, rather than silently becoming 0 here.
-      global_daily_cap: capValue(dailyCap),
-      global_monthly_cap: capValue(monthlyCap),
-      global_daily_budget_usd: usdValue(dailyBudget),
-      global_monthly_budget_usd: usdValue(monthlyBudget),
-    };
-    const result = await putJson("/api/admin/cloud-settings", body);
+    const result = await onSave("/api/admin/cloud-settings", {
+      expected_revision: form.revision,
+      paused: form.paused,
+      global_daily_cap: dailyCap,
+      global_monthly_cap: monthlyCap,
+      global_daily_budget_usd: usdValue(form.dailyBudget),
+      global_monthly_budget_usd: usdValue(form.monthlyBudget),
+    });
     if ("error" in result) {
       setStatus({ kind: "error", message: result.error });
       return;
     }
+    setDraft(null);
     setStatus({ kind: "saved" });
-    onSaved(result.state);
   }
 
   function handleSubmit(e: React.SubmitEvent<HTMLFormElement>) {
@@ -201,9 +240,10 @@ function GlobalForm({ state, onSaved }: { state: CloudAdminState; onSaved: (next
         <input
           type="checkbox"
           className="mt-1"
-          checked={paused}
+          checked={form.paused}
+          disabled={status.kind === "saving"}
           onChange={(e) => {
-            setPaused(e.target.checked);
+            edit({ paused: e.target.checked });
           }}
         />
         <span>
@@ -230,9 +270,10 @@ function GlobalForm({ state, onSaved }: { state: CloudAdminState; onSaved: (next
             id="global-daily-cap"
             className={inputClass}
             inputMode="numeric"
-            value={dailyCap}
+            value={form.dailyCap}
+            disabled={status.kind === "saving"}
             onChange={(e) => {
-              setDailyCap(e.target.value);
+              edit({ dailyCap: e.target.value });
             }}
           />
         </Field>
@@ -246,9 +287,10 @@ function GlobalForm({ state, onSaved }: { state: CloudAdminState; onSaved: (next
             id="global-monthly-cap"
             className={inputClass}
             inputMode="numeric"
-            value={monthlyCap}
+            value={form.monthlyCap}
+            disabled={status.kind === "saving"}
             onChange={(e) => {
-              setMonthlyCap(e.target.value);
+              edit({ monthlyCap: e.target.value });
             }}
           />
         </Field>
@@ -263,9 +305,10 @@ function GlobalForm({ state, onSaved }: { state: CloudAdminState; onSaved: (next
             className={inputClass}
             inputMode="decimal"
             placeholder="no limit"
-            value={dailyBudget}
+            value={form.dailyBudget}
+            disabled={status.kind === "saving"}
             onChange={(e) => {
-              setDailyBudget(e.target.value);
+              edit({ dailyBudget: e.target.value });
             }}
           />
         </Field>
@@ -280,16 +323,17 @@ function GlobalForm({ state, onSaved }: { state: CloudAdminState; onSaved: (next
             className={inputClass}
             inputMode="decimal"
             placeholder="no limit"
-            value={monthlyBudget}
+            value={form.monthlyBudget}
+            disabled={status.kind === "saving"}
             onChange={(e) => {
-              setMonthlyBudget(e.target.value);
+              edit({ monthlyBudget: e.target.value });
             }}
           />
         </Field>
       </div>
 
       <div className="flex items-center gap-4">
-        <Button type="submit" variant="beam" disabled={status.kind === "saving"}>
+        <Button type="submit" variant="beam" disabled={saving}>
           Save global limits
         </Button>
         <StatusLine status={status} />
@@ -298,45 +342,62 @@ function GlobalForm({ state, onSaved }: { state: CloudAdminState; onSaved: (next
   );
 }
 
-function PathForm({
-  path,
-  state,
-  onSaved,
-}: {
-  path: CloudPathAdmin;
-  state: CloudAdminState;
-  onSaved: (next: CloudAdminState) => void;
-}) {
+interface PathDraft extends PolicyDraft {
+  enabled: boolean;
+  activate: boolean;
+  estimate: string;
+}
+
+function PathForm({ path, state, saving, onSave }: FormProps & { path: CloudPathAdmin }) {
   const usage = state.usage.paths[path.id] ?? { day: ZERO_WINDOW, month: ZERO_WINDOW };
-  const [enabled, setEnabled] = useState(path.enabled);
-  const [activate, setActivate] = useState(false);
-  const [dailyCap, setDailyCap] = useState(toText(path.daily_cap));
-  const [monthlyCap, setMonthlyCap] = useState(toText(path.monthly_cap));
-  const [dailyBudget, setDailyBudget] = useState(toText(path.daily_budget_usd));
-  const [monthlyBudget, setMonthlyBudget] = useState(toText(path.monthly_budget_usd));
-  const [estimate, setEstimate] = useState(path.est_cost_usd);
+  const [draft, setDraft] = useState<PathDraft | null>(null);
   const [status, setStatus] = useState<SaveStatus>({ kind: "idle" });
+  const form = draft ?? {
+    revision: path.revision,
+    enabled: path.enabled,
+    activate: false,
+    dailyCap: toText(path.daily_cap),
+    monthlyCap: toText(path.monthly_cap),
+    dailyBudget: toText(path.daily_budget_usd),
+    monthlyBudget: toText(path.monthly_budget_usd),
+    estimate: path.est_cost_usd,
+  };
+
+  function edit(changes: Partial<PathDraft>) {
+    setDraft({ ...form, ...changes });
+    setStatus({ kind: "idle" });
+  }
 
   async function save() {
+    if (saving) return;
+    const dailyCap = parseAdminCap(form.dailyCap);
+    const monthlyCap = parseAdminCap(form.monthlyCap);
+    if (dailyCap === undefined || monthlyCap === undefined) {
+      setStatus({
+        kind: "error",
+        message: `Enter job caps as whole numbers from 0 to ${MAX_ADMIN_CAP}, or leave an unrestricted cap blank.`,
+      });
+      return;
+    }
+
     setStatus({ kind: "saving" });
-    const body: UpdateCloudPathRequest = {
+    const result = await onSave("/api/admin/cloud-paths", {
       id: path.id,
-      enabled,
-      activate,
-      daily_cap: capValue(dailyCap),
-      monthly_cap: capValue(monthlyCap),
-      daily_budget_usd: usdValue(dailyBudget),
-      monthly_budget_usd: usdValue(monthlyBudget),
-      est_cost_usd: estimate.trim(),
-    };
-    const result = await putJson("/api/admin/cloud-paths", body);
+      expected_revision: form.revision,
+      enabled: form.enabled,
+      activate: form.activate,
+      daily_cap: dailyCap,
+      monthly_cap: monthlyCap,
+      daily_budget_usd: usdValue(form.dailyBudget),
+      monthly_budget_usd: usdValue(form.monthlyBudget),
+      est_cost_usd: form.estimate.trim(),
+    });
     if ("error" in result) {
       setStatus({ kind: "error", message: result.error });
       return;
     }
+    setDraft(null);
     setStatus({ kind: "saved" });
-    setActivate(false);
-    onSaved(result.state);
   }
 
   function handleSubmit(e: React.SubmitEvent<HTMLFormElement>) {
@@ -369,10 +430,10 @@ function PathForm({
         <input
           type="checkbox"
           className="mt-1"
-          checked={enabled}
-          disabled={path.is_active}
+          checked={path.is_active || form.enabled}
+          disabled={path.is_active || status.kind === "saving"}
           onChange={(e) => {
-            setEnabled(e.target.checked);
+            edit({ enabled: e.target.checked });
           }}
         />
         <span>
@@ -390,9 +451,10 @@ function PathForm({
           <input
             type="checkbox"
             className="mt-1"
-            checked={activate}
+            checked={form.activate}
+            disabled={status.kind === "saving"}
             onChange={(e) => {
-              setActivate(e.target.checked);
+              edit({ activate: e.target.checked });
             }}
           />
           <span>
@@ -414,9 +476,10 @@ function PathForm({
             className={inputClass}
             inputMode="numeric"
             placeholder="no limit"
-            value={dailyCap}
+            value={form.dailyCap}
+            disabled={status.kind === "saving"}
             onChange={(e) => {
-              setDailyCap(e.target.value);
+              edit({ dailyCap: e.target.value });
             }}
           />
         </Field>
@@ -431,9 +494,10 @@ function PathForm({
             className={inputClass}
             inputMode="numeric"
             placeholder="no limit"
-            value={monthlyCap}
+            value={form.monthlyCap}
+            disabled={status.kind === "saving"}
             onChange={(e) => {
-              setMonthlyCap(e.target.value);
+              edit({ monthlyCap: e.target.value });
             }}
           />
         </Field>
@@ -448,9 +512,10 @@ function PathForm({
             className={inputClass}
             inputMode="decimal"
             placeholder="no limit"
-            value={dailyBudget}
+            value={form.dailyBudget}
+            disabled={status.kind === "saving"}
             onChange={(e) => {
-              setDailyBudget(e.target.value);
+              edit({ dailyBudget: e.target.value });
             }}
           />
         </Field>
@@ -465,9 +530,10 @@ function PathForm({
             className={inputClass}
             inputMode="decimal"
             placeholder="no limit"
-            value={monthlyBudget}
+            value={form.monthlyBudget}
+            disabled={status.kind === "saving"}
             onChange={(e) => {
-              setMonthlyBudget(e.target.value);
+              edit({ monthlyBudget: e.target.value });
             }}
           />
         </Field>
@@ -480,16 +546,17 @@ function PathForm({
             id={`${prefix}-estimate`}
             className={inputClass}
             inputMode="decimal"
-            value={estimate}
+            value={form.estimate}
+            disabled={status.kind === "saving"}
             onChange={(e) => {
-              setEstimate(e.target.value);
+              edit({ estimate: e.target.value });
             }}
           />
         </Field>
       </div>
 
       <div className="flex items-center gap-4">
-        <Button type="submit" variant="beam" disabled={status.kind === "saving"}>
+        <Button type="submit" variant="beam" disabled={saving}>
           Save {path.label}
         </Button>
         <StatusLine status={status} />
@@ -500,15 +567,20 @@ function PathForm({
 
 export default function CloudAdminPanel({ initialState }: Props) {
   const [state, setState] = useState(initialState);
-  // A save answers with the fresh state; keying the forms on it resets every
-  // field to what the database now holds (including another form's effects,
-  // such as an activation that moved the active flag).
-  const [version, setVersion] = useState(0);
+  const [saving, setSaving] = useState(false);
 
-  function handleSaved(next: CloudAdminState) {
-    setState(next);
-    setVersion((v) => v + 1);
-  }
+  // Serialize saves from this panel so an earlier response cannot replace a
+  // newer policy snapshot. Other forms can still collect draft edits.
+  const save: SavePolicy = async (url, body) => {
+    setSaving(true);
+    try {
+      const result = await putJson(url, body);
+      if ("state" in result) setState(result.state);
+      return result;
+    } finally {
+      setSaving(false);
+    }
+  };
 
   return (
     <div className="space-y-6">
@@ -518,9 +590,9 @@ export default function CloudAdminPanel({ initialState }: Props) {
         estimates (the per-job estimate at admission), not provider bills. As of{" "}
         {new Date(state.usage.as_of).toISOString().replace("T", " ").slice(0, 19)} UTC.
       </p>
-      <GlobalForm key={`global-${version}`} state={state} onSaved={handleSaved} />
+      <GlobalForm state={state} saving={saving} onSave={save} />
       {state.paths.map((path) => (
-        <PathForm key={`${path.id}-${version}`} path={path} state={state} onSaved={handleSaved} />
+        <PathForm key={path.id} path={path} state={state} saving={saving} onSave={save} />
       ))}
     </div>
   );

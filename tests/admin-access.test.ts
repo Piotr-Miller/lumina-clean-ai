@@ -19,7 +19,7 @@ describe("parseAdminIds + isAdmin", () => {
   });
 
   it("an empty or whitespace-only value means no admin", () => {
-    for (const raw of ["", "   ", " , ,"]) {
+    for (const raw of ["", "   "]) {
       const admins = parseAdminIds(raw);
       expect(admins.ids.size).toBe(0);
       expect(admins.configured).toBe(false);
@@ -61,8 +61,11 @@ describe("adminConfigWarnings", () => {
   });
 
   it("names the consequence when the value is set but holds no valid uuid", () => {
-    const warnings = adminConfigWarnings(parseAdminIds("owner@example.com"));
-    expect(warnings).toContain("ADMIN_USER_IDS is set but holds no valid uuid: no admin; panel unreachable");
+    for (const raw of ["owner@example.com", " , ,"]) {
+      expect(adminConfigWarnings(parseAdminIds(raw))).toContain(
+        "ADMIN_USER_IDS is set but holds no valid uuid: no admin; panel unreachable",
+      );
+    }
   });
 
   it("reports ignored malformed entries without echoing them", () => {

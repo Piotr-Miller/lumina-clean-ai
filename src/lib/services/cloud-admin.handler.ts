@@ -1,6 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { z } from "zod";
 import { isAdmin, type AdminIds } from "@/lib/admin-access";
+import { MAX_ADMIN_CAP } from "@/lib/cloud-admin-caps";
 import type {
   CloudAdminState,
   CloudEnvOverride,
@@ -52,12 +53,11 @@ export class CloudAdminReadError extends Error {
 // Validation
 // ---------------------------------------------------------------------------
 
-/** Highest job cap the panel accepts. */
-export const MAX_ADMIN_CAP = 1_000_000;
 /** Highest budget or estimate the panel accepts, in USD. */
 export const MAX_ADMIN_USD = 10_000;
 
 const capSchema = z.number().int().min(0).max(MAX_ADMIN_CAP);
+const revisionSchema = z.int32().nonnegative();
 
 /**
  * A non-negative USD amount as a decimal string with at most 4 places, up to
@@ -72,6 +72,7 @@ const usdSchema = z
 
 /** The complete global form. Strict: `updated_by` (or anything else) in the body is a 400. */
 export const updateCloudSettingsSchema = z.strictObject({
+  expected_revision: revisionSchema,
   paused: z.boolean(),
   global_daily_cap: capSchema,
   global_monthly_cap: capSchema,
@@ -81,6 +82,7 @@ export const updateCloudSettingsSchema = z.strictObject({
 
 /** The complete form of one path. Per-path caps and budgets may be null (unrestricted); the estimate may not. */
 export const updateCloudPathSchema = z.strictObject({
+  expected_revision: revisionSchema,
   id: z.string().regex(/^[a-z0-9-]{1,32}$/, "must be a path id such as bread"),
   enabled: z.boolean(),
   activate: z.boolean(),
@@ -98,9 +100,9 @@ export const updateCloudPathSchema = z.strictObject({
 // USD columns are cast to text in PostgREST so they arrive as exact decimal
 // strings, not JSON numbers.
 const SETTINGS_COLUMNS =
-  "paused, global_daily_cap, global_monthly_cap, global_daily_budget_usd::text, global_monthly_budget_usd::text, updated_at, updated_by";
+  "revision, paused, global_daily_cap, global_monthly_cap, global_daily_budget_usd::text, global_monthly_budget_usd::text, updated_at, updated_by";
 const PATH_COLUMNS =
-  "id, label, enabled, is_active, daily_cap, monthly_cap, daily_budget_usd::text, monthly_budget_usd::text, est_cost_usd::text, updated_at, updated_by";
+  "id, revision, label, enabled, is_active, daily_cap, monthly_cap, daily_budget_usd::text, monthly_budget_usd::text, est_cost_usd::text, updated_at, updated_by";
 
 /** How the raw `CLOUD_DAILY_CAP` override combines with the DB's global daily cap (mirrors `admit_cloud_job`). */
 export function resolveEnvOverride(envCap: number | undefined, dbDailyCap: number): CloudEnvOverride {
@@ -226,15 +228,26 @@ export async function updateCloudSettingsResponse(input: CloudAdminWriteInput): 
   const body = await readAdminBody(input, updateCloudSettingsSchema);
   if (!body.ok) return body.response;
   const userId = (input.user as { id: string }).id;
+  const { expected_revision: expectedRevision, ...settings } = body.data;
 
   try {
     const { data, error } = await input.admin
       .from("cloud_settings")
-      .update({ ...body.data, updated_by: userId })
+      .update({ ...settings, updated_by: userId })
       .eq("id", true)
+      .eq("revision", expectedRevision)
       .select("id");
     if (error) throw new Error(error.message);
     if (data.length !== 1) {
+      // The write already declined. Read only to distinguish a conflict from
+      // a missing singleton, which is an operational fault.
+      const { data: current, error: readError } = await input.admin
+        .from("cloud_settings")
+        .select("id")
+        .eq("id", true)
+        .maybeSingle();
+      if (readError) throw new Error(readError.message);
+      if (current) return stalePolicyResponse();
       // eslint-disable-next-line no-console
       console.error("cloud-settings: the cloud_settings row is missing; nothing was saved");
       return errorResponse(
@@ -250,6 +263,14 @@ export async function updateCloudSettingsResponse(input: CloudAdminWriteInput): 
   }
 
   return stateResponse(input.admin, input.envCap, "cloud-settings");
+}
+
+function stalePolicyResponse(): Response {
+  return errorResponse(
+    "stale_policy",
+    "The policy changed since you opened this form. Reload and reapply your edit.",
+    409,
+  );
 }
 
 /** Expected `update_cloud_path` rejections → readable 400s. */
@@ -279,6 +300,7 @@ export async function updateCloudPathResponse(input: CloudAdminWriteInput): Prom
       p_daily_budget_usd: form.daily_budget_usd,
       p_monthly_budget_usd: form.monthly_budget_usd,
       p_est_cost_usd: form.est_cost_usd,
+      p_expected_revision: form.expected_revision,
     })) as { data: unknown; error: { message: string } | null };
     if (error) throw new Error(error.message);
     outcome = data;
@@ -289,6 +311,7 @@ export async function updateCloudPathResponse(input: CloudAdminWriteInput): Prom
   }
 
   if (outcome === "updated") return stateResponse(input.admin, input.envCap, "cloud-paths");
+  if (outcome === "stale_policy") return stalePolicyResponse();
   if (typeof outcome === "string" && Object.hasOwn(PATH_REJECTIONS, outcome)) {
     return errorResponse(outcome, PATH_REJECTIONS[outcome], 400);
   }
