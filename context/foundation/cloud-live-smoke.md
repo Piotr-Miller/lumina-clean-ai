@@ -38,19 +38,34 @@ the **real** Replicate model — and the two F-checks below are green.
 
 ## Procedure
 
-The full local-pipeline-with-live-Replicate mechanics (tunnel, env wiring, DB
-GUCs, WARM-vs-cold caveat) are in the archived runbook —
-`context/archive/2026-06-07-cloud-flip-on-revalidation/local-runbook.md`
-(read-only). This doc adds the **F1/F2 verification checks** on top of it.
+The [archived runbook](../archive/2026-06-07-cloud-flip-on-revalidation/local-runbook.md)
+describes the tunnel, function environment, and warm-run caveat. Use the Vault
+and admission setup below with current migrations.
 
 ### Against a local live-Replicate stack
 
-1. Stand up the live path per the archived runbook **Phase 3 additions** (tunnel
-   via `cloudflared`, `EDGE_FUNCTION_URL` + `REPLICATE_API_TOKEN` in
-   `supabase/functions/.env`, DB GUC synced to the tunnel, re-serve the
-   function). cloudflared mints a new URL each run — re-sync `EDGE_FUNCTION_URL`
-   **and** the DB GUC together every session.
-2. **F1 check — use Replicate's REAL signing secret, not the local test value.**
+1. Stand up an isolated local stack and use the archived runbook's **Phase 3
+   additions** for the `cloudflared` tunnel and `REPLICATE_API_TOKEN`. Set
+   `EDGE_FUNCTION_URL` in `supabase/functions/.env` and `edge_function_url` in
+   local Vault to the current tunnel endpoint. Match the local Vault
+   `db_webhook_secret` to `DB_WEBHOOK_SECRET` and re-serve the function. The
+   tunnel URL changes each session. [Local Vault entries](../../supabase/migrations/20260608120000_jobs_webhook_vault.sql#L11-L19)
+2. **Prepare the local admission policy.** Leave `CLOUD_DAILY_CAP` unset in the
+   local app. A fresh migration seeds the database pause on with caps of 3
+   jobs per day and 90 per month. On this isolated local stack, clear the
+   pause and verify room for two submissions, one cold and one warm, under
+   the global policy and the active Bread path:
+
+   ```bash
+   npx supabase db query --local "update public.cloud_settings set paused = false where id"
+   npx supabase db query --local "select paused, global_daily_cap, global_monthly_cap, public.read_cloud_usage() as usage from public.cloud_settings where id"
+   ```
+
+   If the stack already has usage or edited caps, compare the daily and
+   monthly totals with the policy in `/admin/cloud` before submitting.
+   Restore the local pause after the smoke.
+
+3. **F1 check — use Replicate's REAL signing secret, not the local test value.**
    Fetch it and set it as the served secret:
    ```
    curl -s -H "Authorization: Bearer $REPLICATE_API_TOKEN" \
@@ -61,10 +76,10 @@ GUCs, WARM-vs-cold caveat) are in the archived runbook —
    ```
    Without this you are still self-signing — the smoke would pass with a wrong
    secret, defeating its purpose.
-3. Submit a JPG via the UI (sign in → Cloud AI → Process). Watch
+4. Submit a JPG via the UI (sign in → Cloud AI → Process). Watch
    `queued → processing → succeeded` via Realtime; the slider must render with no
    refresh.
-4. **F2 check — confirm the webhook is actually on the prediction** (not just
+5. **F2 check — confirm the webhook is actually on the prediction** (not just
    that a prediction was created):
    ```
    curl -s -H "Authorization: Bearer $REPLICATE_API_TOKEN" \
@@ -74,7 +89,7 @@ GUCs, WARM-vs-cold caveat) are in the archived runbook —
    `webhook: null` means `EDGE_FUNCTION_URL` wasn't honored — the callback will
    never arrive and the row will stall. Get `<prediction_id>` from the
    `functions serve` logs or the `jobs.replicate_prediction_id` column.
-5. **Test WARM, not just cold** (archived runbook + lessons.md
+6. **Test WARM, not just cold** (archived runbook + lessons.md
    "insert-webhook-outraces-upload"): submit a **second** time while the function
    is warm — `/start` runs in ~80ms and can beat the client's source PUT; the
    bounded source-sign retry must absorb it. A cold-only pass hides this.

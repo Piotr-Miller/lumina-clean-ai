@@ -11,6 +11,8 @@
  * Prereqs (all from the runbook): local stack up; `supabase functions serve enhance
  * --env-file supabase/functions/.env` running with REPLICATE_API_TOKEN +
  * EDGE_FUNCTION_URL=<tunnel>; cloudflared tunnel → 127.0.0.1:54321 live.
+ * Prepare the unpaused local policy with room for both runs as described in
+ * context/foundation/cloud-live-smoke.md.
  *
  *   SERVICE_ROLE_KEY=... npx tsx scripts/spikes/d1-live-submit.ts [imageUrl]
  */

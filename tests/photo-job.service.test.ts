@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { createPhotoJob, setObservabilityWarnCapture } from "@/lib/services/photo-job.service";
 
@@ -59,6 +59,11 @@ describe("createPhotoJob — fail-closed on infra errors", () => {
 });
 
 describe("createPhotoJob — guarded admission outcome", () => {
+  afterEach(() => {
+    setObservabilityWarnCapture(() => undefined);
+    vi.restoreAllMocks();
+  });
+
   it("returns the job on admitted", async () => {
     const { admin, rpc } = makeStubAdmin({ outcome: "admitted" });
 
@@ -72,23 +77,30 @@ describe("createPhotoJob — guarded admission outcome", () => {
     expect(rpc).toHaveBeenCalledTimes(1);
   });
 
-  for (const reason of ["paused", "no_path", "daily_cap", "monthly_cap", "daily_budget", "monthly_budget"]) {
-    it(`returns { rejected: "${reason}" } (does not throw) for that decline, and warns naming it`, async () => {
-      const { admin, rpc } = makeStubAdmin({ outcome: reason });
-      const captured: string[] = [];
-      setObservabilityWarnCapture((msg) => captured.push(msg));
+  it.each(["paused", "daily_cap", "monthly_cap", "daily_budget", "monthly_budget"])(
+    "returns %s without a warning for an expected policy decline",
+    async (reason) => {
+      const { admin } = makeStubAdmin({ outcome: reason });
+      const capture = vi.fn();
+      setObservabilityWarnCapture(capture);
       const consoleWarn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
 
       await expect(createPhotoJob(admin, CREATE_CMD)).resolves.toEqual({ rejected: reason });
-      expect(rpc).toHaveBeenCalledTimes(1);
-      const expected = `createPhotoJob: admit_cloud_job declined admission (${reason}, envCap=3)`;
-      expect(captured).toEqual([expected]);
-      expect(consoleWarn).toHaveBeenCalledWith(expected);
+      expect(capture).not.toHaveBeenCalled();
+      expect(consoleWarn).not.toHaveBeenCalled();
+    },
+  );
 
-      setObservabilityWarnCapture(() => undefined);
-      consoleWarn.mockRestore();
-    });
-  }
+  it("reports an unavailable active path as a configuration warning", async () => {
+    const { admin } = makeStubAdmin({ outcome: "no_path" });
+    const capture = vi.fn();
+    setObservabilityWarnCapture(capture);
+    const consoleWarn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+
+    await expect(createPhotoJob(admin, CREATE_CMD)).resolves.toEqual({ rejected: "no_path" });
+    expect(capture).toHaveBeenCalledExactlyOnceWith(expect.stringContaining("no_path"));
+    expect(consoleWarn).toHaveBeenCalledExactlyOnceWith(expect.stringContaining("no_path"));
+  });
 
   for (const outcome of [null, true, false, "weekly_cap", 1]) {
     it(`throws on ${JSON.stringify(outcome)} — contract drift is a fault, not a limit`, async () => {
@@ -101,9 +113,8 @@ describe("createPhotoJob — guarded admission outcome", () => {
       setObservabilityWarnCapture((msg) => captured.push(msg));
 
       await expect(createPhotoJob(admin, CREATE_CMD)).rejects.toThrow(/unknown result/);
-      // The decline warning is a signal operators watch; a fault must not fire it.
+      // Contract faults throw through the route's error path.
       expect(captured).toHaveLength(0);
-      setObservabilityWarnCapture(() => undefined);
     });
   }
 

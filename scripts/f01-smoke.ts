@@ -1,7 +1,10 @@
 /**
  * F-01 end-to-end smoke. Run via `npx tsx scripts/f01-smoke.ts` after
  * `npx supabase start` and the three env-var exports documented in
- * `tests/README.md`. Exits 0 on success, 1 on failure.
+ * `tests/README.md`. Clear the local DB pause and leave room for one job under
+ * the global and active-path limits. Use the local policy setup under
+ * "The stubbed E2E stack needs the same unpause" in that README.
+ * Exits 0 on success, 1 on failure.
  *
  * What this proves beyond the Vitest suite:
  *   1. The full createPhotoJob -> client PUT -> markJobSucceeded chain

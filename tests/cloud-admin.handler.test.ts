@@ -229,6 +229,19 @@ describe("loadCloudAdminState", () => {
   });
 });
 
+it.each([
+  { route: "cloud-settings", respond: updateCloudSettingsResponse },
+  { route: "cloud-paths", respond: updateCloudPathResponse },
+])("returns a readable 400 for malformed JSON at $route before policy I/O", async ({ respond }) => {
+  const stub = makeAdmin();
+  const res = await respond(input(stub.client, putRequest("{nope")));
+
+  expect(res.status).toBe(400);
+  expect(await errorOf(res)).toEqual({ code: "invalid_body", message: "Request body must be valid JSON." });
+  expect(stub.from).not.toHaveBeenCalled();
+  expect(stub.rpc).not.toHaveBeenCalled();
+});
+
 describe("PUT /api/admin/cloud-settings core", () => {
   it("answers 404 to a signed-in non-admin and to an anonymous caller, touching nothing", async () => {
     for (const user of [{ id: OTHER_ID }, null]) {
@@ -257,12 +270,6 @@ describe("PUT /api/admin/cloud-settings core", () => {
       input(stub.client, putRequest(VALID_SETTINGS, "application/json; charset=utf-8")),
     );
     expect(res.status).toBe(200);
-  });
-
-  it("answers 400 to a body that is not JSON", async () => {
-    const res = await updateCloudSettingsResponse(input(makeAdmin().client, putRequest("{nope")));
-    expect(res.status).toBe(400);
-    expect((await errorOf(res)).code).toBe("invalid_body");
   });
 
   it("writes the whole form in one update, with updated_by from the session, and answers the fresh state", async () => {

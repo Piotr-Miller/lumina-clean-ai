@@ -249,12 +249,24 @@ describe("createCloudJobResponse — S-12 Bread params reach the guarded write",
   });
 });
 
-/**
- * A declined admission is visible in the LOCAL console as well as in Sentry —
- * `captureWarning` defaults to a no-op, so a capture-only call would leave a
- * developer with no signal at all — and the warning names the reason.
- */
-describe("createCloudJobResponse — a declined admission is logged with its reason", () => {
+it("rejects malformed JSON before any create-job policy or storage I/O", async () => {
+  const { admin, from, rpc, createSignedUploadUrl } = makeStubAdmin();
+  const request = new Request("https://example.test/api/enhance/cloud/create-job", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: "{nope",
+  });
+
+  const res = await createCloudJobResponse({ user: USER, request, admin, envCap: 3 });
+
+  expect(res.status).toBe(400);
+  expect(await readBody(res)).toEqual({ error: { code: "invalid_body", message: "Request body must be valid JSON." } });
+  expect(from).not.toHaveBeenCalled();
+  expect(rpc).not.toHaveBeenCalled();
+  expect(createSignedUploadUrl).not.toHaveBeenCalled();
+});
+
+describe("createCloudJobResponse — admission warnings", () => {
   afterEach(() => {
     // The capture hook is module-level state on photo-job.service. Leaving it set
     // would leak this test's spy into every sibling test in the run.
@@ -262,22 +274,21 @@ describe("createCloudJobResponse — a declined admission is logged with its rea
     vi.restoreAllMocks();
   });
 
-  it("warns to console + Sentry, and the signed URL was minted before the decline", async () => {
-    const { admin, createSignedUploadUrl } = makeStubAdmin({ outcome: "monthly_budget" });
-    const captured: string[] = [];
-    setObservabilityWarnCapture((msg) => captured.push(msg));
+  it.each([
+    { outcome: "monthly_budget", status: 429, warnings: 0 },
+    { outcome: "no_path", status: 503, warnings: 1 },
+  ])("returns $status and emits $warnings warnings for $outcome", async ({ outcome, status, warnings }) => {
+    const { admin, createSignedUploadUrl } = makeStubAdmin({ outcome });
+    const capture = vi.fn();
+    setObservabilityWarnCapture(capture);
     const consoleWarn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
 
     const res = await createCloudJobResponse({ user: USER, request: jsonRequest(VALID_BODY), admin, envCap: 3 });
 
-    expect(res.status).toBe(429);
-    // Mint-then-admit: an unused one-shot token and no object, which costs
-    // nothing. Pinned so a future reorder is a deliberate decision.
+    expect(res.status).toBe(status);
     expect(createSignedUploadUrl).toHaveBeenCalledTimes(1);
-
-    const expected = "createPhotoJob: admit_cloud_job declined admission (monthly_budget, envCap=3)";
-    expect(captured).toContain(expected);
-    expect(consoleWarn).toHaveBeenCalledWith(expected);
+    expect(capture).toHaveBeenCalledTimes(warnings);
+    expect(consoleWarn).toHaveBeenCalledTimes(warnings);
   });
 });
 
