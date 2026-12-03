@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { parseAdminIds } from "@/lib/admin-access";
+import { parseAdminCap } from "@/lib/cloud-admin-caps";
 import {
   CloudAdminReadError,
   loadCloudAdminState,
@@ -24,6 +25,7 @@ const OTHER_ID = "9f8e7d6c-5b4a-4392-8170-6f5e4d3c2b1a";
 const admins = parseAdminIds(ADMIN_ID);
 
 const SETTINGS_ROW = {
+  revision: 3,
   paused: true,
   global_daily_cap: 3,
   global_monthly_cap: 90,
@@ -33,6 +35,7 @@ const SETTINGS_ROW = {
   updated_by: null,
 };
 const BREAD_ROW = {
+  revision: 5,
   id: "bread",
   label: "Bread",
   enabled: true,
@@ -103,6 +106,7 @@ function makeAdmin(opts: StubOptions = {}) {
 }
 
 const VALID_SETTINGS = {
+  expected_revision: SETTINGS_ROW.revision,
   paused: false,
   global_daily_cap: 100,
   global_monthly_cap: 1000,
@@ -110,6 +114,7 @@ const VALID_SETTINGS = {
   global_monthly_budget_usd: null,
 };
 const VALID_PATH = {
+  expected_revision: BREAD_ROW.revision,
   id: "bread",
   enabled: true,
   activate: false,
@@ -140,6 +145,18 @@ async function errorOf(res: Response): Promise<{ code: string; message: string }
 
 afterEach(() => {
   vi.restoreAllMocks();
+});
+
+describe("admin panel cap input", () => {
+  it.each(["1,000", "Infinity", "8e999", "0x10", "0.5", "-1", "1000001"])("rejects nonblank %s", (text) => {
+    expect(parseAdminCap(text)).toBeUndefined();
+  });
+
+  it("distinguishes an empty cap from zero and accepts the upper bound", () => {
+    expect(parseAdminCap(" ")).toBeNull();
+    expect(parseAdminCap(" 0 ")).toBe(0);
+    expect(parseAdminCap("1000000")).toBe(1_000_000);
+  });
 });
 
 describe("resolveEnvOverride", () => {
@@ -252,7 +269,19 @@ describe("PUT /api/admin/cloud-settings core", () => {
     const stub = makeAdmin();
     const res = await updateCloudSettingsResponse(input(stub.client, putRequest(VALID_SETTINGS)));
     expect(res.status).toBe(200);
-    expect(stub.updates).toEqual([{ table: "cloud_settings", patch: { ...VALID_SETTINGS, updated_by: ADMIN_ID } }]);
+    expect(stub.updates).toEqual([
+      {
+        table: "cloud_settings",
+        patch: {
+          paused: false,
+          global_daily_cap: 100,
+          global_monthly_cap: 1000,
+          global_daily_budget_usd: "1.5",
+          global_monthly_budget_usd: null,
+          updated_by: ADMIN_ID,
+        },
+      },
+    ]);
     const state = (await res.json()) as CloudAdminState;
     expect(state.settings).toEqual(SETTINGS_ROW);
     expect(state.usage).toEqual(USAGE);
@@ -279,6 +308,7 @@ describe("PUT /api/admin/cloud-settings core", () => {
     ["a budget in exponent form", { global_daily_budget_usd: "1e3" }],
     ["NaN as a budget", { global_daily_budget_usd: "NaN" }],
     ["a missing field", { paused: undefined }],
+    ["a missing revision", { expected_revision: undefined }],
   ])("refuses %s with a readable 400", async (_label, patch) => {
     const stub = makeAdmin();
     const res = await updateCloudSettingsResponse(input(stub.client, putRequest({ ...VALID_SETTINGS, ...patch })));
@@ -308,10 +338,32 @@ describe("PUT /api/admin/cloud-settings core", () => {
 
   it("reports a missing settings row as a configuration fault, not a success", async () => {
     vi.spyOn(console, "error").mockImplementation(() => undefined);
-    const stub = makeAdmin({ settingsUpdate: { data: [], error: null } });
+    const stub = makeAdmin({
+      settings: { data: null, error: null },
+      settingsUpdate: { data: [], error: null },
+    });
     const res = await updateCloudSettingsResponse(input(stub.client, putRequest(VALID_SETTINGS)));
     expect(res.status).toBe(500);
     expect((await errorOf(res)).code).toBe("settings_missing");
+  });
+
+  it("reports a conflict when the settings row exists but the update matched no revision", async () => {
+    const stub = makeAdmin({ settingsUpdate: { data: [], error: null } });
+    const res = await updateCloudSettingsResponse(input(stub.client, putRequest(VALID_SETTINGS)));
+    expect(res.status).toBe(409);
+    const error = await errorOf(res);
+    expect(error.code).toBe("stale_policy");
+    expect(error.message).toMatch(/reload/i);
+  });
+
+  it("returns a readable 500 when the settings update fails and skips the success read-back", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const stub = makeAdmin({ settingsUpdate: { data: null, error: { message: "write failed" } } });
+    const res = await updateCloudSettingsResponse(input(stub.client, putRequest(VALID_SETTINGS)));
+    expect(res.status).toBe(500);
+    expect(await errorOf(res)).toEqual({ code: "internal_error", message: "Could not save the global settings." });
+    expect(stub.from).toHaveBeenCalledTimes(1);
+    expect(stub.rpc).not.toHaveBeenCalled();
   });
 
   it("says the save landed when only the read-back fails", async () => {
@@ -354,6 +406,7 @@ describe("PUT /api/admin/cloud-paths core", () => {
         p_daily_budget_usd: "0.0500",
         p_monthly_budget_usd: null,
         p_est_cost_usd: "0.0011",
+        p_expected_revision: BREAD_ROW.revision,
       },
     });
   });
@@ -364,6 +417,7 @@ describe("PUT /api/admin/cloud-paths core", () => {
     ["a missing activation intent", { activate: undefined }],
     ["a per-path cap above 1,000,000", { daily_cap: 1_000_001 }],
     ["an updated_by field", { updated_by: OTHER_ID }],
+    ["a missing revision", { expected_revision: undefined }],
   ])("refuses %s with a 400 and no RPC call", async (_label, patch) => {
     const stub = makeAdmin();
     const res = await updateCloudPathResponse(input(stub.client, putRequest({ ...VALID_PATH, ...patch })));
@@ -383,6 +437,16 @@ describe("PUT /api/admin/cloud-paths core", () => {
     expect(error.code).toBe(outcome);
     expect(error.message).toMatch(message);
     // A rejection does not re-read state.
+    expect(stub.rpcCalls.map((c) => c.name)).toEqual(["update_cloud_path"]);
+  });
+
+  it("reports a path revision conflict without re-reading state", async () => {
+    const stub = makeAdmin({ pathRpc: { data: "stale_policy", error: null } });
+    const res = await updateCloudPathResponse(input(stub.client, putRequest(VALID_PATH)));
+    expect(res.status).toBe(409);
+    const error = await errorOf(res);
+    expect(error.code).toBe("stale_policy");
+    expect(error.message).toMatch(/reload/i);
     expect(stub.rpcCalls.map((c) => c.name)).toEqual(["update_cloud_path"]);
   });
 

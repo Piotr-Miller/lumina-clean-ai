@@ -146,6 +146,7 @@ export interface MarkPendingJobFailedCommand {
 
 /** The `cloud_settings` singleton, as the panel shows and edits it. */
 export interface CloudSettingsAdmin {
+  revision: number;
   paused: boolean;
   global_daily_cap: number;
   global_monthly_cap: number;
@@ -157,6 +158,7 @@ export interface CloudSettingsAdmin {
 
 /** One `cloud_paths` row, as the panel shows and edits it. A null cap or budget leaves that level unrestricted. */
 export interface CloudPathAdmin {
+  revision: number;
   id: string;
   label: string;
   enabled: boolean;
@@ -210,6 +212,7 @@ export interface CloudAdminState {
 
 /** Body of `PUT /api/admin/cloud-settings` — the complete global form. */
 export interface UpdateCloudSettingsRequest {
+  expected_revision: number;
   paused: boolean;
   global_daily_cap: number;
   global_monthly_cap: number;
@@ -219,6 +222,7 @@ export interface UpdateCloudSettingsRequest {
 
 /** Body of `PUT /api/admin/cloud-paths` — the complete form of one path. */
 export interface UpdateCloudPathRequest {
+  expected_revision: number;
   id: string;
   enabled: boolean;
   /** true makes this path the active one; false leaves the active designation as it is. */

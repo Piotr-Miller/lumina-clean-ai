@@ -1233,7 +1233,7 @@ describe("admit_cloud_job (FR-014 guarded admission, every level)", () => {
     await setPath("bread", { label: "Bread (Replicate)" });
 
     expect((await supabaseAdmin.rpc("read_cloud_usage")).error).toBeNull();
-    const edit = await supabaseAdmin.rpc("update_cloud_path", updateBreadArgs());
+    const edit = await supabaseAdmin.rpc("update_cloud_path", updateBreadArgs(await pathRevision("bread")));
     expect(edit).toMatchObject({ error: null, data: "updated" });
     expect((await admit(supabaseAdmin, user.id)).data).toBe("admitted");
   });
@@ -1257,7 +1257,7 @@ describe("admit_cloud_job (FR-014 guarded admission, every level)", () => {
 });
 
 /** `update_cloud_path` arguments that restate Bread's baseline (a no-op edit). */
-function updateBreadArgs(): Record<string, unknown> {
+function updateBreadArgs(revision = 0): Record<string, unknown> {
   return {
     p_path_id: "bread",
     p_admin: null,
@@ -1268,7 +1268,14 @@ function updateBreadArgs(): Record<string, unknown> {
     p_daily_budget_usd: null,
     p_monthly_budget_usd: null,
     p_est_cost_usd: 0.0011,
+    p_expected_revision: revision,
   };
+}
+
+async function pathRevision(id: string): Promise<number> {
+  const { data, error } = await supabaseAdmin.from("cloud_paths").select("revision").eq("id", id).single();
+  if (error) throw new Error(error.message);
+  return data.revision as number;
 }
 
 /**
@@ -1602,7 +1609,7 @@ describe("owner admin panel on the live policy (cloud-admin handler + update_clo
   }
 
   /** The complete path form for `update_cloud_path`, from Bread's baseline. */
-  function pathArgs(id: string, overrides: Record<string, unknown> = {}): Record<string, unknown> {
+  function pathArgs(id: string, revision: number, overrides: Record<string, unknown> = {}): Record<string, unknown> {
     return {
       p_path_id: id,
       p_admin: null,
@@ -1613,6 +1620,7 @@ describe("owner admin panel on the live policy (cloud-admin handler + update_clo
       p_daily_budget_usd: null,
       p_monthly_budget_usd: null,
       p_est_cost_usd: "0.0011",
+      p_expected_revision: revision,
       ...overrides,
     };
   }
@@ -1621,7 +1629,7 @@ describe("owner admin panel on the live policy (cloud-admin handler + update_clo
     const { data, error } = await supabaseAdmin
       .from("cloud_paths")
       .select(
-        "id, enabled, is_active, daily_cap, monthly_cap, daily_budget_usd::text, monthly_budget_usd::text, est_cost_usd::text, updated_at, updated_by",
+        "id, revision, enabled, is_active, daily_cap, monthly_cap, daily_budget_usd::text, monthly_budget_usd::text, est_cost_usd::text, updated_at, updated_by",
       )
       .order("id");
     expect(error).toBeNull();
@@ -1662,8 +1670,10 @@ describe("owner admin panel on the live policy (cloud-admin handler + update_clo
     expect((await submit(user.id)).status).toBe(200);
 
     const today = (await readUsage()).global.day.jobs;
+    const { settings } = await loadCloudAdminState(supabaseAdmin, undefined);
     const res = await updateCloudSettingsResponse(
       adminInput(owner.id, {
+        expected_revision: settings.revision,
         paused: false,
         global_daily_cap: today,
         global_monthly_cap: 1_000_000,
@@ -1684,6 +1694,29 @@ describe("owner admin panel on the live policy (cloud-admin handler + update_clo
     expect(((await after.json()) as { error?: { code?: string } }).error?.code).toBe("daily_cap_reached");
   });
 
+  it("rejects an older global cap edit and keeps the newer pause in force", async () => {
+    const owner = await makeUser("admin-stale-global");
+    const { settings } = await loadCloudAdminState(supabaseAdmin, undefined);
+    const original = {
+      expected_revision: settings.revision,
+      paused: settings.paused,
+      global_daily_cap: settings.global_daily_cap,
+      global_monthly_cap: settings.global_monthly_cap,
+      global_daily_budget_usd: settings.global_daily_budget_usd,
+      global_monthly_budget_usd: settings.global_monthly_budget_usd,
+    };
+    const pause = await updateCloudSettingsResponse(adminInput(owner.id, { ...original, paused: true }));
+    expect(pause.status).toBe(200);
+    const paused = ((await pause.json()) as CloudAdminState).settings;
+    expect(paused).toMatchObject({ paused: true, revision: settings.revision + 1 });
+
+    const stale = await updateCloudSettingsResponse(adminInput(owner.id, { ...original, global_daily_cap: 2 }));
+    expect(stale.status).toBe(409);
+    expect(await stale.json()).toMatchObject({ error: { code: "stale_policy" } });
+    expect((await loadCloudAdminState(supabaseAdmin, undefined)).settings).toEqual(paused);
+    expect((await submit(owner.id)).status).toBe(503);
+  });
+
   it("a path write through the handler changes admission, keeps the estimate exact and records the session uuid", async () => {
     const owner = await makeUser("admin-path");
     const user = await makeUser("admin-path-submitter");
@@ -1691,6 +1724,7 @@ describe("owner admin panel on the live policy (cloud-admin handler + update_clo
     const res = await updateCloudPathResponse(
       adminInput(owner.id, {
         id: "bread",
+        expected_revision: await pathRevision("bread"),
         enabled: true,
         activate: false,
         daily_cap: 0,
@@ -1714,6 +1748,29 @@ describe("owner admin panel on the live policy (cloud-admin handler + update_clo
     expect(((await after.json()) as { error?: { code?: string } }).error?.code).toBe("daily_cap_reached");
   });
 
+  it("rejects an older path edit and preserves the newer cap and audit fields", async () => {
+    const owner = await makeUser("admin-stale-path");
+    const original = {
+      id: "bread",
+      expected_revision: await pathRevision("bread"),
+      enabled: true,
+      activate: false,
+      daily_cap: 0,
+      monthly_cap: null,
+      daily_budget_usd: null,
+      monthly_budget_usd: null,
+      est_cost_usd: "0.0011",
+    };
+    expect((await updateCloudPathResponse(adminInput(owner.id, original))).status).toBe(200);
+    const saved = (await pathRows()).find((r) => r.id === "bread");
+    expect(saved).toMatchObject({ daily_cap: 0, revision: original.expected_revision + 1, updated_by: owner.id });
+
+    const stale = await updateCloudPathResponse(adminInput(owner.id, { ...original, daily_cap: null }));
+    expect(stale.status).toBe(409);
+    expect(await stale.json()).toMatchObject({ error: { code: "stale_policy" } });
+    expect((await pathRows()).find((r) => r.id === "bread")).toEqual(saved);
+  });
+
   it("a rejected path edit leaves caps, estimate, flags and audit fields intact", async () => {
     const owner = await makeUser("admin-reject");
     const before = (await pathRows()).find((r) => r.id === "bread");
@@ -1722,6 +1779,7 @@ describe("owner admin panel on the live policy (cloud-admin handler + update_clo
     const res = await updateCloudPathResponse(
       adminInput(owner.id, {
         id: "bread",
+        expected_revision: await pathRevision("bread"),
         enabled: false,
         activate: false,
         daily_cap: 1,
@@ -1738,6 +1796,7 @@ describe("owner admin panel on the live policy (cloud-admin handler + update_clo
     const unknown = await updateCloudPathResponse(
       adminInput(owner.id, {
         id: "no-such-path",
+        expected_revision: 0,
         enabled: true,
         activate: true,
         daily_cap: null,
@@ -1756,7 +1815,7 @@ describe("owner admin panel on the live policy (cloud-admin handler + update_clo
     const before = await pathRows();
     const { data, error } = (await supabaseAdmin.rpc(
       "update_cloud_path",
-      pathArgs(TEMP, { p_enabled: false, p_activate: true }),
+      pathArgs(TEMP, await pathRevision(TEMP), { p_enabled: false, p_activate: true }),
     )) as { data: unknown; error: { message: string } | null };
     expect(error).toBeNull();
     expect(data).toBe("disabled_path");
@@ -1768,21 +1827,22 @@ describe("owner admin panel on the live policy (cloud-admin handler + update_clo
     for (let round = 0; round < 6; round += 1) {
       await applyPolicy(BASELINE_SETTINGS);
       await setPath(TEMP, { enabled: true, is_active: false });
+      const [tempRevision, breadRevision] = await Promise.all([pathRevision(TEMP), pathRevision("bread")]);
 
       const [activate, disable] = await race(
-        () => supabaseAdmin.rpc("update_cloud_path", pathArgs(TEMP, { p_activate: true })),
-        () => supabaseAdmin.rpc("update_cloud_path", pathArgs("bread", { p_enabled: false })),
+        () => supabaseAdmin.rpc("update_cloud_path", pathArgs(TEMP, tempRevision, { p_activate: true })),
+        () => supabaseAdmin.rpc("update_cloud_path", pathArgs("bread", breadRevision, { p_enabled: false })),
         round,
       );
       expect(activate).toMatchObject({ error: null, data: "updated" });
       expect(disable.error).toBeNull();
-      // Serialized by the admission lock: the disable either ran first (Bread
-      // still active → refused) or after the activation (Bread no longer active → applied).
-      expect(["updated", "active_path_must_stay_enabled"]).toContain(disable.data);
+      // Disabling Bread either runs first and finds it active, or runs after
+      // activation has cleared its active flag and advanced its revision.
+      expect(["stale_policy", "active_path_must_stay_enabled"]).toContain(disable.data);
 
       expect(await expectOneActiveEnabledPath()).toBe(TEMP);
       const bread = (await pathRows()).find((r) => r.id === "bread");
-      expect(bread?.enabled).toBe(disable.data === "updated" ? false : true);
+      expect(bread?.enabled).toBe(true);
     }
   });
 
@@ -1791,18 +1851,17 @@ describe("owner admin panel on the live policy (cloud-admin handler + update_clo
     for (let round = 0; round < 6; round += 1) {
       await applyPolicy(BASELINE_SETTINGS);
       await setPath(TEMP, { enabled: true, is_active: false });
+      const revision = await pathRevision(TEMP);
 
       const [activate, disable] = await race(
-        () => supabaseAdmin.rpc("update_cloud_path", pathArgs(TEMP, { p_activate: true })),
-        () => supabaseAdmin.rpc("update_cloud_path", pathArgs(TEMP, { p_enabled: false })),
+        () => supabaseAdmin.rpc("update_cloud_path", pathArgs(TEMP, revision, { p_activate: true })),
+        () => supabaseAdmin.rpc("update_cloud_path", pathArgs(TEMP, revision, { p_enabled: false })),
         round,
       );
-      expect(activate).toMatchObject({ error: null, data: "updated" });
+      expect(activate.error).toBeNull();
       expect(disable.error).toBeNull();
-      expect(["updated", "active_path_must_stay_enabled"]).toContain(disable.data);
-
-      // The activation form carries enabled = true, so whichever ran last, TEMP ends active AND enabled.
-      expect(await expectOneActiveEnabledPath()).toBe(TEMP);
+      expect([activate.data, disable.data].sort()).toEqual(["stale_policy", "updated"]);
+      expect(await expectOneActiveEnabledPath()).toBe(activate.data === "updated" ? TEMP : "bread");
     }
   });
 

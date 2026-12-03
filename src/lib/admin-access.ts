@@ -33,7 +33,7 @@ export function parseAdminIds(raw: string | undefined | null): AdminIds {
     if (UUID_RE.test(entry)) ids.add(entry.toLowerCase());
     else malformed.push(entry);
   }
-  return { ids, malformed, configured: entries.length > 0 };
+  return { ids, malformed, configured: (raw ?? "").trim() !== "" };
 }
 
 /** True only for a signed-in user whose uuid is on the allowlist (case-insensitive). */
