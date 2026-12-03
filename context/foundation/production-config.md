@@ -203,7 +203,11 @@ Two migrations change admission: `20261127120000_cloud_paths_and_db_caps.sql` (p
 text return and two more arguments) and `20261203113101_cloud_policy_revisions.sql` (a revision
 column on both policy tables and a revision-checked `update_cloud_path`). The seed leaves
 `cloud_settings.paused = true`, daily cap 3, monthly cap 90 and no budgets, so applying them can
-never unpause Cloud. **Not yet applied to `luminaclean-prod`** — record the date here when it is.
+never unpause Cloud. **Applied to `luminaclean-prod` on 2026-12-03** via `npx supabase db push --linked` (both
+migrations; dry run listed only these two), after `CLOUD_DAILY_CAP=0` was re-put on the Worker
+(version `d48aea8a`, 100% of traffic) and before the PR merged. Read back after the push:
+`paused = true`, caps 3 / 90, no budgets, `bread` enabled and active, and only the text-returning
+`admit_cloud_job` signature present.
 
 Order — the deployed Worker calls the OLD `admit_cloud_job` signature until it is redeployed:
 

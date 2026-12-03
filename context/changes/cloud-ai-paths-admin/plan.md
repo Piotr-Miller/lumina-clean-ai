@@ -424,5 +424,5 @@ Legacy rows get `path_id = 'bread'` and `est_cost_usd = 0.0011` from the column 
 
 #### Manual
 
-- [x] 5.3 The owner reads the AGENTS.md paragraph and the production-config rollout entry — accepted at b1e5420b1a43aa91763b269f06a68a52f6c9646c
+- [ ] 5.3 The owner reads the AGENTS.md paragraph and the production-config rollout entry
 - [ ] 5.4 (owner, external) Confirm env 0, db push before merge, set ADMIN_USER_IDS, open the live panel
