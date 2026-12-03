@@ -7,6 +7,8 @@ outcome_note: "Fix merged in PR #385 (6e8d531); live ai-review run 47201095048 p
 created: 2026-12-03
 updated: 2026-12-03
 archived_at: 2026-12-03T21:03:10Z
+archive_commit: 47e997d
+sync: none
 ---
 
 ## Notes
