@@ -371,7 +371,7 @@ Legacy rows get `path_id = 'bread'` and `est_cost_usd = 0.0011` from the column 
 
 #### Manual
 
-- [x] 1.5 Re-measure the concurrency oracle against a lock-less build of the new function — accepted at b1e5420b1a43aa91763b269f06a68a52f6c9646c
+- [ ] 1.5 Re-measure the concurrency oracle against a lock-less build of the new function
 - [x] 1.6 The owner reads the migration header and confirms it states the reversal correctly — accepted at aff728b64dfbffc5f9c10727a7ea59de2454ba72
 
 ### Phase 2: Worker admission on the new gate

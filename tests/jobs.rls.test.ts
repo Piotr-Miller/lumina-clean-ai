@@ -213,13 +213,17 @@ async function privilegedQuery<T = Record<string, unknown>>(sql: string): Promis
     const stderr = e.stderr?.trim() ?? "";
     throw new Error(`privilegedQuery failed for [${sql}]: ${stderr !== "" ? stderr : (e.message ?? String(err))}`);
   }
-  const start = stdout.indexOf("{");
-  if (start < 0) {
+  // `-o json` has two shapes. A plain shell (CI) gets a bare array of rows. When
+  // the CLI detects an AI agent in the environment it wraps them as
+  // `{ boundary, rows, warning }`. Parse whichever bracket comes first.
+  const candidates = [stdout.indexOf("["), stdout.indexOf("{")].filter((i) => i >= 0);
+  if (candidates.length === 0) {
     // A data-changing statement prints its command tag (`DELETE 1`), not rows.
     if (/^(INSERT|UPDATE|DELETE)\b/m.test(stdout)) return [];
     throw new Error(`privilegedQuery: no JSON and no command tag in CLI output for [${sql}]: ${stdout}`);
   }
-  return (JSON.parse(stdout.slice(start)) as { rows?: T[] }).rows ?? [];
+  const parsed = JSON.parse(stdout.slice(Math.min(...candidates))) as T[] | { rows?: T[] };
+  return Array.isArray(parsed) ? parsed : (parsed.rows ?? []);
 }
 
 interface UsageWindow {
