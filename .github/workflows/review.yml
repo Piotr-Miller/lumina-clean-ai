@@ -25,9 +25,11 @@ jobs:
     # 2026-10-04 switch-off (owner decision R11) had one cause: Venice, the
     # only endpoint serving z-ai/glm-4.6 with structured outputs, ignores
     # response_format. The finder no longer sends it — it gathers with the
-    # tool, then parses a tool-less finalization itself — and routes to
-    # novita by default. The first live run is recorded in that change's
-    # probe.md. Still advisory: never in deploy.needs, not a required check.
+    # tool, then parses a tool-less finalization itself. It routed to novita
+    # until OpenRouter dropped glm-4.6 there (2026-11-26); since change
+    # `finder-novita-gone` it routes venice → deepinfra → z-ai. The first live
+    # run is recorded in `ai-review-reenable`'s probe.md. Still advisory:
+    # never in deploy.needs, not a required check.
     if: >-
       github.event.pull_request.head.repo.full_name == github.repository &&
       github.event.pull_request.draft == false &&

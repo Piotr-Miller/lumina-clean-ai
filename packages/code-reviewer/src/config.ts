@@ -119,15 +119,18 @@ export function resolveProviderRouting(): { require_parameters: true } | undefin
 /**
  * The OpenRouter endpoints the finder may be routed to, in preference order.
  *
- * PROVISIONAL. `novita` is a Phase 0 PROBE result, not a gate result: it
- * passed only Amendment A2 (4/5 strictly valid with reasoning disabled,
- * probe-phase0.md) and holds no G1–G4 status. It exists so local runs do not
- * default to Z.AI, which returned nothing but HTTP 429 in Phase 0. Phase 5 of
- * change `finder-serialization-outage` replaces it with exactly the endpoints
- * that passed the gate (gate.md). Changing it requires a measurement; the
- * literal is pinned in config.test.ts.
+ * PROVISIONAL, and no endpoint here passed the 2026-10 gate. Until 2026-11-25
+ * this was `["novita"]` (a Phase 0 probe result, never gated). OpenRouter then
+ * stopped serving z-ai/glm-4.6 through Novita, and every finder request failed
+ * with "No allowed providers are available" (change `finder-novita-gone`).
+ * The replacement keeps the model and lists the endpoints that still serve it,
+ * ordered by the 2026-10 gate's G1 reliability (gate.md in
+ * `finder-serialization-outage`): Venice 10/10, then DeepInfra and Z.AI, which
+ * each lost attempts to HTTP 429. Fallback stays within this list, so a 429 on
+ * Venice moves on rather than failing the run. The literal is pinned in
+ * config.test.ts and provider-routing.test.ts.
  */
-export const DEFAULT_FINDER_PROVIDERS: readonly string[] = ["novita"];
+export const DEFAULT_FINDER_PROVIDERS: readonly string[] = ["venice", "deepinfra", "z-ai"];
 
 /** The shape of the finder's routing preference, as sent in `provider`. */
 export interface FinderProviderRouting {

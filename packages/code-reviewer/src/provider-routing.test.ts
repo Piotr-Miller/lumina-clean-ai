@@ -78,7 +78,12 @@ describe("resolveProviderRouting", () => {
 });
 
 /** The finder's default routing, spelled out: a change to it must be deliberate. */
-const FINDER_DEFAULT = { order: ["novita"], only: ["novita"], allow_fallbacks: true, require_parameters: true };
+const FINDER_DEFAULT = {
+  order: ["venice", "deepinfra", "z-ai"],
+  only: ["venice", "deepinfra", "z-ai"],
+  allow_fallbacks: true,
+  require_parameters: true,
+};
 
 describe("resolveFinderProviderRouting", () => {
   it("defaults to the provisional endpoint list, fallbacks only within it", () => {
@@ -145,8 +150,8 @@ describe("resolveFinderProviderRouting", () => {
   });
 
   it("hands out a fresh list each time, so a caller cannot mutate the default", () => {
-    resolveFinderProviderRouting().order.push("venice");
-    expect(DEFAULT_FINDER_PROVIDERS).toEqual(["novita"]);
+    resolveFinderProviderRouting().order.push("novita");
+    expect(DEFAULT_FINDER_PROVIDERS).toEqual(["venice", "deepinfra", "z-ai"]);
     expect(resolveFinderProviderRouting()).toEqual(FINDER_DEFAULT);
   });
 });

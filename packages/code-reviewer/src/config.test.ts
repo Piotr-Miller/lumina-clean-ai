@@ -152,10 +152,10 @@ describe("resolveConfig", () => {
 
 describe("DEFAULT_FINDER_PROVIDERS", () => {
   // Pinned like DEFAULT_MODEL: this list decides where every production finder
-  // request may go. PROVISIONAL (a Phase 0 probe result, no gate status) until
-  // Phase 5 of `finder-serialization-outage` replaces it with the endpoints
-  // that passed gate.md — change it only alongside a measurement.
-  it("is the provisional Phase 0 list", () => {
-    expect(DEFAULT_FINDER_PROVIDERS).toEqual(["novita"]);
+  // request may go. PROVISIONAL (no gate status): the endpoints that still
+  // serve z-ai/glm-4.6 after Novita dropped it (change `finder-novita-gone`),
+  // in the 2026-10 gate's G1 reliability order.
+  it("is the provisional post-Novita list", () => {
+    expect(DEFAULT_FINDER_PROVIDERS).toEqual(["venice", "deepinfra", "z-ai"]);
   });
 });
