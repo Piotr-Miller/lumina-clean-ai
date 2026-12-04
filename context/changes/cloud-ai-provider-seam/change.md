@@ -26,3 +26,5 @@ Predecessor: cloud-ai-paths-admin
 - 2026-12-04: owner decision — CloudProvider gains an optional pre-claim `prepare()` hook whose result `start()` receives; plan.md Phase 3 §1 Contract
 - 2026-12-04: reopened 2.6 — was accepted at 927b48611129c2998a4e69405fc2a8a5613e5671; changed: src/lib/services/photo-job.service.ts (phase 3: markJobFailed gains the state-specific `fromStatus` guard, review F12)
 - 2026-12-04: owner decision — fix impl review phase 3 F1, F2, F3 (flush after the failure write; early-failure writes in waitUntil; own-key provider lookup); reviews/impl-review-phase-3-aebb42d.md
+- 2026-12-04: re-confirmed 2.6 — was accepted at 927b48611129c2998a4e69405fc2a8a5613e5671; accepted at 475515a2e9f59a03ad19e51926ce20c5acd017ce
+- The local Supabase check ran the Bread start core with three stubbed Replicate 429 responses. The job finished `failed` with `provider_rate_limited`, retained `provider_called_at`, and had no prediction ID. Global and Bread daily usage both rose from 0 to 1, and admission at a cap of 1 returned `daily_cap`.
