@@ -478,12 +478,12 @@ The partial index is re-created with the same shape and is still used by admissi
 
 #### Automated
 
-- [x] 4.1 Every live document that names `replicate_prediction_id` has been reviewed, and none still describes it as the counted-job marker
-- [x] 4.2 Formatting
+- [x] 4.1 Every live document that names `replicate_prediction_id` has been reviewed, and none still describes it as the counted-job marker — ad5fab3
+- [x] 4.2 Formatting — ad5fab3
 
 #### Manual
 
-- [ ] 4.3 The owner reads the rewritten AGENTS.md paragraph
+- [x] 4.3 The owner reads the rewritten AGENTS.md paragraph — accepted at ad5fab3819c6dc80d361067c3d955f33b4c998b0
 
 ### Phase 5: Production rollout
 
