@@ -45,7 +45,7 @@ import {
 // module runs Sentry.init + Deno.serve at top level and so cannot itself be
 // imported by a test (change `edge-function-test-harness`).
 import { type CompleteDeps, completeJobWithResult } from "./complete.ts";
-import { type ProviderDeps, PROVIDERS } from "./providers.ts";
+import { type ProviderDeps, PROVIDERS, resolveProvider } from "./providers.ts";
 import { MAX_ERROR_DETAIL_CHARS, scrubSentryEvent } from "./sentry-scrub.ts";
 import { signSourceWithRetry } from "./source-sign.ts";
 import { readJobWithProvider, runStart } from "./start-core.ts";
@@ -579,7 +579,7 @@ async function handleCancel(req: Request): Promise<Response> {
   if (!found) {
     return jsonResponse(200, { canceled: false });
   }
-  const provider = PROVIDERS[found.provider];
+  const provider = resolveProvider(PROVIDERS, found.provider);
   if (!provider?.cancel) {
     console.warn(
       `enhance/cancel: job ${jobId} runs on provider '${found.provider}', which has no remote job to stop ` +

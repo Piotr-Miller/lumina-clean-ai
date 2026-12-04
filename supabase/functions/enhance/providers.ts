@@ -184,3 +184,16 @@ export const replicateProvider: CloudProvider<ReplicatePrepared> = {
 export const PROVIDERS: Readonly<Record<string, CloudProvider>> = {
   [replicateProvider.id]: replicateProvider as CloudProvider,
 };
+
+/**
+ * Look a provider up by its own key only. A plain index would let a value such
+ * as `constructor` or `toString` resolve to a built-in member, skip the
+ * unknown-provider failure and crash after the claim, when the job already
+ * counts (impl review phase 3, F3).
+ */
+export function resolveProvider(
+  registry: Readonly<Record<string, CloudProvider>>,
+  id: string,
+): CloudProvider | undefined {
+  return Object.hasOwn(registry, id) ? registry[id] : undefined;
+}

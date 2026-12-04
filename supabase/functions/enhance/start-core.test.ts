@@ -368,17 +368,35 @@ Deno.test(
     assertEquals(res.status, 503);
     assertEquals((res.body.error as { code: string }).code, "lookup_unavailable");
     assertEquals(h.calls.claims, 0);
+    // The write runs after the answer, kept alive by waitUntil (impl review phase 3, F2).
+    assertEquals(h.calls.tasks.length, 1);
+    await h.calls.tasks[0];
     assertEquals(h.calls.failed.length, 1);
     assertEquals(h.calls.failed[0].fromStatus, "queued");
-    assertEquals(h.calls.tasks.length, 0);
+    assert(h.calls.flushes >= 1);
   },
 );
+
+Deno.test("early-failure answers never wait on the failure write (impl review phase 3, F2)", async () => {
+  for (const setup of ["lookup", "unknown-provider"] as const) {
+    const h = harness({ provider: setup === "unknown-provider" ? "openai" : "fake-async", registry: {} });
+    if (setup === "lookup") h.deps.readJob = () => Promise.reject(new Error("connection refused"));
+    h.deps.markFailed = (cmd) => {
+      h.calls.failed.push(cmd);
+      return new Promise(() => {}); // a database that never answers
+    };
+    const res = await runStart(JOB_ID, h.deps);
+    assertEquals(res.status, setup === "lookup" ? 503 : 500, setup);
+    assertEquals(h.calls.tasks.length, 1, setup);
+  }
+});
 
 Deno.test("a read error is handled like a timeout", async () => {
   const h = harness();
   h.deps.readJob = () => Promise.reject(new Error("connection refused"));
   const res = await runStart(JOB_ID, h.deps);
   assertEquals(res.status, 503);
+  await h.calls.tasks[0];
   assertEquals(h.calls.failed[0].fromStatus, "queued");
 });
 
@@ -386,12 +404,45 @@ Deno.test("an unknown provider fails with a message naming it", async () => {
   const h = harness({ provider: "openai", registry: {} });
   const res = await runStart(JOB_ID, h.deps);
   assertEquals(res.status, 500);
+  await h.calls.tasks[0];
   const failure = h.calls.failed[0];
   assertEquals(failure.fromStatus, "queued");
   assertEquals(failure.errorCode, "start_failed");
   assert(failure.errorMessage.includes("'openai'"), failure.errorMessage);
   assert(h.calls.messages.some((m) => m.includes("'openai'")));
   assertEquals(h.calls.claims, 0);
+});
+
+Deno.test(
+  "a provider id naming a built-in object member is unknown, not resolved (impl review phase 3, F3)",
+  async () => {
+    for (const id of ["constructor", "toString", "__proto__", "hasOwnProperty"]) {
+      const { provider } = fakeProvider("fake-async", "async");
+      const h = harness({ provider: id, registry: { "fake-async": provider } });
+      const res = await runStart(JOB_ID, h.deps);
+      assertEquals(res.status, 500, id);
+      assertEquals(h.calls.claims, 0, `${id} must not be claimed`);
+      await h.calls.tasks[0];
+      assert(h.calls.failed[0].errorMessage.includes(`'${id}'`), id);
+    }
+  },
+);
+
+Deno.test("a failure write that throws is still flushed to Sentry (impl review phase 3, F1)", async () => {
+  const { provider } = fakeProvider("fake-sync", "sync", { startError: new Error("model exploded") });
+  const h = harness({ provider: "fake-sync", registry: { "fake-sync": provider } });
+  const order: string[] = [];
+  h.deps.markFailed = () => Promise.reject(new Error("db blip"));
+  h.deps.captureException = (_err, { operation }) => order.push(`capture:${operation}`);
+  h.deps.flush = () => {
+    order.push("flush");
+    return Promise.resolve();
+  };
+  await runStart(JOB_ID, h.deps);
+  await h.calls.tasks[0];
+  const writeCapture = order.indexOf("capture:job.mark_failed");
+  assert(writeCapture >= 0, order.join(", "));
+  assert(order.indexOf("flush", writeCapture) > writeCapture, `no flush after the failed write: ${order.join(", ")}`);
 });
 
 Deno.test("a not-queued job is skipped", async () => {
