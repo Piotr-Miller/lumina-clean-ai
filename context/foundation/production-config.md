@@ -256,8 +256,12 @@ both sides. Read back with `supabase db query --linked`, as one SELECT at 18:37:
 NOT NULL))`; 0 rows carry the marker. Old and new predicates over the fixed window (UTC day
 2026-12-04, UTC month 2026-12): 0 jobs and $0 on both sides, both day and month — Cloud has been
 paused since 2026-10-28, so the window is empty. The same comparison over all 36 job rows
-(2026-06-06 … 2026-10-25): 30 counted and $0.0330 under both predicates. The `deploy` run for the
-merge is named here after the merge.
+(2026-06-06 … 2026-10-25): 30 counted and $0.0330 under both predicates. PR #387 merged on
+2026-12-04 at 19:02 UTC (rebase; master head `edfbfa9`). CI run
+[47404058667](https://github.com/Piotr-Miller/lumina-clean-ai/actions/runs/47404058667) passed on
+that commit, and its `deploy` job
+([145293577584](https://github.com/Piotr-Miller/lumina-clean-ai/actions/runs/47404058667/job/145293577584))
+succeeded, shipping the Worker and the `enhance` function. Cloud stays paused.
 
 Migration `20261204120000_provider_seam_marker.sql` adds `cloud_paths.provider` (`text not null
 default 'replicate'`, CHECK `provider in ('replicate')`) and `jobs.provider_called_at`
@@ -309,7 +313,7 @@ would silently stop counting.
 
 ## Pending / follow-ups
 
-- **Provider seam marker (`cloud-ai-provider-seam`)** — migration **applied 2026-12-04** with `CLOUD_DAILY_CAP=0` kept (record and read-back: §7 "Provider seam marker — rollout"). Still open: merge the PR, confirm its `deploy` run, and name that run in the §7 record. Do not run its `db push` again.
+- **Provider seam marker (`cloud-ai-provider-seam`)** — migration **applied 2026-12-04** with `CLOUD_DAILY_CAP=0` kept; PR #387 merged and deployed the same day (CI run 47404058667, `deploy` succeeded). Record and read-back: §7 "Provider seam marker — rollout". Do not run its `db push` again.
 
 - ~~**Cloud AI caps in the database + admin panel (`cloud-ai-paths-admin`)**~~ — **DONE 2026-12-03**: both migrations applied to `luminaclean-prod` before the merge, with `CLOUD_DAILY_CAP=0` kept; the full rollout, `ADMIN_USER_IDS` and the live panel included, was accepted in that change's Phase 5 (`context/archive/2026-11-26-cloud-ai-paths-admin/plan.md`, 5.4). Record and rollback: §7 "Cloud AI caps in the database + owner admin panel — rollout". Do not run its `db push` again — the open entry above is the provider-seam migration, with its own preflight.
 
