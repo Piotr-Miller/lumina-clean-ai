@@ -102,7 +102,7 @@ export const updateCloudPathSchema = z.strictObject({
 const SETTINGS_COLUMNS =
   "revision, paused, global_daily_cap, global_monthly_cap, global_daily_budget_usd::text, global_monthly_budget_usd::text, updated_at, updated_by";
 const PATH_COLUMNS =
-  "id, revision, label, enabled, is_active, daily_cap, monthly_cap, daily_budget_usd::text, monthly_budget_usd::text, est_cost_usd::text, updated_at, updated_by";
+  "id, revision, label, provider, enabled, is_active, daily_cap, monthly_cap, daily_budget_usd::text, monthly_budget_usd::text, est_cost_usd::text, updated_at, updated_by";
 
 /** How the raw `CLOUD_DAILY_CAP` override combines with the DB's global daily cap (mirrors `admit_cloud_job`). */
 export function resolveEnvOverride(envCap: number | undefined, dbDailyCap: number): CloudEnvOverride {

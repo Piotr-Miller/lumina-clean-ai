@@ -103,7 +103,14 @@ describe("claimJobForProcessing", () => {
     const row = { id: "job-1", user_id: "u-1", status: "processing", source_path: "u-1/job-1/source.jpg" };
     const { admin, calls } = makeAdmin({ data: row, error: null });
     expect(await claimJobForProcessing(admin, "job-1")).toEqual(row);
-    expect(calls.updatePayload).toEqual({ status: "processing" });
+    // The neutral "reached the provider" marker rides in the SAME update as the
+    // claim (cloud-ai-provider-seam): a separate write would leave a window in
+    // which a job that reached the provider and failed goes uncounted.
+    const payload = calls.updatePayload as Record<string, unknown>;
+    expect(Object.keys(payload).sort()).toEqual(["provider_called_at", "status"]);
+    expect(payload.status).toBe("processing");
+    expect(typeof payload.provider_called_at).toBe("string");
+    expect(Number.isNaN(Date.parse(payload.provider_called_at as string))).toBe(false);
     expect(calls.eqs).toEqual([
       ["id", "job-1"],
       ["status", "queued"],
@@ -227,6 +234,14 @@ describe("markJobSucceeded", () => {
     expect(calls.eqs).toContainEqual(["status", "processing"]);
     expect(calls.selectCols).toBe("source_path");
     expect(removed).toEqual([["u-1/job-1/source.jpg"]]);
+  });
+
+  it("omits replicate_prediction_id when none is given, so a stored id is never nulled", async () => {
+    const { admin, calls } = makeAdmin({ data: [{ source_path: "u-1/job-1/source.jpg" }], error: null });
+    await markJobSucceeded(admin, { jobId: "job-1", resultPath: "u-1/job-1/result.jpg" });
+    const payload = calls.updatePayload as Record<string, unknown>;
+    expect(payload).not.toHaveProperty("replicate_prediction_id");
+    expect(payload.result_path).toBe("u-1/job-1/result.jpg");
   });
 
   it("returns false and skips the delete when the row isn't processing (lost race)", async () => {

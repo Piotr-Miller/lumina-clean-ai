@@ -5,6 +5,7 @@ import { createClient as createSupabaseClient, type SupabaseClient } from "@supa
 import {
   claimJobForProcessing,
   createPhotoJob,
+  markJobFailed,
   markJobSucceeded,
   recordJobPrediction,
   sweepAbandonedSourcesGlobally,
@@ -303,9 +304,10 @@ async function jobExists(jobId: string): Promise<boolean> {
 
 /**
  * Direct admin insert of job rows with a controlled status / prediction id /
- * created_at / path / estimate — bypasses storage and admission so the counted-
- * job predicate and the windows can be asserted in isolation. `source_path` is
- * NOT NULL, so a placeholder is supplied.
+ * provider marker / created_at / path / estimate — bypasses storage and
+ * admission so the counted-job predicate and the windows can be asserted in
+ * isolation. `source_path` is NOT NULL, so a placeholder is supplied.
+ * `providerCalledAt: true` stamps the neutral marker with the current time.
  */
 async function seedJobs(
   userId: string,
@@ -313,6 +315,7 @@ async function seedJobs(
   opts: {
     status?: "queued" | "processing" | "succeeded" | "failed";
     predictionId?: string | null;
+    providerCalledAt?: string | true | null;
     createdAt?: string;
     pathId?: string;
     estCostUsd?: string;
@@ -324,6 +327,7 @@ async function seedJobs(
       status: opts.status ?? "queued",
       source_path: `${userId}/seed/source.jpg`,
       replicate_prediction_id: opts.predictionId ?? null,
+      provider_called_at: opts.providerCalledAt === true ? new Date().toISOString() : (opts.providerCalledAt ?? null),
     };
     if (opts.createdAt) row.created_at = opts.createdAt;
     if (opts.pathId) row.path_id = opts.pathId;
@@ -722,10 +726,10 @@ describe("read_cloud_usage (counted jobs and estimated USD)", () => {
     const yesterday = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
 
     await seedJobs(user.id, 1, { status: "queued" }); // counted (in flight: reserves its slot)
-    await seedJobs(user.id, 1, { status: "processing", predictionId: "pred-a" }); // counted
-    await seedJobs(user.id, 1, { status: "succeeded", predictionId: "pred-b" }); // counted
-    await seedJobs(user.id, 1, { status: "failed", predictionId: "pred-c" }); // counted: reached the model
-    await seedJobs(user.id, 1, { status: "failed", predictionId: null }); // EXCLUDED: pre-model failure
+    await seedJobs(user.id, 1, { status: "processing", providerCalledAt: true }); // counted
+    await seedJobs(user.id, 1, { status: "succeeded", providerCalledAt: true }); // counted
+    await seedJobs(user.id, 1, { status: "failed", providerCalledAt: true }); // counted: claimed for the provider
+    await seedJobs(user.id, 1, { status: "failed" }); // EXCLUDED: failed before the claim
     await seedJobs(user.id, 1, { status: "queued", createdAt: yesterday }); // EXCLUDED from today
 
     const after = await readUsage();
@@ -734,19 +738,79 @@ describe("read_cloud_usage (counted jobs and estimated USD)", () => {
     expect(after.paths.bread.day.jobs - before.paths.bread.day.jobs).toBe(4);
   });
 
-  it("releases the slot AND the estimate of a pre-model failure; a failure with a prediction id still counts", async () => {
+  it("releases the slot AND the estimate of a failure before the claim; a claimed failure still counts", async () => {
     const user = await makeUser("usage-failed");
     const before = await readUsage();
 
-    await seedJobs(user.id, 2, { status: "failed", predictionId: null });
+    await seedJobs(user.id, 2, { status: "failed" });
     const mid = await readUsage();
     expect(mid.global.day.jobs).toBe(before.global.day.jobs);
     expect(mid.global.day.usd).toBe(before.global.day.usd);
 
-    await seedJobs(user.id, 1, { status: "failed", predictionId: "pred-billable" });
+    await seedJobs(user.id, 1, { status: "failed", providerCalledAt: true });
     const after = await readUsage();
     expect(after.global.day.jobs - mid.global.day.jobs).toBe(1);
     expect(usdUnits(after.global.day.usd) - usdUnits(mid.global.day.usd)).toBe(11n);
+  });
+
+  it("keeps counting a legacy failed row with a prediction id and no marker (the id clause, no backfill)", async () => {
+    const user = await makeUser("usage-legacy-id");
+    const before = await readUsage();
+
+    await seedJobs(user.id, 1, { status: "failed", predictionId: "pred-legacy", providerCalledAt: null });
+    const after = await readUsage();
+    expect(after.global.day.jobs - before.global.day.jobs).toBe(1);
+    expect(usdUnits(after.global.day.usd) - usdUnits(before.global.day.usd)).toBe(11n);
+  });
+
+  it("on one fixed set of rows and one fixed UTC window, the old and new predicates differ only on a failed row with only the marker", async () => {
+    const user = await makeUser("usage-predicate-diff");
+    // A fixed window in the past, outside today's and this month's live usage.
+    const at = "2020-01-15T12:00:00.000Z";
+    for (const status of ["queued", "processing", "succeeded", "failed"] as const) {
+      for (const predictionId of [null, "pred-x"]) {
+        for (const providerCalledAt of [null, at]) {
+          await seedJobs(user.id, 1, { status, predictionId, providerCalledAt, createdAt: at });
+        }
+      }
+    }
+    // Both predicates in ONE statement over the same rows, so nothing can move between them.
+    const OLD = "(status <> 'failed' or replicate_prediction_id is not null)";
+    const NEW = "(status <> 'failed' or provider_called_at is not null or replicate_prediction_id is not null)";
+    const [row] = await privilegedQuery<{
+      total: number;
+      old_count: number;
+      new_count: number;
+      new_only: { status: string; has_id: boolean; has_marker: boolean }[] | null;
+      old_only: number;
+    }>(
+      `select count(*)::int as total, ` +
+        `count(*) filter (where ${OLD})::int as old_count, ` +
+        `count(*) filter (where ${NEW})::int as new_count, ` +
+        `jsonb_agg(jsonb_build_object('status', status, 'has_id', replicate_prediction_id is not null, ` +
+        `'has_marker', provider_called_at is not null)) filter (where ${NEW} and not ${OLD}) as new_only, ` +
+        `count(*) filter (where ${OLD} and not ${NEW})::int as old_only ` +
+        `from public.jobs where user_id = '${user.id}' ` +
+        `and created_at >= '2020-01-15T00:00:00Z' and created_at < '2020-01-16T00:00:00Z'`,
+    );
+    expect(row.total).toBe(16);
+    expect(row.old_only).toBe(0);
+    expect(row.new_count - row.old_count).toBe(1);
+    expect(row.new_only).toEqual([{ status: "failed", has_id: false, has_marker: true }]);
+  });
+
+  it("states the same three-clause predicate in admission, usage and the partial index", async () => {
+    const rows = await privilegedQuery<{ site: string; def: string }>(
+      "select 'admit' as site, pg_get_functiondef('public.admit_cloud_job(uuid,uuid,text,double precision,double precision,text,integer)'::regprocedure) as def " +
+        "union all select 'usage', pg_get_functiondef('public.read_cloud_usage()'::regprocedure) " +
+        "union all select 'index', pg_get_indexdef('public.jobs_billable_created_at_idx'::regclass)",
+    );
+    expect(rows.map((r) => r.site).sort()).toEqual(["admit", "index", "usage"]);
+    for (const { site, def } of rows) {
+      expect(def, site).toMatch(/provider_called_at IS NOT NULL/i);
+      expect(def, site).toMatch(/replicate_prediction_id IS NOT NULL/i);
+      expect(def, site).toMatch(/status <> 'failed'/i);
+    }
   });
 
   it("reports every configured path, with zeros for an empty one, and USD as scale-4 strings", async () => {
@@ -1195,24 +1259,111 @@ describe("admit_cloud_job (FR-014 guarded admission, every level)", () => {
 
   // ---- billable predicate under admission ----------------------------------
 
-  it("does not let a pre-model failure consume a slot", async () => {
+  it("does not let a failure before the claim consume a slot", async () => {
     const user = await makeUser("admit-premodel-fail");
     const { global } = await readUsage();
-    await seedJobs(user.id, 1, { status: "failed", predictionId: null });
+    await seedJobs(user.id, 1, { status: "failed" });
     await setSettings({ global_daily_cap: global.day.jobs + 1 });
 
     expect((await admit(supabaseAdmin, user.id)).data).toBe("admitted");
   });
 
-  it("lets a failed job that reached the model consume a slot", async () => {
+  it("lets a failed job claimed for the provider consume a slot", async () => {
     const user = await makeUser("admit-postmodel-fail");
     const { global } = await readUsage();
-    await seedJobs(user.id, 1, { status: "failed", predictionId: "pred-billable" });
+    await seedJobs(user.id, 1, { status: "failed", providerCalledAt: true });
     await setSettings({ global_daily_cap: global.day.jobs + 1 });
 
     const { data, jobId } = await admit(supabaseAdmin, user.id);
     expect(data).toBe("daily_cap");
     expect(await jobExists(jobId)).toBe(false);
+  });
+
+  it("a job claimed through claimJobForProcessing that then fails keeps its slot", async () => {
+    const user = await makeUser("admit-claimed-fail");
+    const before = await readUsage();
+    const admitted = await admit(supabaseAdmin, user.id);
+    expect(admitted.data).toBe("admitted");
+
+    const claimed = await claimJobForProcessing(supabaseAdmin, admitted.jobId);
+    expect(claimed?.status).toBe("processing");
+    expect(claimed?.provider_called_at).not.toBeNull();
+    // e.g. a Replicate 429 after the claim
+    expect(
+      await markJobFailed(supabaseAdmin, {
+        jobId: admitted.jobId,
+        errorCode: "provider_rate_limited",
+        errorMessage: "test: provider call failed after the claim",
+      }),
+    ).toBe(true);
+
+    const after = await readUsage();
+    expect(after.global.day.jobs - before.global.day.jobs).toBe(1);
+    await setSettings({ global_daily_cap: after.global.day.jobs });
+    expect((await admit(supabaseAdmin, user.id)).data).toBe("daily_cap");
+  });
+
+  it("a job that fails before the claim releases its slot", async () => {
+    const user = await makeUser("admit-unclaimed-fail");
+    const before = await readUsage();
+    const admitted = await admit(supabaseAdmin, user.id);
+    expect(admitted.data).toBe("admitted");
+
+    // e.g. the source never arrived: the queued row fails, no claim, no marker
+    expect(
+      await markJobFailed(supabaseAdmin, {
+        jobId: admitted.jobId,
+        errorCode: "start_failed",
+        errorMessage: "test: failed before the claim",
+      }),
+    ).toBe(true);
+
+    const after = await readUsage();
+    expect(after.global.day.jobs).toBe(before.global.day.jobs);
+    expect(after.global.day.usd).toBe(before.global.day.usd);
+    await setSettings({ global_daily_cap: after.global.day.jobs + 1 });
+    expect((await admit(supabaseAdmin, user.id)).data).toBe("admitted");
+  });
+
+  it("an old-code claim (no marker) that records a prediction id and then fails still counts", async () => {
+    const user = await makeUser("admit-oldcode-fail");
+    const before = await readUsage();
+    const admitted = await admit(supabaseAdmin, user.id);
+    expect(admitted.data).toBe("admitted");
+
+    // The pre-seam Edge Function during the rollout window: claim without the marker...
+    const { data: claimedRows, error: claimError } = await supabaseAdmin
+      .from("jobs")
+      .update({ status: "processing" })
+      .eq("id", admitted.jobId)
+      .eq("status", "queued")
+      .select("id");
+    expect(claimError).toBeNull();
+    expect(claimedRows).toHaveLength(1);
+    // ...then the prediction id after the provider call, then a failure.
+    expect(
+      await recordJobPrediction(supabaseAdmin, {
+        jobId: admitted.jobId,
+        replicatePredictionId: "pred-oldcode",
+        modelVersion: BREAD_VERSION,
+      }),
+    ).toBe(true);
+    expect(
+      await markJobFailed(supabaseAdmin, {
+        jobId: admitted.jobId,
+        errorCode: "replicate_failed",
+        errorMessage: "test: old code failed after the provider call",
+      }),
+    ).toBe(true);
+
+    const { data: row } = await supabaseAdmin
+      .from("jobs")
+      .select("status, provider_called_at, replicate_prediction_id")
+      .eq("id", admitted.jobId)
+      .single();
+    expect(row).toEqual({ status: "failed", provider_called_at: null, replicate_prediction_id: "pred-oldcode" });
+    const after = await readUsage();
+    expect(after.global.day.jobs - before.global.day.jobs).toBe(1);
   });
 
   // ---- grants ---------------------------------------------------------------
@@ -1904,6 +2055,40 @@ describe("owner admin panel on the live policy (cloud-admin handler + update_clo
       expect([activate.data, disable.data].sort()).toEqual(["stale_policy", "updated"]);
       expect(await expectOneActiveEnabledPath()).toBe(activate.data === "updated" ? TEMP : "bread");
     }
+  });
+
+  it("a path's provider defaults to replicate, the panel shows it, and a value outside the CHECK is rejected", async () => {
+    await createTempPath(); // inserted without a provider
+    const state = await loadCloudAdminState(supabaseAdmin, undefined);
+    expect(state.paths.find((p) => p.id === "bread")?.provider).toBe("replicate");
+    expect(state.paths.find((p) => p.id === TEMP)?.provider).toBe("replicate");
+
+    const { error } = await supabaseAdmin.from("cloud_paths").update({ provider: "openai" }).eq("id", TEMP);
+    expect(error?.code).toBe("23514");
+    const after = await loadCloudAdminState(supabaseAdmin, undefined);
+    expect(after.paths.find((p) => p.id === TEMP)?.provider).toBe("replicate");
+  });
+
+  it("panel usage matches admission when failed rows carry only the neutral marker", async () => {
+    const owner = await makeUser("admin-usage-marker");
+    await createTempPath();
+    // 3 failed rows claimed for the provider (count) and 2 failed before the claim (do not).
+    await privilegedQuery(
+      "insert into public.jobs (user_id, status, source_path, path_id, est_cost_usd, provider_called_at) " +
+        `select '${owner.id}', 'failed', '${owner.id}/seed/source.jpg', '${TEMP}', 0.0011, now() from generate_series(1, 3)`,
+    );
+    await privilegedQuery(
+      "insert into public.jobs (user_id, status, source_path, path_id, est_cost_usd) " +
+        `select '${owner.id}', 'failed', '${owner.id}/seed/source.jpg', '${TEMP}', 0.0011 from generate_series(1, 2)`,
+    );
+    const state = await loadCloudAdminState(supabaseAdmin, undefined);
+    expect(state.usage.paths[TEMP].day).toEqual({ jobs: 3, usd: "0.0033" });
+
+    await setPath("bread", { is_active: false });
+    await setPath(TEMP, { is_active: true, daily_cap: 3 });
+    expect((await admit(supabaseAdmin, owner.id)).data).toBe("daily_cap");
+    await setPath(TEMP, { daily_cap: 4 });
+    expect((await admit(supabaseAdmin, owner.id)).data).toBe("admitted");
   });
 
   it("panel usage matches admission on an empty window and on 1,001 counted rows, with exact decimal totals", async () => {
