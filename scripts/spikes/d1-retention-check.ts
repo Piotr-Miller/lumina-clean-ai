@@ -8,7 +8,7 @@
  *   2a — failed-job source delete: markJobFailed flips a processing row → failed
  *        and deletes the source (returns true).
  *   2b — create-job sweep: sweepStalePendingJobsForOwner reclaims a backdated
- *        stale row, deletes its source, and (pre-model row) releases its daily-cap
+ *        stale row, deletes its source, and (unclaimed row) releases its daily-cap
  *        slot — asserted as the DELTA of today's counted jobs (`read_cloud_usage`)
  *        around the single sweep.
  *   2c-i — late-/callback idempotency: a row flipped to `failed` (watchdog sim)
@@ -161,7 +161,8 @@ async function countedJobsToday(): Promise<number> {
 
 async function case2b() {
   console.log("\n[2b] create-job sweep reclaims a stale row + releases its cap slot");
-  // Backdate 65 min (> STALE_PENDING_JOB_MS 1h); pre-model (prediction_id NULL) so the cap excludes it once failed.
+  // Backdate 65 min (> STALE_PENDING_JOB_MS 1h). Seeded with neither provider_called_at nor a prediction id
+  // (the never-claimed shape), so the cap excludes it once failed; a row claimed by claimJobForProcessing keeps counting.
   const createdAtIso = new Date(Date.now() - 65 * 60 * 1000).toISOString();
   const { jobId, userId, sourcePath } = await seedProcessing({ predictionId: null, createdAtIso });
   const countBefore = await countedJobsToday();

@@ -331,7 +331,7 @@ Every live document that states the counted-job rule now gives the full three-cl
 
 **Intent**: no document keeps asserting the old marker.
 
-**Contract**: before editing, enumerate the pointers with `grep -rn "replicate_prediction_id\|prediction id\|counted job" --include='*.md' . --exclude-dir=node_modules --exclude-dir=archive --exclude-dir=.claude --exclude-dir=.agents --exclude-dir=cloud-ai-provider-seam`. List the hits in the commit message.
+**Contract**: before editing, enumerate the pointers with `grep -rn "replicate_prediction_id\|prediction id\|counted job" --include='*.md' . --exclude-dir=node_modules --exclude-dir=archive --exclude-dir=.claude --exclude-dir=.agents --exclude-dir=cloud-ai-provider-seam`. List the hits in the commit message. Also run the wider sweep over code and the old wording, which the `.md`-only grep cannot reach: `git grep -n -i "pre-model\|reached the model\|reaching the model\|never invoked replicate\|counted-job\|prediction_id is null" -- src supabase/functions tests scripts context/foundation AGENTS.md idea-notes.md README.md FEATURES.md ':!supabase/migrations'`, and account for every hit in the commit message (owner decision 2026-12-04, impl review phase 2 F1; the code and test hits it found at `5a70052` were reworded during that triage).
 
 ### Success Criteria:
 
@@ -448,11 +448,11 @@ The partial index is re-created with the same shape and is still used by admissi
 
 #### Automated
 
-- [x] 2.1 Migration applies cleanly on a fresh local stack
-- [x] 2.2 Integration suite passes, including the new counted-job cases
-- [x] 2.3 Unit tests pass
-- [x] 2.4 Types check
-- [x] 2.5 Lint passes
+- [x] 2.1 Migration applies cleanly on a fresh local stack — 5a70052
+- [x] 2.2 Integration suite passes, including the new counted-job cases — 5a70052
+- [x] 2.3 Unit tests pass — 5a70052
+- [x] 2.4 Types check — 5a70052
+- [x] 2.5 Lint passes — 5a70052
 
 #### Manual
 

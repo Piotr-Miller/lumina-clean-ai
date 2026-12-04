@@ -720,7 +720,7 @@ describe("read_cloud_usage (counted jobs and estimated USD)", () => {
     return u;
   }
 
-  it("counts only counted jobs created today, excluding pre-model failures and earlier days", async () => {
+  it("counts only counted jobs created today, excluding failures before the claim and earlier days", async () => {
     const user = await makeUser("usage-count");
     const before = await readUsage();
     const yesterday = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
@@ -774,9 +774,18 @@ describe("read_cloud_usage (counted jobs and estimated USD)", () => {
         }
       }
     }
-    // Both predicates in ONE statement over the same rows, so nothing can move between them.
+    // NEW is the DEPLOYED partial-index predicate, read back from the catalog, so a
+    // migration that drops a clause or joins them with AND fails this truth table.
+    // (Admission and usage are pinned behaviourally by the cases around this one.)
+    const [indexPredicate] = await privilegedQuery<{ pred: string | null }>(
+      "select pg_get_expr(indpred, indrelid) as pred from pg_index " +
+        "where indexrelid = 'public.jobs_billable_created_at_idx'::regclass",
+    );
+    expect(indexPredicate).toBeDefined();
+    expect(indexPredicate.pred).toBeTruthy();
     const OLD = "(status <> 'failed' or replicate_prediction_id is not null)";
-    const NEW = "(status <> 'failed' or provider_called_at is not null or replicate_prediction_id is not null)";
+    const NEW = `(${indexPredicate.pred})`;
+    // Both predicates in ONE statement over the same rows, so nothing can move between them.
     const [row] = await privilegedQuery<{
       total: number;
       old_count: number;
@@ -795,6 +804,8 @@ describe("read_cloud_usage (counted jobs and estimated USD)", () => {
     );
     expect(row.total).toBe(16);
     expect(row.old_only).toBe(0);
+    // 12 non-failed rows + 3 failed rows with the marker, the id or both.
+    expect(row.new_count).toBe(15);
     expect(row.new_count - row.old_count).toBe(1);
     expect(row.new_only).toEqual([{ status: "failed", has_id: false, has_marker: true }]);
   });
@@ -1701,7 +1712,7 @@ describe("create-job route on the database policy", () => {
     expect(((await res.json()) as { error?: { code?: string } }).error?.code).toBe("daily_cap_reached");
   });
 
-  it("reclaims a stale pre-model job and its source before checking the daily cap", async () => {
+  it("reclaims a stale unclaimed job and its source before checking the daily cap", async () => {
     const user = await makeUser("route-reclaim-before-cap");
     const stale = await admit(supabaseAdmin, user.id);
     expect(stale).toMatchObject({ error: null, data: "admitted" });

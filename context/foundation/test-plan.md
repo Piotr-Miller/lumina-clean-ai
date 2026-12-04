@@ -427,7 +427,8 @@ here capturing anything surprising the phase taught.)
   advisory lock, returning a text reason. The JS `countCloudJobsToday` fast path is **gone**, so
   the function is the only gate. `tests/jobs.rls.test.ts` covers every level and its degenerate
   data (day and month boundaries, a budget hit exactly, null vs `0` caps, the cost snapshot, a
-  pre-model failure, no active path), and runs the 8-way fan-out at the last count slot and the
+  failure before the provider claim (since `cloud-ai-provider-seam`, a claimed job with
+  `provider_called_at` set keeps counting), no active path), and runs the 8-way fan-out at the last count slot and the
   last money slot, re-calibrated against a lock-less build. The route maps the reasons in
   `tests/cloud-create-job.handler.test.ts`. A new owner panel (`/admin/cloud`, `ADMIN_USER_IDS`)
   is protected by `tests/admin-access.test.ts`, `tests/cloud-admin.handler.test.ts` and the

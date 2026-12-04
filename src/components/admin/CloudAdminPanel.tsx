@@ -589,8 +589,8 @@ export default function CloudAdminPanel({ initialState }: Props) {
     <div className="space-y-6">
       <EnvBanner state={state} />
       <p className="text-xs text-(--lc-dim)">
-        Usage counts admitted jobs that are queued, running, done, or failed after reaching the model. USD totals are
-        estimates (the per-job estimate at admission), not provider bills. As of{" "}
+        Usage counts admitted jobs that are queued, running, done, or failed after being sent to the provider. USD
+        totals are estimates (the per-job estimate at admission), not provider bills. As of{" "}
         {new Date(state.usage.as_of).toISOString().replace("T", " ").slice(0, 19)} UTC.
       </p>
       <GlobalForm state={state} saving={saving} onSave={save} />
