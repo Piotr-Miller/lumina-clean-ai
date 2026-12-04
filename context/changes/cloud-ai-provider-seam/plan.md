@@ -493,5 +493,5 @@ The partial index is re-created with the same shape and is still used by admissi
 
 #### Manual
 
-- [ ] 5.2 The owner confirms the read-back and that Cloud is still paused
+- [x] 5.2 The owner confirms the read-back and that Cloud is still paused — accepted at bed3d56bbbfdbdaa280da6f02f54bd9fd5f99c29
 - [ ] 5.3 The `deploy` job for the merge commit succeeded and the dated rollout record names its run
