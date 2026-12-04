@@ -28,7 +28,7 @@ import type { MarkJobFailedCommand, PhotoJob, RecordJobPredictionCommand } from 
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { CompletionInput, CompletionResult } from "./complete.ts";
 import type { CloudProvider, ProviderDeps, ProviderStart } from "./providers.ts";
-import { ProviderStartError } from "./providers.ts";
+import { ProviderStartError, resolveProvider } from "./providers.ts";
 import { MAX_ERROR_DETAIL_CHARS } from "./sentry-scrub.ts";
 
 /** Abort deadline of the bounded job + provider read: headroom inside the 2 s trigger target. */
@@ -98,6 +98,18 @@ async function writeFailure(deps: StartCoreDeps, cmd: MarkJobFailedCommand): Pro
   }
 }
 
+/**
+ * The failure write and the Sentry flush for an answer that must not wait on
+ * them, kept alive by `waitUntil`. Never rejects.
+ */
+function failInBackground(deps: StartCoreDeps, cmd: MarkJobFailedCommand): void {
+  deps.waitUntil(
+    writeFailure(deps, cmd)
+      .then(() => deps.flush())
+      .catch((err: unknown) => deps.captureException(err, { operation: "sentry.flush", jobId: cmd.jobId })),
+  );
+}
+
 /** Run `/start` for one job id that already passed auth, body parsing and the pipeline flag. */
 export async function runStart(jobId: string, deps: StartCoreDeps): Promise<StartResponse> {
   // 1. The one bounded read. Nothing is claimed if it fails.
@@ -110,8 +122,9 @@ export async function runStart(jobId: string, deps: StartCoreDeps): Promise<Star
     deps.captureException(err, { operation: "job.lookup", jobId });
     // No marker is set, so this releases the reservation. If the write fails
     // too, the row stays `queued` and the client's queued watchdog ends it.
-    await writeFailure(deps, { jobId, errorCode: "start_failed", errorMessage: message, fromStatus: "queued" });
-    await deps.flush();
+    // The write and the flush run after the answer, so the 503 still lands
+    // inside the trigger window when the database is slow (impl review phase 3, F2).
+    failInBackground(deps, { jobId, errorCode: "start_failed", errorMessage: message, fromStatus: "queued" });
     return { status: 503, body: { error: { code: "lookup_unavailable", message } } };
   }
   if (!found) {
@@ -123,12 +136,11 @@ export async function runStart(jobId: string, deps: StartCoreDeps): Promise<Star
   }
 
   // 2. Resolve the provider. An unknown one is a configuration fault, never skipped silently.
-  const provider = deps.registry[found.provider];
+  const provider = resolveProvider(deps.registry, found.provider);
   if (!provider) {
     const message = `unknown Cloud AI provider '${found.provider}' for path '${job.path_id}'`;
     deps.captureMessage(`enhance/start: ${message}`, { jobId });
-    await writeFailure(deps, { jobId, errorCode: "start_failed", errorMessage: message, fromStatus: "queued" });
-    await deps.flush();
+    failInBackground(deps, { jobId, errorCode: "start_failed", errorMessage: message, fromStatus: "queued" });
     return { status: 500, body: { error: { code: "start_failed", message } } };
   }
 
@@ -209,9 +221,10 @@ async function runPipeline(job: PhotoJob, provider: CloudProvider, deps: StartCo
       }
     }
     const message = errorMessage(err);
-    // Sentry first, so the failure is captured even if the write below throws.
+    // Captured first, so the failure is recorded even if the write below throws;
+    // flushed after the write, so a failed write's own event is sent too
+    // (impl review phase 3, F1).
     deps.captureException(err, { operation: claimed ? "start.provider" : "start.prepare", jobId });
-    await deps.flush();
     const errorCode = err instanceof ProviderStartError ? err.errorCode : "start_failed";
     await writeFailure(deps, {
       jobId,
@@ -219,6 +232,7 @@ async function runPipeline(job: PhotoJob, provider: CloudProvider, deps: StartCo
       errorMessage: message,
       fromStatus: claimed ? "processing" : "queued",
     });
+    await deps.flush();
     return { status: 500, body: { error: { code: errorCode, message } } };
   }
 }

@@ -464,11 +464,11 @@ The partial index is re-created with the same shape and is still used by admissi
 
 #### Automated
 
-- [x] 3.1 Deno type check over the function
-- [x] 3.2 Deno tests pass, including the new core and completion tests
-- [x] 3.3 Vitest suites unchanged and green
-- [x] 3.4 Bread regression in the browser on the stubbed pipeline
-- [x] 3.5 Types and lint
+- [x] 3.1 Deno type check over the function — aebb42d
+- [x] 3.2 Deno tests pass, including the new core and completion tests — aebb42d
+- [x] 3.3 Vitest suites unchanged and green — aebb42d
+- [x] 3.4 Bread regression in the browser on the stubbed pipeline — aebb42d
+- [x] 3.5 Types and lint — aebb42d
 
 #### Manual
 

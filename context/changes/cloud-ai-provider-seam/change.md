@@ -25,3 +25,4 @@ Predecessor: cloud-ai-paths-admin
 - 2026-12-04: re-confirmed 2.6 — was accepted at 5a70052b33ade7045b26229c2b893bfe3ac5f51b; accepted at 927b48611129c2998a4e69405fc2a8a5613e5671
 - 2026-12-04: owner decision — CloudProvider gains an optional pre-claim `prepare()` hook whose result `start()` receives; plan.md Phase 3 §1 Contract
 - 2026-12-04: reopened 2.6 — was accepted at 927b48611129c2998a4e69405fc2a8a5613e5671; changed: src/lib/services/photo-job.service.ts (phase 3: markJobFailed gains the state-specific `fromStatus` guard, review F12)
+- 2026-12-04: owner decision — fix impl review phase 3 F1, F2, F3 (flush after the failure write; early-failure writes in waitUntil; own-key provider lookup); reviews/impl-review-phase-3-aebb42d.md
