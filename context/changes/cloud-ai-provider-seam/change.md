@@ -1,0 +1,20 @@
+---
+change_id: cloud-ai-provider-seam
+title: "Add a Cloud AI provider seam so a non-Replicate path can run behind /start"
+status: implementing
+created: 2026-12-03
+updated: 2026-12-04
+archived_at: null
+---
+
+## Notes
+
+Predecessor: cloud-ai-paths-admin
+
+- **Why now:** this is the first of two steps toward the owner's 2026-11-25 decision to take GPT-Image-2.6 Sunburst to production (`context/archive/2026-11-21-gpt-image-26-wider/change.md` § Outcome). Sunburst runs on the OpenAI API (`v1/images/edits`), not on Replicate. The roadmap's parked items say the delivery needs this seam first (`context/foundation/roadmap.md`, "Cloud AI provider seam" and "GPT-Image-2.6 Sunburst delivery").
+- **Owner decision, 2026-12-03:** the seam ships first as its own change. Sunburst delivery is a separate change opened after this one.
+- **Scope from the roadmap item:**
+  - a provider interface behind `/start`;
+  - a provider-neutral "reached the provider" marker for the counted-job predicate in `public.admit_cloud_job` (today `replicate_prediction_id`, which a GPT call never sets);
+  - a synchronous completion path that fits the 2 s pg_net trigger window (`context/archive/2026-11-26-cloud-ai-paths-admin/frame.md` § Verification).
+- **Not in scope:** the Sunburst path itself, its production parameters, cost estimate and altered-content risk. Those belong to the delivery change. Cloud stays paused.
