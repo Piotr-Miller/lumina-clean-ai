@@ -149,7 +149,7 @@ export const STRINGS = {
     /** E2E freeze: processing status line (asserted visible, then gone). */
     enhancingInCloud: "Enhancing in the cloud…",
     coldStartHint: "The first run after idle can take a few minutes.",
-    /** Shown during cloud processing (change `cloud-job-cancel`): Start over now hard-cancels the running job AND deletes the uploaded source; a job that already reached the model may still count toward the shared daily cap (honest framing). */
+    /** Shown during cloud processing (change `cloud-job-cancel`): Start over now hard-cancels the running job AND deletes the uploaded source; a job already claimed for the provider call (`provider_called_at` set) counts toward the shared caps even when canceled, while one still queued does not — hence "may" (honest framing; change `cloud-ai-provider-seam`). */
     cloudSingleJobHint:
       "One photo at a time (no queue). Start over cancels this cloud job and deletes the photo you uploaded — if processing already began, it may still count toward today's shared cloud limit.",
     convertFailed: "We couldn't convert this image. Please try another photo.",
