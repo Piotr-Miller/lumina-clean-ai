@@ -18,3 +18,4 @@ Predecessor: cloud-ai-paths-admin
   - a provider-neutral "reached the provider" marker for the counted-job predicate in `public.admit_cloud_job` (today `replicate_prediction_id`, which a GPT call never sets);
   - a synchronous completion path that fits the 2 s pg_net trigger window (`context/archive/2026-11-26-cloud-ai-paths-admin/frame.md` § Verification).
 - **Not in scope:** the Sunburst path itself, its production parameters, cost estimate and altered-content risk. Those belong to the delivery change. Cloud stays paused.
+- 2026-12-04: reopened 1.4 — was accepted at de255ec51261015d8178006aefebef9889035e2a; changed: context/changes/cloud-ai-provider-seam/evaluations/waituntil-probe.md (impl review phase 1, F3: type-check record added)

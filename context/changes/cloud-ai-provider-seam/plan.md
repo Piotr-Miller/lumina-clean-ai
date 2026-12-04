@@ -436,9 +436,9 @@ The partial index is re-created with the same shape and is still used by admissi
 
 #### Automated
 
-- [x] 1.1 Local stack is up
-- [x] 1.2 Probe function type-checks
-- [x] 1.3 Probe runs at 10 s, 40 s and 60 s plus the warm delayed-upload case, each with a recorded 202 and a durable write
+- [x] 1.1 Local stack is up — de255ec
+- [x] 1.2 Probe function type-checks — de255ec
+- [x] 1.3 Probe runs at 10 s, 40 s and 60 s plus the warm delayed-upload case, each with a recorded 202 and a durable write — de255ec
 
 #### Manual
 

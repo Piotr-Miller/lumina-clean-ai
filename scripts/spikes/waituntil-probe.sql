@@ -19,14 +19,28 @@
 --     -v object_path=probe/case-40s-1.jpg -v delay_lookup_ms=0 -v wait_s=50 \
 --     < scripts/spikes/waituntil-probe.sql
 --
--- It inserts one probe job per case (the trigger is inert locally while the
--- Vault secrets are unset, and it is a no-op for this probe either way).
+-- Precondition: the `jobs_enqueue_webhook` trigger must be UNWIRED — neither
+-- `edge_function_url` nor `db_webhook_secret` in Vault. The runner inserts one
+-- ordinary queued `bread` job per case; on a wired stack that INSERT would also
+-- fire the real `enhance/start`. The runner checks this and aborts before any
+-- write (impl review phase 1, F1).
+--
+-- Use a fresh marker per call: the log table rejects a repeated
+-- (marker, step), so an old `done` row can never be read as this call's
+-- (impl review phase 1, F2).
 -- Clean up afterwards:
 --   delete from public.jobs where source_path like 'probe/%';
 --   drop table public.waituntil_probe_log;
 
 \set ON_ERROR_STOP on
 \pset pager off
+
+do $$
+begin
+  if exists (select 1 from vault.secrets where name in ('edge_function_url', 'db_webhook_secret')) then
+    raise exception 'waituntil-probe: jobs_enqueue_webhook is wired in this database (Vault edge_function_url / db_webhook_secret present); a probe job INSERT would also fire the real enhance/start. Run the probe only on a stack whose webhook is unwired.';
+  end if;
+end $$;
 
 -- Durable-write target. Local scratch, not a migration.
 create table if not exists public.waituntil_probe_log (
@@ -36,6 +50,8 @@ create table if not exists public.waituntil_probe_log (
   detail jsonb,
   at timestamptz not null default now()
 );
+create unique index if not exists waituntil_probe_log_marker_step
+  on public.waituntil_probe_log (marker, step);
 alter table public.waituntil_probe_log enable row level security;
 grant select, insert on public.waituntil_probe_log to service_role;
 notify pgrst, 'reload schema';
