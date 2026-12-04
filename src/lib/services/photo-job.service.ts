@@ -189,7 +189,9 @@ export async function markJobSucceeded(admin: SupabaseClient, cmd: MarkJobSuccee
     .update({
       status: "succeeded",
       result_path: cmd.resultPath,
-      replicate_prediction_id: cmd.replicatePredictionId ?? null,
+      // Written only when given: a provider without a prediction id (or a caller
+      // that omits it) must never null the id `recordJobPrediction` stored.
+      ...(cmd.replicatePredictionId !== undefined ? { replicate_prediction_id: cmd.replicatePredictionId } : {}),
       completed_at: new Date().toISOString(),
     })
     .eq("id", cmd.jobId)
@@ -230,15 +232,20 @@ export async function getJobById(admin: SupabaseClient, jobId: string): Promise<
  * Atomically claim a queued job for one `/start` invocation. The guarded
  * transition is the ownership boundary before any paid provider work starts.
  * Concurrent or replayed invocations receive `null` and must not create a
- * prediction. No timestamps beyond the DB-trigger-owned `updated_at` are
- * touched while the job remains in flight.
+ * prediction.
+ *
+ * The same UPDATE sets `provider_called_at`, the provider-neutral "reached the
+ * provider" marker of the counted-job predicate (change `cloud-ai-provider-seam`).
+ * It must stay in THIS statement: a separate write would reopen the window in
+ * which a job that reached the provider and then failed goes uncounted. The
+ * caller therefore claims only after every check that may fail without billing.
  *
  * `admin` must be built via `createAdminClient` (server-only, bypasses RLS).
  */
 export async function claimJobForProcessing(admin: SupabaseClient, jobId: string): Promise<PhotoJob | null> {
   const { data, error } = (await admin
     .from(JOBS_TABLE)
-    .update({ status: "processing" })
+    .update({ status: "processing", provider_called_at: new Date().toISOString() })
     .eq("id", jobId)
     .eq("status", "queued")
     .select("*")

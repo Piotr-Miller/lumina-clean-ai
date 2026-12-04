@@ -28,6 +28,18 @@ export interface PhotoJob {
   strength: number | null;
   error_code: string | null;
   error_message: string | null;
+  /** The Cloud AI path that admitted the job (`cloud_paths.id`); legacy rows default to `bread`. */
+  path_id: string;
+  /**
+   * Per-job USD estimate snapshotted at admission. PostgREST serialises `numeric`
+   * as a JSON number; never do money arithmetic on it in JS.
+   */
+  est_cost_usd: number;
+  /**
+   * The provider-neutral "reached the provider" marker, set by the queued →
+   * processing claim. A failed job with it set still counts toward Cloud AI caps.
+   */
+  provider_called_at: string | null;
   created_at: string;
   updated_at: string;
   completed_at: string | null;
@@ -95,6 +107,7 @@ export type CreatePhotoJobResult = CreatePhotoJobResponse | { rejected: Admissio
 export interface MarkJobSucceededCommand {
   jobId: string;
   resultPath: string;
+  /** Written only when present; omitting it leaves any stored prediction id intact. */
   replicatePredictionId?: string;
 }
 
@@ -161,6 +174,8 @@ export interface CloudPathAdmin {
   revision: number;
   id: string;
   label: string;
+  /** The backend that runs the path (`cloud_paths.provider`). Read-only in the panel. */
+  provider: string;
   enabled: boolean;
   is_active: boolean;
   daily_cap: number | null;

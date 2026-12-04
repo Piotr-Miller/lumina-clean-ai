@@ -412,6 +412,9 @@ function PathForm({ path, state, saving, onSave }: FormProps & { path: CloudPath
         <h2 className="text-xl font-semibold">
           Path: {path.label} <span className="text-sm font-normal text-(--lc-dim)">({path.id})</span>
         </h2>
+        <span className="text-sm text-(--lc-dim)">
+          Provider: <span className="font-semibold text-(--lc-ink)">{path.provider}</span>
+        </span>
         <span
           className={cn(
             "rounded-full px-2 py-0.5 text-xs font-semibold",

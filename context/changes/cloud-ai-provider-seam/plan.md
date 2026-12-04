@@ -442,17 +442,17 @@ The partial index is re-created with the same shape and is still used by admissi
 
 #### Manual
 
-- [ ] 1.4 The owner reads the probe record and accepts the GO/NO-GO verdict
+- [x] 1.4 The owner reads the probe record and accepts the GO/NO-GO verdict — accepted at 7219a37f6b72f77d89b4b0b2bc6bddee23928aa7
 
 ### Phase 2: Neutral marker and provider column
 
 #### Automated
 
-- [ ] 2.1 Migration applies cleanly on a fresh local stack
-- [ ] 2.2 Integration suite passes, including the new counted-job cases
-- [ ] 2.3 Unit tests pass
-- [ ] 2.4 Types check
-- [ ] 2.5 Lint passes
+- [x] 2.1 Migration applies cleanly on a fresh local stack
+- [x] 2.2 Integration suite passes, including the new counted-job cases
+- [x] 2.3 Unit tests pass
+- [x] 2.4 Types check
+- [x] 2.5 Lint passes
 
 #### Manual
 

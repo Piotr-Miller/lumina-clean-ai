@@ -19,3 +19,4 @@ Predecessor: cloud-ai-paths-admin
   - a synchronous completion path that fits the 2 s pg_net trigger window (`context/archive/2026-11-26-cloud-ai-paths-admin/frame.md` § Verification).
 - **Not in scope:** the Sunburst path itself, its production parameters, cost estimate and altered-content risk. Those belong to the delivery change. Cloud stays paused.
 - 2026-12-04: reopened 1.4 — was accepted at de255ec51261015d8178006aefebef9889035e2a; changed: context/changes/cloud-ai-provider-seam/evaluations/waituntil-probe.md (impl review phase 1, F3: type-check record added)
+- 2026-12-04: re-confirmed 1.4 — was accepted at de255ec51261015d8178006aefebef9889035e2a; accepted at 7219a37f6b72f77d89b4b0b2bc6bddee23928aa7

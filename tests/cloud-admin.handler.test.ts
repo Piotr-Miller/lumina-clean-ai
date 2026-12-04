@@ -38,6 +38,7 @@ const BREAD_ROW = {
   revision: 5,
   id: "bread",
   label: "Bread",
+  provider: "replicate",
   enabled: true,
   is_active: true,
   daily_cap: null,
@@ -72,6 +73,7 @@ interface StubOptions {
 /** A stub admin client: one thenable query builder per `from()`, recording what was written. */
 function makeAdmin(opts: StubOptions = {}) {
   const updates: { table: string; patch: Record<string, unknown> }[] = [];
+  const selects: { table: string; columns: string }[] = [];
   const rpcCalls: { name: string; args: Record<string, unknown> | undefined }[] = [];
 
   const from = vi.fn((table: string) => {
@@ -80,7 +82,10 @@ function makeAdmin(opts: StubOptions = {}) {
         ? (opts.settings ?? { data: SETTINGS_ROW, error: null })
         : (opts.paths ?? { data: [BREAD_ROW], error: null });
     const builder = {
-      select: () => builder,
+      select: (columns: string) => {
+        selects.push({ table, columns });
+        return builder;
+      },
       eq: () => builder,
       order: () => builder,
       maybeSingle: () => builder,
@@ -102,7 +107,7 @@ function makeAdmin(opts: StubOptions = {}) {
     return Promise.resolve({ data: null, error: { message: `unexpected rpc ${name}` } });
   });
 
-  return { client: { from, rpc } as unknown as SupabaseClient, updates, rpcCalls, from, rpc };
+  return { client: { from, rpc } as unknown as SupabaseClient, updates, selects, rpcCalls, from, rpc };
 }
 
 const VALID_SETTINGS = {
@@ -201,6 +206,14 @@ describe("loadCloudAdminState", () => {
     expect(state.paths).toEqual([BREAD_ROW]);
     expect(state.usage).toEqual(USAGE);
     expect(state.env).toEqual({ mode: "ceiling", configured: 2, effective_daily_cap: 2, source: "env" });
+  });
+
+  it("projects each path's provider, which the panel shows read-only", async () => {
+    const { client, selects } = makeAdmin();
+    const state = await loadCloudAdminState(client, undefined);
+    const pathSelect = selects.find((s) => s.table === "cloud_paths");
+    expect(pathSelect?.columns.split(",").map((c) => c.trim())).toContain("provider");
+    expect(state.paths[0].provider).toBe("replicate");
   });
 
   it("a failed usage query is an error, never zero usage", async () => {
