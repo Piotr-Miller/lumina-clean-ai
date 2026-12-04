@@ -143,8 +143,9 @@ export async function createCloudJobResponse(input: CreateCloudJobInput): Promis
   try {
     // Best-effort retention sweep (S-08 Phase 3): reclaim THIS caller's own
     // browser-closed stale jobs + their sources before doing new work. Runs
-    // BEFORE admission on purpose — flipping a pre-model abandoned row frees its
-    // cap slot and its cost estimate, so the admission count is more accurate.
+    // BEFORE admission on purpose — flipping an abandoned row that was never
+    // claimed for a provider call frees its cap slot and its cost estimate, so
+    // the admission count is more accurate (a claimed row keeps counting).
     // The helper is internally fail-safe; this guard is belt-and-suspenders so a
     // sweep fault can never affect admission.
     try {

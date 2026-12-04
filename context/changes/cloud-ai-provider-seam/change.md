@@ -20,3 +20,5 @@ Predecessor: cloud-ai-paths-admin
 - **Not in scope:** the Sunburst path itself, its production parameters, cost estimate and altered-content risk. Those belong to the delivery change. Cloud stays paused.
 - 2026-12-04: reopened 1.4 — was accepted at de255ec51261015d8178006aefebef9889035e2a; changed: context/changes/cloud-ai-provider-seam/evaluations/waituntil-probe.md (impl review phase 1, F3: type-check record added)
 - 2026-12-04: re-confirmed 1.4 — was accepted at de255ec51261015d8178006aefebef9889035e2a; accepted at 7219a37f6b72f77d89b4b0b2bc6bddee23928aa7
+- 2026-12-04: owner decision — Phase 4 sweep widened to code and the old counted-job wording (impl review phase 2 F1); plan.md Phase 4 Contract
+- 2026-12-04: reopened 2.6 — was accepted at 5a70052b33ade7045b26229c2b893bfe3ac5f51b; changed: src/lib/services/photo-job.service.ts (impl review phase 2 F1: sweep doc comment reworded)

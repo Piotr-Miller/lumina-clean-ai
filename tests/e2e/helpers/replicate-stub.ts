@@ -93,9 +93,11 @@ export function resolveSigningSecret(): string {
  * Flip a job row to `processing` with a prediction id — the precondition the
  * signed `/callback` needs (the success path guards on `status = processing` and
  * cross-checks `replicate_prediction_id`). Also writes `model_version` (default
- * the shared `BREAD_VERSION`) so a stubbed processing row mirrors a real one
- * (S-11 telemetry), not an undocumented exception. Service-role admin; setup
- * only, never an assertion. Returns the prediction id it set.
+ * the shared `BREAD_VERSION`) and `provider_called_at` (the claim's "reached the
+ * provider" marker, change `cloud-ai-provider-seam`) so a stubbed processing row
+ * mirrors a real claimed one (S-11 telemetry, counted-job predicate), not an
+ * undocumented exception. Service-role admin; setup only, never an assertion.
+ * Returns the prediction id it set.
  */
 export async function flipToProcessing(
   admin: SupabaseClient,
@@ -105,7 +107,12 @@ export async function flipToProcessing(
 ): Promise<string> {
   const { error } = await admin
     .from("jobs")
-    .update({ status: "processing", replicate_prediction_id: predictionId, model_version: modelVersion })
+    .update({
+      status: "processing",
+      replicate_prediction_id: predictionId,
+      model_version: modelVersion,
+      provider_called_at: new Date().toISOString(),
+    })
     .eq("id", jobId);
   if (error) throw new Error(`flipToProcessing(${jobId}) failed: ${error.message}`);
   return predictionId;

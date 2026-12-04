@@ -99,7 +99,9 @@ foundation owns:
    rejects), the env override (`0`/null/negative → `paused`, a positive value is
    a ceiling), the DB pause, a missing settings row, no active path, the UTC day
    and month boundaries, the post-lock timestamp, the cost snapshot, and the
-   counted-job predicate (pre-model failures free their slot and estimate). Plus
+   counted-job predicate (a failure before the provider claim frees its slot and
+   estimate; a claimed job, `provider_called_at` set, or a legacy row with a
+   prediction id keeps counting). Plus
    the grant model: neither anon nor an authenticated user can EXECUTE
    `admit_cloud_job`, `update_cloud_path` or `read_cloud_usage`, or read either
    policy table; `service_role` can.

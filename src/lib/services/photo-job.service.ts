@@ -377,11 +377,13 @@ export async function markPendingJobFailedForOwner(
  * warns when it hits `max` (no silent cap — more may remain, draining on later
  * submits). **Never throws** — a sweep fault must never block job creation.
  *
- * Cap interaction (intended): flipping a pre-model abandoned row
- * (`replicate_prediction_id IS NULL`) to `failed` releases its cap slot and its
- * cost estimate, since `admit_cloud_job` excludes `failed AND prediction_id IS
- * NULL` (a job that never invoked Replicate cost nothing). Rows that reached
- * Replicate stay counted. The sweep thus makes the cap tally *more* accurate.
+ * Cap interaction (intended): a counted job is `status <> 'failed' or
+ * provider_called_at is not null or replicate_prediction_id is not null`
+ * (change `cloud-ai-provider-seam`). Flipping an abandoned row that was never
+ * claimed for a provider call (still `queued`, or a legacy row with neither the
+ * marker nor a prediction id) to `failed` releases its cap slot and its cost
+ * estimate. A row that `claimJobForProcessing` claimed carries the marker, so it
+ * stays counted after the sweep, even if no prediction id was ever recorded.
  *
  * `admin` must be built via `createAdminClient` (server-only, bypasses RLS).
  */
