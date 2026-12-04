@@ -458,7 +458,7 @@ The partial index is re-created with the same shape and is still used by admissi
 
 #### Manual
 
-- [ ] 2.6 The owner confirms that a claimed Bread job that fails on a Replicate 429 now counts, as decided
+- [x] 2.6 The owner confirms that a claimed Bread job that fails on a Replicate 429 now counts, as decided — accepted at 475515a2e9f59a03ad19e51926ce20c5acd017ce
 
 ### Phase 3: Provider registry, shared completion and start core
 
