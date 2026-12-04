@@ -478,8 +478,8 @@ The partial index is re-created with the same shape and is still used by admissi
 
 #### Automated
 
-- [ ] 4.1 Every live document that names `replicate_prediction_id` has been reviewed, and none still describes it as the counted-job marker
-- [ ] 4.2 Formatting
+- [x] 4.1 Every live document that names `replicate_prediction_id` has been reviewed, and none still describes it as the counted-job marker
+- [x] 4.2 Formatting
 
 #### Manual
 

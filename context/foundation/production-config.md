@@ -156,6 +156,12 @@ Verification run immediately after apply (read-only, against prod):
 Baseline before the push confirmed the function, its ACL, and the index were all absent,
 and that prod's `jobs` table carried every column the signature and predicate need.
 
+The index predicate in that table is the **2026-08-29 read-back**, kept as recorded. Change
+`cloud-ai-provider-seam` re-creates the index, `admit_cloud_job` and `read_cloud_usage` with the
+three-clause counted-job predicate `status <> 'failed' or provider_called_at is not null or
+replicate_prediction_id is not null`; the prediction id is no longer the marker. Rollout and
+read-back: [Provider seam marker — rollout](#provider-seam-marker--rollout-change-cloud-ai-provider-seam) below.
+
 The last two rows matter because the function is `SECURITY INVOKER`: it can only write
 because `service_role` **independently** holds INSERT/SELECT on `public.jobs` — the
 reason `SECURITY DEFINER` was dropped in Phase 1. That grant is not implied by a
@@ -236,6 +242,44 @@ that no longer exists. Pause with env `0` first. **Rollback:** keep env `0`, re-
 function from `20260828120000_atomic_cloud_daily_cap.sql`, then revert the Worker; keep the new
 tables and columns, which committed job history uses.
 
+### Provider seam marker — rollout (change `cloud-ai-provider-seam`)
+
+**Status 2026-12-04: not yet applied to `luminaclean-prod`.** The dated apply record and its
+read-back are added here when the migration is pushed (the change's Phase 5).
+
+Migration `20261204120000_provider_seam_marker.sql` adds `cloud_paths.provider` (`text not null
+default 'replicate'`, CHECK `provider in ('replicate')`) and `jobs.provider_called_at`
+(`timestamptz`, nullable, **no backfill**), and re-creates `admit_cloud_job`, `read_cloud_usage`
+and the partial index `jobs_billable_created_at_idx` with the counted-job predicate
+`status <> 'failed' or provider_called_at is not null or replicate_prediction_id is not null`.
+The new Edge Function sets `provider_called_at` in the same UPDATE that claims a job
+(`queued → processing`), immediately before the first billable provider call. A claimed job that
+then fails therefore counts — a Bread job that fails on a Replicate 429 included — while a failure
+before the claim frees its slot and estimate. The prediction-id clause keeps legacy rows counting.
+
+It is **backward compatible**: the RPC signatures, return types, grants and lock key are
+unchanged, and both new columns are defaulted or nullable, so the deployed Worker and the old
+`enhance` keep working on the migrated schema. Order still matters the other way — the new
+`enhance` reads `cloud_paths.provider` and writes `provider_called_at`, so the migration must be
+applied **before** the merge deploys it.
+
+1. Confirm the Worker still has `CLOUD_DAILY_CAP=0`.
+2. Confirm the checkout is linked to `luminaclean-prod` (ref `tebdkqpgjjypdethpezo`, §2).
+3. Run `npx supabase db push --linked --dry-run` and check that it lists only this migration; then
+   run `npx supabase db push --linked`.
+4. Read back: `bread.provider = 'replicate'`; the three-clause predicate in `pg_get_functiondef`
+   for `admit_cloud_job` and `read_cloud_usage` and in the index definition; `paused = true`; and,
+   in one SQL query over one fixed set of rows and one fixed UTC window, that the old and new
+   predicates give the same counts and USD (two live `read_cloud_usage` calls are not comparable,
+   because each recomputes its window).
+5. Merge the PR; the `deploy` job ships the Worker and `enhance`.
+6. Confirm the `deploy` job succeeded, and name its run in the dated record.
+
+**Rollback** reverts **code only** (Worker and `enhance`) and keeps the migration. The old code
+works on the new schema, and the old Edge writes the prediction id, which the retained clause
+counts. Do not restore the id-only predicate: a job claimed by new code that failed without an id
+would silently stop counting.
+
 ---
 
 ## Credential inventory (names + location, NEVER values)
@@ -250,6 +294,8 @@ tables and columns, which committed job history uses.
 | Replicate token + webhook secret + DB webhook secret | **set 2026-06-08** — Edge Function secrets + Vault (flip-ON / D.1)    | webhook secret = Replicate's real account default (F1) |
 
 ## Pending / follow-ups
+
+- **Provider seam marker (`cloud-ai-provider-seam`)** — apply `20261204120000_provider_seam_marker.sql` with `npx supabase db push --linked` **before** merge, with `CLOUD_DAILY_CAP=0` kept. Steps, read-back and rollback: §7 "Provider seam marker — rollout".
 
 - **Cloud AI caps in the database + admin panel (`cloud-ai-paths-admin`)** — apply both migrations with `npx supabase db push --linked` **before** merge, keep `CLOUD_DAILY_CAP=0`, then `wrangler secret put ADMIN_USER_IDS` after the deploy. Steps and the rollback: §7 "Cloud AI caps in the database + owner admin panel — rollout".
 
