@@ -1,10 +1,11 @@
 ---
 change_id: cloud-ai-provider-seam
 title: "Add a Cloud AI provider seam so a non-Replicate path can run behind /start"
-status: impl_reviewed
+status: archived
+outcome: completed
 created: 2026-12-03
 updated: 2026-12-04
-archived_at: null
+archived_at: 2026-12-04T19:18:17Z
 ---
 
 ## Notes
