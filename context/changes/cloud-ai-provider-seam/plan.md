@@ -444,7 +444,7 @@ The partial index is re-created with the same shape and is still used by admissi
 
 #### Manual
 
-- [x] 1.4 The owner reads the probe record and accepts the GO/NO-GO verdict — accepted at 7219a37f6b72f77d89b4b0b2bc6bddee23928aa7
+- [x] 1.4 The owner reads the probe record and accepts the GO/NO-GO verdict — accepted at b312442e9cad1b19f4b087463ebcd250a03a583b
 
 ### Phase 2: Neutral marker and provider column
 
@@ -458,7 +458,7 @@ The partial index is re-created with the same shape and is still used by admissi
 
 #### Manual
 
-- [x] 2.6 The owner confirms that a claimed Bread job that fails on a Replicate 429 now counts, as decided — accepted at 475515a2e9f59a03ad19e51926ce20c5acd017ce
+- [x] 2.6 The owner confirms that a claimed Bread job that fails on a Replicate 429 now counts, as decided — accepted at b312442e9cad1b19f4b087463ebcd250a03a583b
 
 ### Phase 3: Provider registry, shared completion and start core
 
@@ -472,7 +472,7 @@ The partial index is re-created with the same shape and is still used by admissi
 
 #### Manual
 
-- [x] 3.6 A local Bread job runs through the real path end to end — accepted at f385c596c26efc35ac6adbdf37b578ab28536f2c
+- [x] 3.6 A local Bread job runs through the real path end to end — accepted at b312442e9cad1b19f4b087463ebcd250a03a583b
 
 ### Phase 4: Correct every pointer to the predicate
 
@@ -483,7 +483,7 @@ The partial index is re-created with the same shape and is still used by admissi
 
 #### Manual
 
-- [x] 4.3 The owner reads the rewritten AGENTS.md paragraph — accepted at ad5fab3819c6dc80d361067c3d955f33b4c998b0
+- [x] 4.3 The owner reads the rewritten AGENTS.md paragraph — accepted at b312442e9cad1b19f4b087463ebcd250a03a583b
 
 ### Phase 5: Production rollout
 
@@ -493,5 +493,5 @@ The partial index is re-created with the same shape and is still used by admissi
 
 #### Manual
 
-- [x] 5.2 The owner confirms the read-back and that Cloud is still paused — accepted at bed3d56bbbfdbdaa280da6f02f54bd9fd5f99c29
-- [ ] 5.3 The `deploy` job for the merge commit succeeded and the dated rollout record names its run
+- [x] 5.2 The owner confirms the read-back and that Cloud is still paused — accepted at b312442e9cad1b19f4b087463ebcd250a03a583b
+- [x] 5.3 The `deploy` job for the merge commit succeeded and the dated rollout record names its run — accepted at b312442e9cad1b19f4b087463ebcd250a03a583b
