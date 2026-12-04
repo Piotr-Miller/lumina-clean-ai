@@ -575,7 +575,25 @@ async function handleCancel(req: Request): Promise<Response> {
 
   const admin = buildAdminClient();
   // Not time-critical, so the read gets a generous deadline rather than /start's 1.5 s.
-  const found = await readJobWithProvider(admin, jobId, AbortSignal.timeout(OUTPUT_FETCH_TIMEOUT_MS));
+  let found: Awaited<ReturnType<typeof readJobWithProvider>>;
+  try {
+    found = await readJobWithProvider(admin, jobId, AbortSignal.timeout(OUTPUT_FETCH_TIMEOUT_MS));
+  } catch (err) {
+    // Best-effort like every other branch here, but never silent: without the
+    // row there is no prediction id, so the remote job cannot be stopped
+    // (full impl review F1).
+    const message = err instanceof Error ? err.message : String(err);
+    console.warn(
+      `enhance/cancel: could not read job ${jobId} (${message}) — any running prediction was NOT stopped ` +
+        `and keeps billing until it finishes`,
+    );
+    Sentry.captureException(err, {
+      tags: { route: "enhance.cancel", operation: "job.lookup" },
+      extra: { jobId },
+    });
+    await Sentry.flush(2000);
+    return jsonResponse(200, { canceled: false });
+  }
   if (!found) {
     return jsonResponse(200, { canceled: false });
   }
