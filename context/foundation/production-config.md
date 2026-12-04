@@ -244,8 +244,20 @@ tables and columns, which committed job history uses.
 
 ### Provider seam marker — rollout (change `cloud-ai-provider-seam`)
 
-**Status 2026-12-04: not yet applied to `luminaclean-prod`.** The dated apply record and its
-read-back are added here when the migration is pushed (the change's Phase 5).
+**Applied to `luminaclean-prod` on 2026-12-04** (18:37 UTC) via `npx supabase db push --linked`,
+before the PR merged. Preflight: the owner confirmed the env-pause banner on `/admin/cloud`
+(`CLOUD_DAILY_CAP=0`; Worker version `6708f9ce` serving 100%); `supabase projects list` showed
+`tebdkqpgjjypdethpezo` as the linked project; the dry run listed only
+`20261204120000_provider_seam_marker.sql`. `supabase migration list --linked` then showed it on
+both sides. Read back with `supabase db query --linked`, as one SELECT at 18:37:51 UTC:
+`bread.provider = 'replicate'`; `paused = true`; `provider_called_at is not null` present in
+`pg_get_functiondef` of both `admit_cloud_job` and `read_cloud_usage`; the index is
+`… WHERE ((status <> 'failed') OR (provider_called_at IS NOT NULL) OR (replicate_prediction_id IS
+NOT NULL))`; 0 rows carry the marker. Old and new predicates over the fixed window (UTC day
+2026-12-04, UTC month 2026-12): 0 jobs and $0 on both sides, both day and month — Cloud has been
+paused since 2026-10-28, so the window is empty. The same comparison over all 36 job rows
+(2026-06-06 … 2026-10-25): 30 counted and $0.0330 under both predicates. The `deploy` run for the
+merge is named here after the merge.
 
 Migration `20261204120000_provider_seam_marker.sql` adds `cloud_paths.provider` (`text not null
 default 'replicate'`, CHECK `provider in ('replicate')`) and `jobs.provider_called_at`
@@ -297,7 +309,7 @@ would silently stop counting.
 
 ## Pending / follow-ups
 
-- **Provider seam marker (`cloud-ai-provider-seam`)** — apply `20261204120000_provider_seam_marker.sql` with `npx supabase db push --linked` **before** merge, with `CLOUD_DAILY_CAP=0` kept. Steps, read-back and rollback: §7 "Provider seam marker — rollout".
+- **Provider seam marker (`cloud-ai-provider-seam`)** — migration **applied 2026-12-04** with `CLOUD_DAILY_CAP=0` kept (record and read-back: §7 "Provider seam marker — rollout"). Still open: merge the PR, confirm its `deploy` run, and name that run in the §7 record. Do not run its `db push` again.
 
 - ~~**Cloud AI caps in the database + admin panel (`cloud-ai-paths-admin`)**~~ — **DONE 2026-12-03**: both migrations applied to `luminaclean-prod` before the merge, with `CLOUD_DAILY_CAP=0` kept; the full rollout, `ADMIN_USER_IDS` and the live panel included, was accepted in that change's Phase 5 (`context/archive/2026-11-26-cloud-ai-paths-admin/plan.md`, 5.4). Record and rollback: §7 "Cloud AI caps in the database + owner admin panel — rollout". Do not run its `db push` again — the open entry above is the provider-seam migration, with its own preflight.
 

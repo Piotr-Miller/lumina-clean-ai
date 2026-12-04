@@ -489,7 +489,7 @@ The partial index is re-created with the same shape and is still used by admissi
 
 #### Automated
 
-- [ ] 5.1 Migration applied to production
+- [x] 5.1 Migration applied to production
 
 #### Manual
 
