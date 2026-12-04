@@ -1,7 +1,7 @@
 ---
 change_id: cloud-ai-provider-seam
 title: "Add a Cloud AI provider seam so a non-Replicate path can run behind /start"
-status: implemented
+status: impl_reviewed
 created: 2026-12-03
 updated: 2026-12-04
 archived_at: null
@@ -30,3 +30,4 @@ Predecessor: cloud-ai-paths-admin
 - The local Supabase check ran the Bread start core with three stubbed Replicate 429 responses. The job finished `failed` with `provider_rate_limited`, retained `provider_called_at`, and had no prediction ID. Global and Bread daily usage both rose from 0 to 1, and admission at a cap of 1 returned `daily_cap`.
 - 2026-12-04: confirmed 3.6 — accepted at 76749b97a7d6167d1d0136ba2f0d0dec40695aa8. The local DB trigger (vault secrets set for the check, removed after) fired `/start` for job 057b9d6c-3e46-4b8b-9a1e-2ab21b5c6285; the claim set `provider_called_at`, a real Replicate create (no webhook, local opt-in) returned prediction nb7zx09rdsrga0d288krjp7bm0, and `/start` answered 200. The E2E stub's signed `/callback` completed it: `succeeded`, `result_path` `{user}/{job}/result.391becaa-….jpg` (bucket-relative, per attempt). The owner read it through a signed URL with their own session (200 `image/jpeg`) and opened it in the browser. An earlier run without a token failed pre-claim as `start_failed` with no marker.
 - 2026-12-04: owner decision — fix impl review phase 4 F1, F2, F3 (historical note in mvp-check-report EN+PL; predecessor Pending entry marked done; created_at windows in the rollout runbook and roadmap); reviews/impl-review-phase-4-ad5fab3.md
+- 2026-12-04: reopened 3.6 — was accepted at 76749b97a7d6167d1d0136ba2f0d0dec40695aa8; changed: supabase/functions/enhance/index.ts (full impl review F1: `/cancel` catches a failed job read — warn, Sentry, 200 `{canceled:false}`)
