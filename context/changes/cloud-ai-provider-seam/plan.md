@@ -472,7 +472,7 @@ The partial index is re-created with the same shape and is still used by admissi
 
 #### Manual
 
-- [ ] 3.6 A local Bread job runs through the real path end to end
+- [x] 3.6 A local Bread job runs through the real path end to end — accepted at 76749b97a7d6167d1d0136ba2f0d0dec40695aa8
 
 ### Phase 4: Correct every pointer to the predicate
 
