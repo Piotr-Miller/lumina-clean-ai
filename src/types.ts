@@ -133,6 +133,13 @@ export interface MarkJobFailedCommand {
   jobId: string;
   errorCode: string;
   errorMessage: string;
+  /**
+   * Flip only from this state (change `cloud-ai-provider-seam`, review F12).
+   * `/start` passes `queued` before its claim and `processing` after it, so a
+   * duplicate start that fails while its peer owns the claim cannot fail the
+   * peer's job or delete its source. Omitted → either pending state.
+   */
+  fromStatus?: "queued" | "processing";
 }
 
 /**

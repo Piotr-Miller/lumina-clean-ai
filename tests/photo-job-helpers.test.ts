@@ -202,6 +202,15 @@ describe("markJobFailed", () => {
     expect(removed).toEqual([["u-1/job-1/source.jpg"]]);
   });
 
+  it.each(["queued", "processing"] as const)(
+    "flips only from %s when fromStatus is given (review F12)",
+    async (fromStatus) => {
+      const { admin, calls } = makeAdmin({ data: [], error: null });
+      await markJobFailed(admin, { jobId: "job-1", errorCode: "x", errorMessage: "y", fromStatus });
+      expect(calls.inFilter).toEqual(["status", [fromStatus]]);
+    },
+  );
+
   it("returns false and skips the delete when no row flips (already terminal)", async () => {
     const { admin, removed } = makeAdmin({ data: [], error: null });
     const flipped = await markJobFailed(admin, { jobId: "job-1", errorCode: "x", errorMessage: "y" });

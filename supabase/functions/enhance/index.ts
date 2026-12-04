@@ -1,13 +1,13 @@
 // Supabase Edge Function: `enhance` — S-04 Cloud-AI pipeline.
 //
-// Phase 2 implements the `/start` route: the Database Webhook (pg_net) POSTs
-// here when a `queued` job is inserted. `/start` authenticates the call
-// (DB_WEBHOOK_SECRET bearer), honors the CLOUD_PIPELINE_ENABLED cost guard,
-// mints a short-TTL signed READ URL for the private source, atomically claims
-// the queued job, creates a Replicate "Bread" prediction with a webhook callback
-// pointing at this function's `/callback` route, and stores the prediction id
-// as the callback integrity cross-check. The `/callback` route lands in
-// Phase 3.
+// `/start`: the Database Webhook (pg_net) POSTs here when a `queued` job is
+// inserted. The route authenticates the call (DB_WEBHOOK_SECRET bearer), honors
+// the CLOUD_PIPELINE_ENABLED cost guard, and hands the job to `start-core.ts`,
+// which reads the job's path provider and runs it through the provider registry
+// in `providers.ts` (change `cloud-ai-provider-seam`). Bread on Replicate is an
+// async provider: it creates a prediction whose webhook calls `/callback`.
+// Completion — upload, guarded success, cleanup — lives in `complete.ts`, shared
+// by `/callback` and the background task of a sync provider.
 //
 // verify_jwt = false (supabase/config.toml): neither invoker (the DB webhook
 // nor Replicate) carries a Supabase user JWT, so the function authenticates
@@ -22,7 +22,7 @@
 // Sentry first (per the Deno SDK guidance: import before other modules).
 import * as Sentry from "@sentry/deno";
 import { createClient } from "@supabase/supabase-js";
-import { BREAD_VERSION, buildBreadInput } from "../../../src/lib/services/bread.ts";
+import type { SupabaseClient } from "@supabase/supabase-js";
 import {
   claimJobForProcessing,
   createSignedReadUrl,
@@ -36,19 +36,19 @@ import {
 } from "../../../src/lib/services/photo-job.service.ts";
 import type { ReplicatePredictionPayload } from "../../../src/lib/services/replicate-webhook.ts";
 import {
-  classifyStartFailure,
   isAllowedOutputUrl,
   isWebhookTimestampFresh,
   mapPredictionToOutcome,
-  resultExtensionFromContentType,
   verifyReplicateSignature,
 } from "../../../src/lib/services/replicate-webhook.ts";
-// Side-effect-free core, extracted so it is reachable by `deno test` — this
+// Side-effect-free cores, extracted so they are reachable by `deno test` — this
 // module runs Sentry.init + Deno.serve at top level and so cannot itself be
 // imported by a test (change `edge-function-test-harness`).
-import { createPredictionWithBurstRetry, REPLICATE_PREDICTIONS_URL } from "./replicate-create.ts";
+import { type CompleteDeps, completeJobWithResult } from "./complete.ts";
+import { type ProviderDeps, PROVIDERS } from "./providers.ts";
 import { MAX_ERROR_DETAIL_CHARS, scrubSentryEvent } from "./sentry-scrub.ts";
 import { signSourceWithRetry } from "./source-sign.ts";
+import { readJobWithProvider, runStart } from "./start-core.ts";
 
 // Sentry (Edge / Deno runtime). DSN is a Supabase Edge secret
 // (`supabase secrets set SENTRY_DSN=…`) — same project as the app, NOT a Worker
@@ -99,7 +99,9 @@ const PHOTOS_BUCKET = "photos";
 // Both moved so `deno test` can reach them; behavior unchanged.
 // The Replicate burst-limit backoff (429 retry) and its constants now live in
 // ./replicate-create.ts so `deno test` can reach them — see that module's
-// header. Behavior is unchanged; only the location moved.
+// header. The Replicate provider that calls it, the HTTPS-callback guard and
+// ALLOW_WEBHOOKLESS_PREDICTION (local/CI-only, never in production) live in
+// ./providers.ts.
 //
 // /callback output-download bounds: a slow or oversized response must not hang or
 // OOM the function. 30s is generous for a CDN image fetch; 25 MB mirrors the
@@ -158,41 +160,7 @@ function buildAdminClient() {
 // producing a valid https callback with the override absent — why it differs is
 // unknown, so treat the fallback as unverified per environment rather than as
 // either reliable or broken, keep the override set, and rely on
-// assertHttpsCallback below as the actual invariant.
-/**
- * Local/CI-only escape hatch, default OFF — the same shape as
- * E2E_ALLOWED_OUTPUT_ORIGIN, and it carries the same warning: **never set this
- * in production.** Without a webhook a prediction cannot report completion, so
- * setting it in prod converts a loud start failure back into the silent stall
- * this guard exists to prevent.
- *
- * It exists because local dev legitimately runs without a public tunnel: the
- * derived callback is http://host.docker.internal:54321/..., Replicate rejects
- * it with a 422, and creating the prediction anyway is the intended manual-test
- * affordance.
- */
-const ALLOW_WEBHOOKLESS_ENV = "ALLOW_WEBHOOKLESS_PREDICTION";
-
-/**
- * Fail loudly when the callback we would register is not a public HTTPS URL.
- *
- * The failure this replaces was invisible in the worst way: prod created every
- * prediction webhook-less, Replicate completed them, nothing called back, and
- * the rows sat `processing` with no error on the row, no 500, and only a
- * console.warn nobody reads (S-08/S-09 flip-ON; lessons.md). A stalled job that
- * says nothing is strictly worse than a failed job that says why.
- */
-function assertHttpsCallback(callbackUrl: string): void {
-  if (callbackUrl.startsWith("https://")) return;
-  if (Deno.env.get(ALLOW_WEBHOOKLESS_ENV) === "true") return;
-  throw new Error(
-    `enhance/start: refusing to create a prediction with no webhook — the callback URL is not HTTPS ` +
-      `(${callbackUrl}). In the hosted Edge runtime the auto-injected SUPABASE_URL is not the public ` +
-      `https URL, so EDGE_FUNCTION_URL must be set explicitly to the public function URL. ` +
-      `For local dev without a tunnel, set ${ALLOW_WEBHOOKLESS_ENV}=true (never in production).`,
-  );
-}
-
+// assertHttpsCallback (./providers.ts) as the actual invariant.
 function enhanceFunctionBaseUrl(): string {
   const override = Deno.env.get("EDGE_FUNCTION_URL");
   if (override) return override.replace(/\/$/, "");
@@ -230,31 +198,52 @@ function toPublicStorageUrl(signedUrl: string): string {
   return `${publicOrigin}${target.pathname}${target.search}`;
 }
 
-async function cancelReplicatePrediction(replicateToken: string, predictionId: string): Promise<void> {
-  try {
-    const res = await fetch(`${REPLICATE_PREDICTIONS_URL}/${encodeURIComponent(predictionId)}/cancel`, {
-      method: "POST",
-      headers: { Authorization: `Bearer ${replicateToken}` },
-      signal: AbortSignal.timeout(OUTPUT_FETCH_TIMEOUT_MS),
-    });
-    if (!res.ok) {
-      throw new Error(`Replicate predictions.cancel failed (${res.status})`);
-    }
-  } catch (err) {
-    const message = err instanceof Error ? err.message : String(err);
-    console.warn(`enhance/start: failed to cancel unattached prediction ${predictionId}: ${message}`);
-    Sentry.captureException(err, {
-      tags: { route: "enhance.start", operation: "prediction.cancel" },
-      extra: { predictionId },
-    });
+// `EdgeRuntime.waitUntil` keeps the instance alive for a sync provider's
+// background task after `/start` has answered 202. The global exists only in the
+// Supabase edge runtime; it is reached through `globalThis` so `deno check` and
+// `deno test` need no ambient declaration.
+type EdgeRuntimeGlobal = { waitUntil?: (task: Promise<unknown>) => unknown };
+function waitUntil(task: Promise<unknown>): void {
+  const runtime = (globalThis as { EdgeRuntime?: EdgeRuntimeGlobal }).EdgeRuntime;
+  if (runtime?.waitUntil) {
+    runtime.waitUntil(task);
+    return;
   }
+  // Outside the edge runtime nothing keeps the instance alive after the
+  // response: the task may be cut short and the job left `processing` until a
+  // watchdog ends it. Say so instead of degrading silently.
+  const msg = "enhance/start: EdgeRuntime.waitUntil is unavailable; the background task may be cut short";
+  console.warn(msg);
+  Sentry.captureMessage(msg, "warning");
 }
 
-function delay(ms: number): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, ms));
+function providerDeps(): ProviderDeps {
+  return {
+    fetch: (input, init) => fetch(input, init),
+    sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+    env: (name) => Deno.env.get(name),
+    callbackUrl: (jobId) => `${enhanceFunctionBaseUrl()}/callback?jobId=${encodeURIComponent(jobId)}`,
+    warn: (message) => console.warn(message),
+  };
 }
 
-// isObjectNotFound + the retry loop now live in ./source-sign.ts so `deno test`
+function completeDeps(admin: SupabaseClient): CompleteDeps {
+  return {
+    upload: async (key, bytes, contentType) => {
+      const { error } = await admin.storage.from(PHOTOS_BUCKET).upload(key, bytes, { contentType, upsert: false });
+      if (error) throw new Error(`failed to upload result to ${key}: ${error.message}`);
+    },
+    markSucceeded: (cmd) => markJobSucceeded(admin, cmd),
+    readJob: (jobId) => getJobById(admin, jobId),
+    deleteResult: (key) => deleteJobResult(admin, key),
+    report: (message, extra) => {
+      console.warn(message);
+      Sentry.captureMessage(message, { level: "warning", extra });
+    },
+  };
+}
+
+// isObjectNotFound + the retry loop live in ./source-sign.ts so `deno test`
 // can reach them; the signing call itself is bound here and passed in.
 
 async function handleStart(req: Request): Promise<Response> {
@@ -286,124 +275,37 @@ async function handleStart(req: Request): Promise<Response> {
   }
 
   const admin = buildAdminClient();
-  let replicateToken: string | undefined;
-  let unattachedPredictionId: string | null = null;
-  // HTTP status of a non-2xx prediction-create, captured so the catch below can
-  // classify the failure code (a Replicate 429 → provider_rate_limited). null
-  // when the failure isn't a prediction-create HTTP error → generic start_failed.
-  let predictionCreateStatus: number | null = null;
-
-  try {
-    const job = await getJobById(admin, jobId);
-    if (!job) {
-      return jsonResponse(404, { error: { code: "not_found", message: `job ${jobId} not found` } });
-    }
-    if (job.status !== "queued") {
-      return jsonResponse(200, { skipped: "already_claimed_or_terminal" });
-    }
-
-    replicateToken = Deno.env.get("REPLICATE_API_TOKEN");
-    if (!replicateToken) {
-      throw new Error("REPLICATE_API_TOKEN not set");
-    }
-
-    // Replicate fetches the source itself, so it needs a short-TTL public URL.
-    // signSourceWithRetry absorbs the kickoff race (upload may still be in
+  const { status, body } = await runStart(jobId, {
+    readJob: (id, signal) => readJobWithProvider(admin, id, signal),
+    registry: PROVIDERS,
+    providerDeps: providerDeps(),
+    // Replicate fetches the source itself, so it needs a signed URL.
+    // signSourceWithRetry absorbs the kickoff race (the upload may still be in
     // flight when a warm /start runs). Locally the signed URL carries the
-    // internal `kong` host; rewrite its origin to the public tunnel (no-op in
-    // prod). See toPublicStorageUrl.
-    const signedSourceUrl = toPublicStorageUrl(
-      await signSourceWithRetry(() => createSignedReadUrl(admin, job.source_path, SOURCE_URL_TTL_SECONDS)),
-    );
-    const callbackUrl = `${enhanceFunctionBaseUrl()}/callback?jobId=${encodeURIComponent(jobId)}`;
-
-    // Replicate requires the webhook to be a public HTTPS URL, and without one
-    // the prediction completes into the void: the job sits `processing` until a
-    // watchdog times it out, with nothing anywhere saying why. So a non-HTTPS
-    // callback is FATAL by default and only tolerated behind an explicit
-    // local-only opt-in. Throwing here (before claimJobForProcessing) reuses the
-    // /start catch: Sentry, markJobFailed on the row, 500 to the caller.
-    assertHttpsCallback(callbackUrl);
-
-    const predictionBody: Record<string, unknown> = {
-      version: BREAD_VERSION,
-      // S-12: per-job Bread params ride the persisted row (loaded by getJobById
-      // select("*")); null → buildBreadInput falls back to the locked defaults.
-      input: buildBreadInput(signedSourceUrl, { gamma: job.gamma ?? undefined, strength: job.strength ?? undefined }),
-    };
-    if (callbackUrl.startsWith("https://")) {
-      predictionBody.webhook = callbackUrl;
-      predictionBody.webhook_events_filter = ["completed"];
-    } else {
-      // Only reachable with the opt-in set — assertHttpsCallback threw otherwise.
-      console.warn(
-        `enhance/start: callback URL ${callbackUrl} is not HTTPS and ${ALLOW_WEBHOOKLESS_ENV} is set — ` +
-          `creating prediction without a webhook. The job will NOT complete on its own; it stalls until a ` +
-          `watchdog times it out. Set EDGE_FUNCTION_URL to a public HTTPS tunnel to receive callbacks.`,
-      );
-    }
-
-    const claimedJob = await claimJobForProcessing(admin, jobId);
-    if (!claimedJob) {
-      return jsonResponse(200, { skipped: "already_claimed_or_terminal" });
-    }
-
-    // Reuses the 30s output budget, mirroring the /callback output fetch;
-    // applied per attempt inside the helper.
-    const predictionRes = await createPredictionWithBurstRetry(replicateToken, predictionBody, {
-      timeoutMs: OUTPUT_FETCH_TIMEOUT_MS,
-    });
-
-    if (!predictionRes.ok) {
-      predictionCreateStatus = predictionRes.status;
-      const detail = (await predictionRes.text()).slice(0, MAX_ERROR_DETAIL_CHARS);
-      throw new Error(`Replicate predictions.create failed (${predictionRes.status}): ${detail}`);
-    }
-
-    const prediction = (await predictionRes.json()) as { id?: string };
-    if (!prediction.id) {
-      throw new Error("Replicate response missing prediction id");
-    }
-
-    // Attach the prediction id used by /callback's integrity cross-check and
-    // the pinned Bread version. The helper's NULL guards make both write-once.
-    unattachedPredictionId = prediction.id;
-    const recorded = await recordJobPrediction(admin, {
-      jobId,
-      replicatePredictionId: prediction.id,
-      modelVersion: BREAD_VERSION,
-    });
-    if (!recorded) {
-      throw new Error(`job ${jobId} no longer accepts prediction metadata`);
-    }
-    unattachedPredictionId = null;
-    return jsonResponse(200, { jobId, predictionId: prediction.id, status: "processing" });
-  } catch (err) {
-    if (replicateToken && unattachedPredictionId) {
-      await cancelReplicatePrediction(replicateToken, unattachedPredictionId);
-    }
-    const message = err instanceof Error ? err.message : String(err);
-    // Surface the start-path failure to Sentry first, so it's captured even if
-    // the best-effort markJobFailed below throws. jobId is a UUID (not PII).
-    // flush before returning: the edge isolate can be frozen/torn down right after
-    // the response, dropping the async transport send — so await delivery here.
-    Sentry.captureException(err, { tags: { route: "enhance.start" }, extra: { jobId } });
-    await Sentry.flush(2000);
-    // Record the failure on the row (the client's source of truth) before
-    // returning. Best-effort: if markJobFailed itself throws, the 500 still
-    // signals the failure.
-    // Classify by the prediction-create HTTP status: a Replicate 429 (provider
-    // rate-limit, distinct from the create-job daily cap) → provider_rate_limited
-    // so the client shows friendly "Cloud AI is busy" copy; any other path stays
-    // start_failed. The classifier is pure + unit-tested in replicate-webhook.ts.
-    const errorCode = predictionCreateStatus !== null ? classifyStartFailure(predictionCreateStatus) : "start_failed";
-    try {
-      await markJobFailed(admin, { jobId, errorCode, errorMessage: message });
-    } catch {
-      // swallow — the row may be unreachable; the 500 below surfaces it
-    }
-    return jsonResponse(500, { error: { code: errorCode, message } });
-  }
+    // internal `kong` host; toPublicStorageUrl re-points it at the tunnel.
+    signSource: async (job) =>
+      toPublicStorageUrl(
+        await signSourceWithRetry(() => createSignedReadUrl(admin, job.source_path, SOURCE_URL_TTL_SECONDS)),
+      ),
+    claim: (id) => claimJobForProcessing(admin, id),
+    recordPrediction: (cmd) => recordJobPrediction(admin, cmd),
+    markFailed: (cmd) => markJobFailed(admin, cmd),
+    complete: (job, input) => completeJobWithResult(completeDeps(admin), job, input),
+    waitUntil,
+    // jobId is a UUID (not PII).
+    captureException: (err, { operation, jobId: id }) =>
+      Sentry.captureException(err, { tags: { route: "enhance.start", operation }, extra: { jobId: id } }),
+    captureMessage: (message, { jobId: id }) => {
+      console.warn(message);
+      Sentry.captureMessage(message, { level: "warning", tags: { route: "enhance.start" }, extra: { jobId: id } });
+    },
+    // The isolate can be frozen right after the response, dropping the async
+    // transport send — so the core awaits delivery before answering.
+    flush: async () => {
+      await Sentry.flush(2000);
+    },
+  });
+  return jsonResponse(status, body);
 }
 
 // Download a response body into memory bounded by `maxBytes`, to bound PEAK
@@ -504,11 +406,6 @@ async function handleCallback(req: Request): Promise<Response> {
 
   const admin = buildAdminClient();
 
-  // Hoisted to the handler scope so both the lost-race branch and the catch can
-  // clean up an uploaded result that would otherwise orphan (F5/F9). Set only
-  // after a successful upload below; `null` means nothing to clean.
-  let resultPath: string | null = null;
-
   try {
     const job = await getJobById(admin, jobId);
     // Past signature verification, always 200 so Replicate stops retrying a
@@ -573,39 +470,39 @@ async function handleCallback(req: Request): Promise<Response> {
     }
     const contentType = outputRes.headers.get("content-type");
     const bytes = await readBodyCapped(outputRes, MAX_OUTPUT_BYTES);
-    const ext = resultExtensionFromContentType(contentType, outcome.outputUrl);
-    resultPath = `${job.user_id}/${job.id}/result.${ext}`;
-    const { error: uploadError } = await admin.storage.from(PHOTOS_BUCKET).upload(resultPath, bytes, {
-      contentType: contentType ?? "image/jpeg",
-      upsert: true,
+    // Shared completion (./complete.ts): upload under a per-attempt key, flip
+    // terminal through the guarded markJobSucceeded (which deletes the source —
+    // 24h retention), and delete only this attempt's own object when the row was
+    // already terminal. On `indeterminate` the helper keeps the object and
+    // reports its key: a write that threw may still commit, so nothing here may
+    // delete it or fail the row.
+    const completion = await completeJobWithResult(completeDeps(admin), job, {
+      bytes,
+      contentType,
+      sourceUrlForExt: outcome.outputUrl,
+      replicatePredictionId: payload.id,
     });
-    if (uploadError) {
-      throw new Error(`failed to upload result to ${resultPath}: ${uploadError.message}`);
-    }
-    // Flip terminal + delete the source (24h-retention enforcement) via the
-    // shared guarded helper — the same writer the app uses, no inline status
-    // update. `markJobSucceeded` is guarded on `status = processing` (F9), so a
-    // `false` return means the client watchdog (or a retry) terminalized the row
-    // mid-callback: the result we just uploaded would orphan, so delete it (F5).
-    const flipped = await markJobSucceeded(admin, { jobId, resultPath, replicatePredictionId: payload.id });
-    if (!flipped) {
-      await deleteJobResult(admin, resultPath);
+    if (completion.outcome === "row_already_terminal") {
       return jsonResponse(200, { jobId, status: "ignored", reason: "row_already_terminal" });
     }
-    return jsonResponse(200, { jobId, status: "succeeded", resultPath });
+    if (completion.outcome === "indeterminate") {
+      // 200 so Replicate does not redeliver: a retry would upload a second copy
+      // while the first write may still commit.
+      return jsonResponse(200, { jobId, status: "indeterminate" });
+    }
+    return jsonResponse(200, { jobId, status: "succeeded", resultPath: completion.resultPath });
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
     // Surface the callback-path failure to Sentry first (captured even if the
-    // cleanup/markJobFailed below throws). jobId is a UUID (not PII). flush before
+    // markJobFailed below throws). jobId is a UUID (not PII). flush before
     // returning: the edge isolate can be frozen right after the response, dropping
     // the async transport send.
     Sentry.captureException(err, { tags: { route: "enhance.callback" }, extra: { jobId } });
     await Sentry.flush(2000);
-    // If the result was already uploaded before the throw, delete it so it never
-    // orphans (F5). The source is handled by the now-guarded markJobFailed below.
-    if (resultPath) {
-      await deleteJobResult(admin, resultPath);
-    }
+    // No result cleanup here (review F3/F11): an upload error left no object, and
+    // every later outcome — including an uncertain success write — is decided by
+    // completeJobWithResult, which never deletes a result that may have won. The
+    // source is handled by the guarded markJobFailed below.
     // Record the failure on the row (the client's source of truth), then still
     // 200 so Replicate stops retrying a deterministic processing error (e.g. a
     // dead output URL). Best-effort: a failed markJobFailed is swallowed.
@@ -646,12 +543,13 @@ async function handleReap(req: Request): Promise<Response> {
 
 // User-initiated hard-cancel (change `cloud-job-cancel`). The Astro cancel route
 // has already flipped the job terminal + deleted its source under the service
-// role; this route stops the paid Replicate compute — the token lives ONLY here.
+// role; this route stops the paid provider compute — the token lives ONLY here.
 // Authenticated with the same shared DB-webhook bearer as /start + /reap (the
 // Worker is the trusted internal caller; it enforced ownership before proxying).
-// Reading the row's prediction id + calling Replicate's cancel is best-effort: a
-// null id (job canceled while still `queued`, before /start created a prediction)
-// or a missing token is a 200 no-op — the row is already terminal regardless.
+// The job's path provider decides how (change `cloud-ai-provider-seam`), and
+// every outcome is best-effort, a 200 — the row is already terminal regardless:
+// a provider without `cancel` (sync: no remote job), a null prediction id (job
+// canceled while still `queued`) or a missing token → `{canceled:false}`.
 // Deliberately NOT gated on CLOUD_PIPELINE_ENABLED (like /reap): a cancel must
 // work even when the pipeline is paused.
 async function handleCancel(req: Request): Promise<Response> {
@@ -675,24 +573,47 @@ async function handleCancel(req: Request): Promise<Response> {
     return jsonResponse(400, { error: { code: "invalid_body", message: "body must be valid JSON" } });
   }
 
-  const replicateToken = Deno.env.get("REPLICATE_API_TOKEN");
-  if (!replicateToken) {
-    // No token configured → nothing to cancel provider-side; row already terminal.
+  const admin = buildAdminClient();
+  // Not time-critical, so the read gets a generous deadline rather than /start's 1.5 s.
+  const found = await readJobWithProvider(admin, jobId, AbortSignal.timeout(OUTPUT_FETCH_TIMEOUT_MS));
+  if (!found) {
     return jsonResponse(200, { canceled: false });
   }
-
-  const admin = buildAdminClient();
-  const job = await getJobById(admin, jobId);
-  const predictionId = job?.replicate_prediction_id ?? null;
+  const provider = PROVIDERS[found.provider];
+  if (!provider?.cancel) {
+    console.warn(
+      `enhance/cancel: job ${jobId} runs on provider '${found.provider}', which has no remote job to stop ` +
+        `(${provider ? "a synchronous call" : "not in this function's registry"}); nothing canceled provider-side`,
+    );
+    return jsonResponse(200, { canceled: false });
+  }
+  const predictionId = found.job.replicate_prediction_id;
   if (!predictionId) {
     // Canceled before /start created a prediction (still `queued`), or already
     // cleaned — nothing to cancel provider-side.
     return jsonResponse(200, { canceled: false });
   }
 
-  // Best-effort: cancelReplicatePrediction swallows + Sentry-captures its own
-  // failures, so a provider error still returns 200 (the row is terminal anyway).
-  await cancelReplicatePrediction(replicateToken, predictionId);
+  // Best-effort: a provider error still returns 200 (the row is terminal anyway),
+  // but it is logged and sent to Sentry, because the remote job keeps billing.
+  try {
+    const result = await provider.cancel(predictionId, providerDeps());
+    if (result === "no_token") {
+      console.warn(
+        `enhance/cancel: no provider token configured — prediction ${predictionId} of job ${jobId} was NOT ` +
+          `stopped and keeps billing until it finishes`,
+      );
+      return jsonResponse(200, { canceled: false });
+    }
+  } catch (err) {
+    const message = err instanceof Error ? err.message : String(err);
+    console.warn(`enhance/cancel: failed to cancel prediction ${predictionId}: ${message}`);
+    Sentry.captureException(err, {
+      tags: { route: "enhance.cancel", operation: "prediction.cancel" },
+      extra: { predictionId, jobId },
+    });
+    await Sentry.flush(2000);
+  }
   return jsonResponse(200, { canceled: true });
 }
 

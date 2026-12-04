@@ -241,6 +241,8 @@ interface CloudProvider {
 
 The `replicate` provider wraps today's Bread body, `createPredictionWithBurstRetry`, `classifyStartFailure` and `cancelReplicatePrediction`. Network calls go through injected `fetch` and `sleep`, as in `replicate-create.ts`.
 
+(owner decision 2026-12-04) The interface gains an optional pre-claim hook, because a provider's own checks (Replicate: token present, HTTPS callback) must run before the claim yet are provider-specific: `prepare?(job, deps): Promise<P>` runs before the claim, and `start(job, deps, prepared: P)` receives its result. A `prepare` failure uses the queued-only failure write and releases the slot. The Sunburst provider implements the same hook for its key.
+
 #### 2. Shared completion
 
 **File**: `supabase/functions/enhance/complete.ts`
@@ -462,11 +464,11 @@ The partial index is re-created with the same shape and is still used by admissi
 
 #### Automated
 
-- [ ] 3.1 Deno type check over the function
-- [ ] 3.2 Deno tests pass, including the new core and completion tests
-- [ ] 3.3 Vitest suites unchanged and green
-- [ ] 3.4 Bread regression in the browser on the stubbed pipeline
-- [ ] 3.5 Types and lint
+- [x] 3.1 Deno type check over the function
+- [x] 3.2 Deno tests pass, including the new core and completion tests
+- [x] 3.3 Vitest suites unchanged and green
+- [x] 3.4 Bread regression in the browser on the stubbed pipeline
+- [x] 3.5 Types and lint
 
 #### Manual
 

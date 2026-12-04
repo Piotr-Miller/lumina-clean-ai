@@ -1,0 +1,412 @@
+/**
+ * start-core.test.ts — the body of `/start` (change `cloud-ai-provider-seam`).
+ *
+ * The invariants under test:
+ * - the claim, which sets the counted-job marker, comes after every check that
+ *   may fail without billing, and before the billable call;
+ * - failures before the claim use the queued-only write, failures after it the
+ *   processing-only write (review F12);
+ * - a sync provider answers 202 before any slow work (review F1), from ONE
+ *   bounded read that also chose the mode (review F8, re-review 2 F16);
+ * - an async prediction the row never recorded is cancelled by its id (F2).
+ *
+ * A fake `jobs` row stands in for the database; providers are fakes, except
+ * where the real `replicateProvider` is driven through an injected `fetch`.
+ */
+import { assert, assertEquals } from "jsr:@std/assert@^1.0.8";
+import type { MarkJobFailedCommand, PhotoJob, RecordJobPredictionCommand } from "@/types";
+import { BREAD_VERSION } from "../../../src/lib/services/bread.ts";
+import type { CompletionInput } from "./complete.ts";
+import { type CloudProvider, type ProviderDeps, type ProviderStartDeps, replicateProvider } from "./providers.ts";
+import { LOOKUP_TIMEOUT_MS, runStart, type StartCoreDeps } from "./start-core.ts";
+
+const JOB_ID = "job-1";
+
+function makeJob(status: PhotoJob["status"] = "queued"): PhotoJob {
+  return {
+    id: JOB_ID,
+    user_id: "user-1",
+    status,
+    source_path: "user-1/job-1/source.jpg",
+    result_path: null,
+    replicate_prediction_id: null,
+    model_version: null,
+    gamma: null,
+    strength: null,
+    error_code: null,
+    error_message: null,
+    path_id: "bread",
+    est_cost_usd: 0,
+    provider_called_at: null,
+    created_at: "2026-12-04T00:00:00Z",
+    updated_at: "2026-12-04T00:00:00Z",
+    completed_at: null,
+  } as PhotoJob;
+}
+
+/** A provider fake that records what reached it. */
+function fakeProvider(
+  id: string,
+  mode: "async" | "sync",
+  behaviour: { startError?: Error; prepareError?: Error } = {},
+) {
+  const seen = { prepared: 0, started: [] as { job: PhotoJob; deps: ProviderStartDeps }[], canceled: [] as string[] };
+  const provider: CloudProvider<string> = {
+    id,
+    mode,
+    prepare: () => {
+      seen.prepared++;
+      return behaviour.prepareError ? Promise.reject(behaviour.prepareError) : Promise.resolve("prepared");
+    },
+    start: (job, deps, prepared) => {
+      assertEquals(prepared, "prepared");
+      seen.started.push({ job, deps });
+      if (behaviour.startError) return Promise.reject(behaviour.startError);
+      return Promise.resolve(
+        mode === "async"
+          ? { kind: "async", predictionId: "pred-1", modelVersion: "v1" }
+          : { kind: "sync", bytes: new Uint8Array([9]), contentType: "image/png" },
+      );
+    },
+    cancel: (predictionId) => {
+      seen.canceled.push(predictionId);
+      return Promise.resolve("canceled");
+    },
+  };
+  return { provider: provider as CloudProvider, seen };
+}
+
+function harness(
+  opts: { provider?: string; registry?: Record<string, CloudProvider>; status?: PhotoJob["status"] } = {},
+) {
+  const row = { status: opts.status ?? ("queued" as PhotoJob["status"]), sourceDeleted: false, marker: false };
+  const calls = {
+    reads: 0,
+    timeouts: [] as number[],
+    signs: 0,
+    claims: 0,
+    recorded: [] as RecordJobPredictionCommand[],
+    failed: [] as MarkJobFailedCommand[],
+    completed: [] as CompletionInput[],
+    exceptions: [] as { err: unknown; operation: string }[],
+    messages: [] as string[],
+    warnings: [] as string[],
+    flushes: 0,
+    tasks: [] as Promise<unknown>[],
+  };
+  const controller = new AbortController();
+  const providerDeps: ProviderDeps = {
+    fetch: () => Promise.reject(new Error("no network in tests")),
+    sleep: () => Promise.resolve(),
+    env: () => undefined,
+    callbackUrl: (jobId) => `https://fn.example/callback?jobId=${jobId}`,
+    warn: (m) => calls.warnings.push(m),
+  };
+  const deps: StartCoreDeps = {
+    readJob: () => {
+      calls.reads++;
+      return Promise.resolve({ job: makeJob(row.status), provider: opts.provider ?? "fake-async" });
+    },
+    timeoutSignal: (ms) => {
+      calls.timeouts.push(ms);
+      return controller.signal;
+    },
+    registry: opts.registry ?? {},
+    providerDeps,
+    signSource: () => {
+      calls.signs++;
+      return Promise.resolve("https://signed.example/source.jpg");
+    },
+    claim: () => {
+      calls.claims++;
+      if (row.status !== "queued") return Promise.resolve(null);
+      row.status = "processing";
+      row.marker = true;
+      return Promise.resolve(makeJob("processing"));
+    },
+    recordPrediction: (cmd) => {
+      calls.recorded.push(cmd);
+      return Promise.resolve(row.status === "processing");
+    },
+    markFailed: (cmd) => {
+      calls.failed.push(cmd);
+      const from = cmd.fromStatus ? [cmd.fromStatus] : ["queued", "processing"];
+      if (!from.includes(row.status)) return Promise.resolve(false);
+      row.status = "failed";
+      row.sourceDeleted = true;
+      return Promise.resolve(true);
+    },
+    complete: (_job, input) => {
+      calls.completed.push(input);
+      if (row.status !== "processing") return Promise.resolve({ outcome: "row_already_terminal", resultPath: "k" });
+      row.status = "succeeded";
+      return Promise.resolve({ outcome: "succeeded", resultPath: "user-1/job-1/result.a.png" });
+    },
+    waitUntil: (task) => calls.tasks.push(task),
+    captureException: (err, { operation }) => calls.exceptions.push({ err, operation }),
+    captureMessage: (m) => calls.messages.push(m),
+    flush: () => {
+      calls.flushes++;
+      return Promise.resolve();
+    },
+  };
+  return { deps, row, calls, controller, providerDeps };
+}
+
+/** A fetch stub for the real Replicate provider. */
+function replicateFetch(...responses: (() => Response)[]) {
+  const urls: string[] = [];
+  let i = 0;
+  const fetchImpl = ((url: string | URL | Request) => {
+    urls.push(String(url));
+    return Promise.resolve(responses[Math.min(i++, responses.length - 1)]());
+  }) as typeof fetch;
+  return { fetchImpl, urls };
+}
+
+/** `token: null` = no REPLICATE_API_TOKEN configured. */
+function withReplicate(h: ReturnType<typeof harness>, fetchImpl: typeof fetch, token: string | null = "r8-token") {
+  h.deps.registry = { replicate: replicateProvider as CloudProvider };
+  h.deps.providerDeps.fetch = fetchImpl;
+  h.deps.providerDeps.env = (name) => (name === "REPLICATE_API_TOKEN" ? (token ?? undefined) : undefined);
+}
+
+// --- async --------------------------------------------------------------
+
+Deno.test("async success records the id and returns 200 (real Replicate provider)", async () => {
+  const h = harness({ provider: "replicate" });
+  const f = replicateFetch(() => new Response(JSON.stringify({ id: "pred-9" }), { status: 201 }));
+  withReplicate(h, f.fetchImpl);
+  const res = await runStart(JOB_ID, h.deps);
+  assertEquals(res.status, 200);
+  assertEquals(res.body, { jobId: JOB_ID, predictionId: "pred-9", status: "processing" });
+  assertEquals(h.calls.recorded, [{ jobId: JOB_ID, replicatePredictionId: "pred-9", modelVersion: BREAD_VERSION }]);
+  assertEquals(h.calls.failed, []);
+  assert(h.row.marker);
+});
+
+Deno.test("async 429 is classified provider_rate_limited, after the claim, and still counts", async () => {
+  const h = harness({ provider: "replicate" });
+  const f = replicateFetch(() => new Response("slow down", { status: 429 }));
+  withReplicate(h, f.fetchImpl);
+  const res = await runStart(JOB_ID, h.deps);
+  assertEquals(res.status, 500);
+  assertEquals((res.body.error as { code: string }).code, "provider_rate_limited");
+  assertEquals(h.calls.claims, 1);
+  assert(h.row.marker, "the claim set the marker, so the failed job counts");
+  assertEquals(h.calls.failed.length, 1);
+  assertEquals(h.calls.failed[0].errorCode, "provider_rate_limited");
+  assertEquals(h.calls.failed[0].fromStatus, "processing");
+  assertEquals(h.row.status, "failed");
+});
+
+Deno.test("a missing Replicate token fails in prepare, before the claim, and releases the slot", async () => {
+  const h = harness({ provider: "replicate" });
+  withReplicate(h, replicateFetch().fetchImpl, null);
+  const res = await runStart(JOB_ID, h.deps);
+  assertEquals(res.status, 500);
+  assertEquals(h.calls.claims, 0);
+  assertEquals(h.calls.signs, 0);
+  assertEquals(h.row.marker, false);
+  assertEquals(h.calls.failed[0].fromStatus, "queued");
+  assertEquals(h.calls.failed[0].errorCode, "start_failed");
+});
+
+Deno.test("a non-HTTPS callback fails in prepare unless the local opt-in is set", async () => {
+  const h = harness({ provider: "replicate" });
+  withReplicate(h, replicateFetch().fetchImpl);
+  h.deps.providerDeps.callbackUrl = () => "http://host.docker.internal:54321/callback";
+  const res = await runStart(JOB_ID, h.deps);
+  assertEquals(res.status, 500);
+  assertEquals(h.calls.claims, 0);
+  assertEquals(h.calls.failed[0].fromStatus, "queued");
+});
+
+Deno.test("async: recording returns false → cancel receives the returned id (review F2)", async () => {
+  const { provider, seen } = fakeProvider("fake-async", "async");
+  const h = harness({ registry: { "fake-async": provider } });
+  h.deps.recordPrediction = (cmd) => {
+    h.calls.recorded.push(cmd);
+    return Promise.resolve(false);
+  };
+  const res = await runStart(JOB_ID, h.deps);
+  assertEquals(res.status, 500);
+  assertEquals(seen.canceled, ["pred-1"]);
+  assertEquals(h.calls.failed[0].fromStatus, "processing");
+});
+
+Deno.test("async: recording throws → cancel receives the returned id (review F2)", async () => {
+  const { provider, seen } = fakeProvider("fake-async", "async");
+  const h = harness({ registry: { "fake-async": provider } });
+  h.deps.recordPrediction = () => Promise.reject(new Error("db down"));
+  const res = await runStart(JOB_ID, h.deps);
+  assertEquals(res.status, 500);
+  assertEquals(seen.canceled, ["pred-1"]);
+});
+
+// --- sync ---------------------------------------------------------------
+
+Deno.test("sync success completes in the task and returns 202 before the task ends", async () => {
+  const { provider, seen } = fakeProvider("fake-sync", "sync");
+  const h = harness({ provider: "fake-sync", registry: { "fake-sync": provider } });
+  const res = await runStart(JOB_ID, h.deps);
+  assertEquals(res.status, 202);
+  assertEquals(h.calls.tasks.length, 1);
+  assertEquals(h.calls.completed.length, 0, "completion must not run before the response");
+  await h.calls.tasks[0];
+  assertEquals(seen.started.length, 1);
+  assertEquals(seen.started[0].deps.sourceUrl, "https://signed.example/source.jpg");
+  assertEquals(h.calls.completed.length, 1);
+  assertEquals(h.calls.completed[0].contentType, "image/png");
+  assertEquals(h.row.status, "succeeded");
+});
+
+Deno.test(
+  "sync: the response is 202 while signing still retries, and the claim happens inside the task (review F1)",
+  async () => {
+    const { provider } = fakeProvider("fake-sync", "sync");
+    const h = harness({ provider: "fake-sync", registry: { "fake-sync": provider } });
+    let finishSigning!: (url: string) => void;
+    h.deps.signSource = () => {
+      h.calls.signs++;
+      return new Promise((resolve) => (finishSigning = resolve));
+    };
+    const res = await runStart(JOB_ID, h.deps);
+    assertEquals(res.status, 202);
+    assertEquals(h.calls.claims, 0, "nothing is claimed before the response");
+    finishSigning("https://signed.example/late.jpg");
+    await h.calls.tasks[0];
+    assertEquals(h.calls.claims, 1);
+    assertEquals(h.row.status, "succeeded");
+  },
+);
+
+Deno.test("a sync provider error marks the job failed and still counts, because it was claimed", async () => {
+  const { provider } = fakeProvider("fake-sync", "sync", { startError: new Error("model exploded") });
+  const h = harness({ provider: "fake-sync", registry: { "fake-sync": provider } });
+  const res = await runStart(JOB_ID, h.deps);
+  assertEquals(res.status, 202);
+  await h.calls.tasks[0];
+  assert(h.row.marker);
+  assertEquals(h.row.status, "failed");
+  assertEquals(h.calls.failed, [
+    { jobId: JOB_ID, errorCode: "start_failed", errorMessage: "model exploded", fromStatus: "processing" },
+  ]);
+  assert(h.calls.exceptions.some((e) => e.operation === "start.provider"));
+  assert(h.calls.flushes >= 1, "the task flushes Sentry before it ends");
+});
+
+Deno.test("the sync task never repeats the lookup", async () => {
+  const { provider } = fakeProvider("fake-sync", "sync");
+  const h = harness({ provider: "fake-sync", registry: { "fake-sync": provider } });
+  await runStart(JOB_ID, h.deps);
+  await h.calls.tasks[0];
+  assertEquals(h.calls.reads, 1);
+});
+
+// --- mode, races, lookup -------------------------------------------------
+
+Deno.test("the mode comes from the bounded read; async still answers 200 after awaiting (review F8)", async () => {
+  const asyncFake = fakeProvider("fake-async", "async");
+  const syncFake = fakeProvider("fake-sync", "sync");
+  const registry = { "fake-async": asyncFake.provider, "fake-sync": syncFake.provider };
+
+  const a = harness({ provider: "fake-async", registry });
+  const ra = await runStart(JOB_ID, a.deps);
+  assertEquals(ra.status, 200);
+  assertEquals(asyncFake.seen.started.length, 1, "async awaited the call before answering");
+  assertEquals(a.calls.tasks.length, 0);
+
+  const s = harness({ provider: "fake-sync", registry });
+  const rs = await runStart(JOB_ID, s.deps);
+  assertEquals(rs.status, 202);
+  assertEquals(s.calls.tasks.length, 1);
+});
+
+Deno.test("a lost claim race is skipped: no call, no failure write", async () => {
+  const { provider, seen } = fakeProvider("fake-async", "async");
+  const h = harness({ registry: { "fake-async": provider } });
+  h.deps.claim = () => Promise.resolve(null);
+  const res = await runStart(JOB_ID, h.deps);
+  assertEquals(res, { status: 200, body: { skipped: "already_claimed_or_terminal" } });
+  assertEquals(seen.started.length, 0);
+  assertEquals(h.calls.failed, []);
+});
+
+Deno.test(
+  "a duplicate that fails preparation leaves its peer's processing row and source untouched (review F12)",
+  async () => {
+    const { provider } = fakeProvider("fake-async", "async");
+    const h = harness({ registry: { "fake-async": provider } });
+    h.deps.signSource = () => {
+      // The peer invocation claims the job while this one is still signing.
+      h.row.status = "processing";
+      h.row.marker = true;
+      return Promise.reject(new Error("Object not found"));
+    };
+    const res = await runStart(JOB_ID, h.deps);
+    assertEquals(res.status, 500);
+    assertEquals(h.calls.failed[0].fromStatus, "queued");
+    assertEquals(h.row.status, "processing");
+    assertEquals(h.row.sourceDeleted, false);
+  },
+);
+
+Deno.test(
+  "the bounded read times out at 1500 ms → no claim, one queued-only failure write, 503 (re-review 2, F16)",
+  async () => {
+    const { provider } = fakeProvider("fake-sync", "sync");
+    const h = harness({ provider: "fake-sync", registry: { "fake-sync": provider } });
+    h.deps.readJob = () => {
+      h.calls.reads++;
+      h.controller.abort(); // the deadline fires while the read is in flight
+      return new Promise(() => {}); // a reader that ignores the signal
+    };
+    const res = await runStart(JOB_ID, h.deps);
+    assertEquals(LOOKUP_TIMEOUT_MS, 1500);
+    assertEquals(h.calls.timeouts, [1500]);
+    assertEquals(res.status, 503);
+    assertEquals((res.body.error as { code: string }).code, "lookup_unavailable");
+    assertEquals(h.calls.claims, 0);
+    assertEquals(h.calls.failed.length, 1);
+    assertEquals(h.calls.failed[0].fromStatus, "queued");
+    assertEquals(h.calls.tasks.length, 0);
+  },
+);
+
+Deno.test("a read error is handled like a timeout", async () => {
+  const h = harness();
+  h.deps.readJob = () => Promise.reject(new Error("connection refused"));
+  const res = await runStart(JOB_ID, h.deps);
+  assertEquals(res.status, 503);
+  assertEquals(h.calls.failed[0].fromStatus, "queued");
+});
+
+Deno.test("an unknown provider fails with a message naming it", async () => {
+  const h = harness({ provider: "openai", registry: {} });
+  const res = await runStart(JOB_ID, h.deps);
+  assertEquals(res.status, 500);
+  const failure = h.calls.failed[0];
+  assertEquals(failure.fromStatus, "queued");
+  assertEquals(failure.errorCode, "start_failed");
+  assert(failure.errorMessage.includes("'openai'"), failure.errorMessage);
+  assert(h.calls.messages.some((m) => m.includes("'openai'")));
+  assertEquals(h.calls.claims, 0);
+});
+
+Deno.test("a not-queued job is skipped", async () => {
+  const { provider, seen } = fakeProvider("fake-async", "async");
+  const h = harness({ registry: { "fake-async": provider }, status: "processing" });
+  const res = await runStart(JOB_ID, h.deps);
+  assertEquals(res, { status: 200, body: { skipped: "already_claimed_or_terminal" } });
+  assertEquals(seen.prepared, 0);
+  assertEquals(h.calls.claims, 0);
+});
+
+Deno.test("a missing job answers 404", async () => {
+  const h = harness();
+  h.deps.readJob = () => Promise.resolve(null);
+  const res = await runStart(JOB_ID, h.deps);
+  assertEquals(res.status, 404);
+  assertEquals(h.calls.failed, []);
+});
