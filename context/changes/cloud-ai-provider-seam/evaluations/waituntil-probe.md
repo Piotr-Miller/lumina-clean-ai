@@ -26,6 +26,16 @@ The synchronous provider design in Phase 3 depends on a yes.
 | `net.http_post` default | `timeout_milliseconds integer DEFAULT 5000`, read with `pg_get_function_arguments`. The Supabase guide documents 2000 ms, and the hosted default is unverified. The runner therefore overrides the timeout to `2000` explicitly. Production's trigger omits it, so this override is a deliberate probe-only difference (re-review 2, F16). |
 | Call path               | DB container → `http://supabase_kong_10x-astro-starter:8000/functions/v1/waituntil-probe`. This is the same Kong route the trigger uses, with the same `Authorization: Bearer <DB_WEBHOOK_SECRET>` header and a JSON body carrying `jobId`.                                                                                                |
 
+## Type check (criterion 1.2)
+
+Run on 2026-12-04 with Deno 2.9.8 (`~/.deno/bin/deno`), before the probe was deleted. The result was exit 0, and the output ended with `Check supabase/functions/waituntil-probe/index.ts` and no diagnostics:
+
+```bash
+deno check --config supabase/functions/waituntil-probe/deno.json supabase/functions/waituntil-probe/index.ts
+```
+
+The probe carried its own `deno.json`, which mapped `@supabase/supabase-js` to `npm:@supabase/supabase-js@2.99.1` exactly as `enhance/deno.json` does. Without it, `deno check` resolved the bare specifier against the repository's root `node_modules` and failed. The source is not in the repository, because the plan deletes it in the phase commit, so the check cannot be re-run from `de255ec`. The bearer check and the 1500 ms abort are described below. The 1500 ms abort on the real lookup is tested in Phase 3 (impl review phase 1, F3).
+
 ## What the probe did
 
 `supabase/functions/waituntil-probe/index.ts` mirrors the planned sync `/start`. It was deleted in this phase's commit; the runner `scripts/spikes/waituntil-probe.sql` stays.

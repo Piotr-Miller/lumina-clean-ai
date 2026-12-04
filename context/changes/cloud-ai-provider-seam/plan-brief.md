@@ -97,7 +97,7 @@ The trigger posts `/start` with `{jobId}`. The start core branches on the provid
 
 ## Open Risks & Assumptions
 
-- **`waitUntil` behaviour is unproven.** If the probe says NO-GO, the plan returns to `/rune-plan`. The alternatives were a longer pg_net timeout or a separate entry point.
+- **`waitUntil` behaviour is proven locally, not hosted.** 2026-12-04: the local probe recorded **GO** (`evaluations/waituntil-probe.md`), with 202 in 20–48 ms under an explicit 2000 ms pg_net timeout and 10–60 s background tasks completed. On a NO-GO the plan would have returned to `/rune-plan`. The alternatives were a longer pg_net timeout or a separate entry point.
 - **The counting change is visible.** A claimed Bread job that fails on a 429 now uses a slot, which costs headroom under a cap of 3 a day. This was decided deliberately.
 - **Hosted `waitUntil` is only exercised once Sunburst ships.** Until then, the sync path is proven by unit tests and the local probe only.
 
