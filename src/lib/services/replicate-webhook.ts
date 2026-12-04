@@ -214,7 +214,8 @@ const CONTENT_TYPE_EXTENSIONS: Record<string, string> = {
 /**
  * Pick the result object's file extension from the output's Content-Type,
  * falling back to the output URL's extension, then `jpg`. Bread returns a single
- * image URI; the result lands at `{uid}/{jobId}/result.{ext}`.
+ * image URI; the result lands at `{uid}/{jobId}/result.{attemptId}.{ext}` (a
+ * per-attempt key, `supabase/functions/enhance/complete.ts`).
  */
 export function resultExtensionFromContentType(contentType: string | null, outputUrl?: string): string {
   if (contentType) {

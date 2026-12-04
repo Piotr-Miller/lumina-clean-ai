@@ -22,3 +22,6 @@ Predecessor: cloud-ai-paths-admin
 - 2026-12-04: re-confirmed 1.4 — was accepted at de255ec51261015d8178006aefebef9889035e2a; accepted at 7219a37f6b72f77d89b4b0b2bc6bddee23928aa7
 - 2026-12-04: owner decision — Phase 4 sweep widened to code and the old counted-job wording (impl review phase 2 F1); plan.md Phase 4 Contract
 - 2026-12-04: reopened 2.6 — was accepted at 5a70052b33ade7045b26229c2b893bfe3ac5f51b; changed: src/lib/services/photo-job.service.ts (impl review phase 2 F1: sweep doc comment reworded)
+- 2026-12-04: re-confirmed 2.6 — was accepted at 5a70052b33ade7045b26229c2b893bfe3ac5f51b; accepted at 927b48611129c2998a4e69405fc2a8a5613e5671
+- 2026-12-04: owner decision — CloudProvider gains an optional pre-claim `prepare()` hook whose result `start()` receives; plan.md Phase 3 §1 Contract
+- 2026-12-04: reopened 2.6 — was accepted at 927b48611129c2998a4e69405fc2a8a5613e5671; changed: src/lib/services/photo-job.service.ts (phase 3: markJobFailed gains the state-specific `fromStatus` guard, review F12)

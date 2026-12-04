@@ -292,8 +292,8 @@ export async function recordJobPrediction(admin: SupabaseClient, cmd: RecordJobP
 /**
  * Guarded transition to `failed` with an error code/message + `completed_at`,
  * and delete the source object when (and only when) the row actually flips.
- * Only a still-pending row (`queued`/`processing`) transitions; a no-op on an
- * already-terminal row skips the delete. Returns `true` iff a row was flipped
+ * Only a still-pending row (`queued`/`processing`, or just `cmd.fromStatus`
+ * when given) transitions; a no-op on any other row skips the delete. Returns `true` iff a row was flipped
  * (callers may ignore it). Closes the failed-path half of the ≤24h
  * source-retention NFR (S-08).
  *
@@ -309,7 +309,7 @@ export async function markJobFailed(admin: SupabaseClient, cmd: MarkJobFailedCom
       completed_at: new Date().toISOString(),
     })
     .eq("id", cmd.jobId)
-    .in("status", ["queued", "processing"])
+    .in("status", cmd.fromStatus ? [cmd.fromStatus] : ["queued", "processing"])
     .select("id, source_path")) as {
     data: { id: string; source_path: string }[] | null;
     error: { message: string } | null;
