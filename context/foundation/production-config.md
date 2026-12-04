@@ -252,7 +252,9 @@ default 'replicate'`, CHECK `provider in ('replicate')`) and `jobs.provider_call
 (`timestamptz`, nullable, **no backfill**), and re-creates `admit_cloud_job`, `read_cloud_usage`
 and the partial index `jobs_billable_created_at_idx` with the counted-job predicate
 `status <> 'failed' or provider_called_at is not null or replicate_prediction_id is not null`.
-The new Edge Function sets `provider_called_at` in the same UPDATE that claims a job
+A job counts in the UTC day and month of `jobs.created_at` (admission time), never of
+`provider_called_at`: a job admitted before UTC midnight and claimed after it counts in its
+admission day. The new Edge Function sets `provider_called_at` in the same UPDATE that claims a job
 (`queued → processing`), immediately before the first billable provider call. A claimed job that
 then fails therefore counts — a Bread job that fails on a Replicate 429 included — while a failure
 before the claim frees its slot and estimate. The prediction-id clause keeps legacy rows counting.
@@ -297,7 +299,7 @@ would silently stop counting.
 
 - **Provider seam marker (`cloud-ai-provider-seam`)** — apply `20261204120000_provider_seam_marker.sql` with `npx supabase db push --linked` **before** merge, with `CLOUD_DAILY_CAP=0` kept. Steps, read-back and rollback: §7 "Provider seam marker — rollout".
 
-- **Cloud AI caps in the database + admin panel (`cloud-ai-paths-admin`)** — apply both migrations with `npx supabase db push --linked` **before** merge, keep `CLOUD_DAILY_CAP=0`, then `wrangler secret put ADMIN_USER_IDS` after the deploy. Steps and the rollback: §7 "Cloud AI caps in the database + owner admin panel — rollout".
+- ~~**Cloud AI caps in the database + admin panel (`cloud-ai-paths-admin`)**~~ — **DONE 2026-12-03**: both migrations applied to `luminaclean-prod` before the merge, with `CLOUD_DAILY_CAP=0` kept; the full rollout, `ADMIN_USER_IDS` and the live panel included, was accepted in that change's Phase 5 (`context/archive/2026-11-26-cloud-ai-paths-admin/plan.md`, 5.4). Record and rollback: §7 "Cloud AI caps in the database + owner admin panel — rollout". Do not run its `db push` again — the open entry above is the provider-seam migration, with its own preflight.
 
 - ~~**Replicate billing alert (the S-05 backstop)**~~ — **CLOSED 2026-08-26 as NOT AVAILABLE:** the self-service monthly spend limit was deprecated 2025-07-01, so the backstop S-05 promised never existed. Effective replacement already in place: prepaid credit **$19.77** with **auto-reload disabled** = hard ceiling. Full record + its four limits in §7. Optional, not taken: request a spend limit from Replicate support.
 
