@@ -30,7 +30,7 @@ They look similar at a glance and they often show up together, but they come fro
 
 In low light your camera cranks up its sensitivity (ISO) to gather what little light there is. That amplifies the real image _and_ the sensor's background static, and on a small phone sensor the static shows up as noise: fine luminance grain plus blotchy color speckle, most visible in dark, flat areas like a night sky or a shadowed wall.
 
-**Fixable? Yes — within reason.** Denoising averages neighboring pixels to smooth the speckle away. The trade-off is detail: push it too hard and skin, textures, and fine edges start to look waxy. Good denoising is a balance, not a slider you max out. LuminaClean's Local engine does a light in-browser smoothing pass; Cloud AI runs a dedicated night-photo model that separates real detail from noise far more convincingly.
+**Fixable? Yes — within reason.** Denoising averages neighboring pixels to smooth the speckle away. The trade-off is detail: push it too hard and skin, textures, and fine edges start to look waxy. Good denoising is a balance, not a slider you max out. LuminaClean's Local engine does a light in-browser smoothing pass; Cloud AI sends the photo to an AI model on a server for a heavier clean-up — compare its result with your original before you keep it.
 
 ## Underexposure: the photo that's just too dark
 
@@ -76,6 +76,6 @@ Notice the pattern: **darkness and noise are recoverable; lost detail is not.** 
 
 ## Where LuminaClean fits
 
-LuminaClean targets the two fixable problems. The **Local engine** brightens and smooths your photo instantly, right in your browser — nothing is uploaded, and it's free and unlimited. **Cloud AI** sends the photo to a night-photo model that denoises and corrects exposure far more cleanly than a browser can, for the shots worth the extra step.
+LuminaClean targets the two fixable problems. The **Local engine** brightens and smooths your photo instantly, right in your browser — nothing is uploaded, and it's free and unlimited. **Cloud AI** sends the photo to an AI model on a server for a heavier clean-up than a browser can do, for the shots worth the extra step (free account required).
 
 Neither can un-smear a blurred frame — no editor can. But if your photo's real problem is that it's dark and grainy, it's almost certainly salvageable. [Drop it in and see.](/)
