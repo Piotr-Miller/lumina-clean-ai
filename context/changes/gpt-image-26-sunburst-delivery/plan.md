@@ -681,8 +681,8 @@ Hosted checks:
 
 #### Automated
 
-- [ ] 6.1 Formatting passes
-- [ ] 6.2 No stale provider claim remains
+- [x] 6.1 Formatting passes
+- [x] 6.2 No stale provider claim remains
 
 #### Manual
 

@@ -29,6 +29,14 @@ or walk it manually; do not wire it into CI.
 > (`supabase/functions/enhance/index.ts`, `isAllowedOutputUrl`) to an extra
 > non-https origin. It is default-off and verified so (plan Phase 1, criterion
 > 1.5). Prod Worker/Edge secrets must not carry it.
+>
+> ⚠️ **`E2E_OPENAI_BASE_URL` is the same class of seam — NEVER set it in
+> production.** It redirects the Sunburst provider's OpenAI call, with the real
+> `OPENAI_API_KEY`, from `api.openai.com` to a local stub. The provider accepts
+> only an `http:` origin on `localhost`, `127.0.0.1`, `::1` or
+> `host.docker.internal` and fails the job pre-claim otherwise
+> (`supabase/functions/enhance/openai-images.ts`, `resolveOpenAiBaseUrl`), but
+> the seam exists for local/CI stubs alone.
 
 ## What "pass" means
 
@@ -111,6 +119,36 @@ Same two checks, against the deployed function:
   Worker"). Cheapest check: `curl` a server-rendered page and grep the served
   HTML/JS for the `*.supabase.co` ref.
 
+### Sunburst (sync path)
+
+The `sunburst` path (provider `openai`, change `gpt-image-26-sunburst-delivery`)
+has no webhook: `/start` answers 202 and runs download → claim → one
+`/v1/images/edits` call → store inside `waitUntil`, so F1 and F2 do not apply.
+Its config-only failures are a missing or wrong `OPENAI_API_KEY`, a
+`waitUntil` task the hosted runtime kills before it completes (150 s wall clock
+per worker, 120 s OpenAI abort), and an OpenAI spend limit
+(`production-config.md` §8). The PR-gated spec
+`tests/e2e/sunburst-generative-edit.spec.ts` covers the path against a stub
+only. Run these against production, as a maintainer in `ADMIN_USER_IDS`, with
+`sunburst` enabled and active in `/admin/cloud` and both pauses left on (env
+`CLOUD_DAILY_CAP=0`, DB `paused`); record each in the change's
+`evaluations/pilot.md`:
+
+- **(a) Hosted `waitUntil` completes.** A maintainer job gets 202 from `/start`
+  and reaches `succeeded`; the Edge log shows the background task finishing
+  and the provider's usage line (request size, tokens, cost).
+- **(b) The result opens in the app** as the owner: the slider renders without a
+  refresh, with the original visible and the altered-content warning beside
+  Download.
+- **(c) The pause holds for everyone else.** A non-admin account gets 503
+  `cloud_paused`.
+- **(d) A provider failure counts.** Set an invalid `OPENAI_API_KEY` value
+  briefly (OpenAI answers 401, unbilled): the job fails and counts in
+  `public.read_cloud_usage()`. Restore the real key straight after and confirm
+  with `npx supabase secrets list`.
+- **(e) The estimate holds at the largest size.** A 16:9 photo at the maximum
+  request area costs at most $0.21 by its usage line.
+
 ## Related
 
 - Test plan: `context/foundation/test-plan.md` §2 R1, §5 "pre-prod / flip-ON
@@ -118,5 +156,7 @@ Same two checks, against the deployed function:
 - Lessons: the four R1 rules in `context/foundation/lessons.md` (self-signing
   harness; hosted `SUPABASE_URL`; source-URL TTL vs cold boot; async
   fire-and-forget timeout backstop).
+- Sunburst rollout and OpenAI cost controls: `context/foundation/production-config.md`
+  §7 "Sunburst path and maintainer bypass — rollout" and §8.
 - Archived live-run mechanics:
   `context/archive/2026-06-07-cloud-flip-on-revalidation/local-runbook.md`.

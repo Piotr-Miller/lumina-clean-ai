@@ -89,6 +89,6 @@ Everything above, boiled down to a pre-shot checklist:
 
 ## Then fix the rest in LuminaClean
 
-Good capture gets you most of the way; a good editor closes the gap. Once you've got a steady, highlight-safe frame, LuminaClean lifts the shadows and smooths the leftover grain — the **Local engine** instantly in your browser, or **Cloud AI** for a noticeably cleaner result on the shots worth it.
+Good capture gets you most of the way; a good editor closes the gap. Once you've got a steady, highlight-safe frame, LuminaClean lifts the shadows and smooths the leftover grain — the **Local engine** instantly in your browser, or **Cloud AI**, an AI model on a server, for the shots worth the extra step.
 
 And if you want to know exactly which of your night-photo problems an editor can and can't solve, read the companion guide: [What actually ruins night photos — and what's fixable](/guides/what-ruins-night-photos). Then [try it on tonight's shot.](/)

@@ -20,7 +20,7 @@ production — the things that live in Cloudflare, Supabase, Resend, GitHub, and
 > (ordered "do this, then this" wire-up actions per service). This file is the _state record_
 > (the concrete refs/IDs and what's currently set). Use them together.
 
-Last updated: **2026-08-30**.
+Last updated: **2026-12-05**.
 
 ---
 
@@ -56,6 +56,7 @@ Two separate projects (same org `cqbfrshdnawpivbapygc`). The deployed app uses *
   - ⚠️ **`SUPABASE_URL`/`KEY`/`SERVICE_ROLE_KEY` MUST point to `tebdkqpgjjypdethpezo` (prod).** They were initially set in May against the dev project (before prod existed), and the deployed app silently used **dev** until they were **repointed to prod on 2026-06-06**. Build-time `SUPABASE_URL`/`KEY` (GitHub/CI) are separate and do NOT drive runtime. **Verify:** `curl https://luminacleanai.com/ | grep -o '[a-z]\{20\}\.supabase\.co'` must show `tebdkqpgjjypdethpezo`. See `lessons.md` ("A new prod Supabase project does NOT repoint the deployed Worker").
 - **Edge Function secrets (SET 2026-06-08, flip-ON / D.1):** `CLOUD_PIPELINE_ENABLED=true`, `DB_WEBHOOK_SECRET`, `REPLICATE_API_TOKEN`, `REPLICATE_WEBHOOK_SIGNING_SECRET` (= Replicate's **real account** default webhook secret from `GET /v1/webhooks/default/secret`, NOT the local-test value — D.1 finding F1), and **`EDGE_FUNCTION_URL=https://tebdkqpgjjypdethpezo.supabase.co/functions/v1/enhance`** (REQUIRED **as policy**: at D.1 the in-function auto-injected `SUPABASE_URL` was not the public https URL, so without this explicit override `/start` created predictions with no webhook → jobs stalled — D.1 finding F2. On 2026-08-31 the derivation was observed producing a **valid** https callback with the override absent; why it differs from D.1 is unknown, so the override stays required rather than being treated as redundant — see the sub-bullet below). **Since `edge-function-url-hardening` (2026-08-19) this is enforced in code**: `/start` refuses to create a webhook-less prediction and fails the job with a message naming the missing secret, instead of stalling silently. Do NOT set `ALLOW_WEBHOOKLESS_PREDICTION` in production — it restores the old silent-stall behaviour (local/CI-only seam, same class as `E2E_ALLOWED_OUTPUT_ORIGIN`).
   - ⚠️ **Found MISSING and re-set on 2026-08-31** (S-16 Phase 5 pre-flight). `supabase secrets list` showed no `EDGE_FUNCTION_URL` at all, though D.1 had set it at flip-ON. Production nevertheless worked without it: both smoke jobs that day created predictions whose https callback verified, so the `SUPABASE_URL` derivation currently yields a public URL in the hosted runtime. **Why it disappeared is unknown** — a function deploy does not clear custom secrets (every other custom secret kept its June date through the 2026-08-30 deploy), so do not assume the 2026-08-30 deploy did it. Re-set the same day at `10:55:31Z` to the D.1 value as defence in depth. The load-bearing protection is `assertHttpsCallback`, not this secret. **Verified live the same day:** job `06ce207c-59e8-4e1d-9312-8eee2f1530ff` succeeded at 11:07:28Z with the secret set, which matters because setting it _activates_ `toPublicStorageUrl` — a code path that was inert in prod while the secret was missing (`if (!fnUrl) return signedUrl`). Replicate fetched the source through the rewritten signed URL, so the origin swap is an identity in prod, observed rather than reasoned. **The lesson is not "the override is optional" — it is that its presence must be CHECKED, not assumed**, which is why this row now names a verification command: `npx supabase secrets list` must list `EDGE_FUNCTION_URL`.
+- **`OPENAI_API_KEY` (Edge Function secret, change `gpt-image-26-sunburst-delivery`) — NOT SET YET.** The `openai` provider behind the `sunburst` path reads it in its pre-claim `prepare`; a missing key fails the job before the claim, so the slot is freed. The value is the Restricted key of §8, typed by the owner with `npx supabase secrets set OPENAI_API_KEY=…` (rollout step 3 in §7 "Sunburst path and maintainer bypass — rollout"). **Never set `E2E_OPENAI_BASE_URL` here** — it is a local/CI stub seam, same class as `E2E_ALLOWED_OUTPUT_ORIGIN`, and would redirect the call, with the real key, away from `api.openai.com`.
 - **DB-webhook secret/URL:** moved off custom GUCs (hosted denies `ALTER DATABASE SET app.settings.*`) to **Supabase Vault** via migration `20260608120000_jobs_webhook_vault.sql`. Prod Vault holds `edge_function_url` + `db_webhook_secret` (set 2026-06-08). See `deferred-2.4-db-webhook-settings.md` + `cloud-flip-on-revalidation/results.md`.
 - **Retention reaper (`pg_cron`, change `retention-reaper`):** migration `20260614130000_reaper_schedule.sql` schedules an hourly `cron.job` `reaper-hourly` that POSTs the `enhance` `/reap` route. **Zero new prod config** — the tick reuses the SAME `edge_function_url` + `db_webhook_secret` Vault entries above (no new secret). **One-time prod step:** `pg_cron` must be enabled (Dashboard → Integrations → Cron, or the migration's `create extension` if the migration role may create it); the migration self-skips with a NOTICE where `pg_cron` is unavailable. **Verify** the schedule (`select * from cron.job where jobname='reaper-hourly'`) and that the first tick lands (`select * from cron.job_run_details order by start_time desc limit 5`). **Applied + verified live 2026-06-15:** both reaper migrations applied to prod (via Supabase MCP, recorded in `schema_migrations` under the exact repo versions), `pg_cron` enabled, `reaper-hourly` scheduled, and the hourly tick confirmed healthy — every run `succeeded` and `/reap` returns `200 {"swept":0}` (`net._http_response`), 0 lingering `source.*` >23h. Both reaper functions are anon-locked.
 
@@ -298,6 +299,81 @@ works on the new schema, and the old Edge writes the prediction id, which the re
 counts. Do not restore the id-only predicate: a job claimed by new code that failed without an id
 would silently stop counting.
 
+### Sunburst path and maintainer bypass — rollout (change `gpt-image-26-sunburst-delivery`)
+
+**Not applied yet.** The dated rollout, the hosted checks and the pilot are recorded in
+`context/changes/gpt-image-26-sunburst-delivery/evaluations/pilot.md` (Phase 7 of that plan);
+move the outcome here once it is done.
+
+Migration `20261205120000_sunburst_path_and_pilot_bypass.sql`:
+
+- widens the `cloud_paths.provider` CHECK to `provider in ('replicate','openai')`;
+- seeds the `sunburst` path **disabled and inactive** (`provider 'openai'`, estimate `0.2100`,
+  path caps 3/day and 30/month), so applying it changes nothing a user sees;
+- drops the 7-argument `admit_cloud_job` and re-creates it with a trailing
+  `p_bypass_pause boolean default false`, same body, lock key and counted-job predicate. The
+  flag skips the DB `paused` check and nothing else: every cap and budget still applies, and a
+  missing settings row or a non-positive `p_env_cap` still returns `paused`.
+
+**Maintainer pause bypass.** A user whose uuid is in the Worker secret `ADMIN_USER_IDS` passes
+both pauses: `cloud-create-job.handler.ts` skips the `CLOUD_DAILY_CAP=0` early 503 for them (a
+positive env value still caps them) and sends `p_bypass_pause: true`. Everyone else still gets
+503 `cloud_paused`. So `ADMIN_USER_IDS` now grants Cloud submissions under the pause as well as
+the `/admin` panel; keep it to the owner.
+
+It is **backward compatible**: the new argument defaults to `false`, so the deployed Worker's
+7-key call resolves to the new function, unbypassed, and the migration can be applied before
+the merge with no admission window. Create-job now also sends `pathId`, which the new Worker
+passes as `p_path_id`.
+
+1. Confirm the Worker still has `CLOUD_DAILY_CAP=0` and the checkout is linked to
+   `luminaclean-prod` (ref `tebdkqpgjjypdethpezo`, §2).
+2. Run `npx supabase db push --linked --dry-run`; it must list only this migration. Then run
+   `npx supabase db push --linked`, before the merge.
+3. The owner sets `OPENAI_API_KEY` (§2, §8): `npx supabase secrets set OPENAI_API_KEY=…`.
+4. Merge the PR and confirm the `deploy` job succeeded for the merge commit.
+5. In `/admin/cloud`, enable and activate `sunburst`, leaving env `0` and DB `paused` unchanged.
+   Then run the sync-path checks in `cloud-live-smoke.md` § "Sunburst (sync path)".
+
+**Rollback:** deactivate `sunburst` in `/admin/cloud` (no deploy). A code revert needs no
+migration: the reverted Worker's 7-key call gets the default.
+
+---
+
+## 8. OpenAI — cost controls & spend ceiling (Sunburst)
+
+**Set up by the owner on 2026-12-04** in the OpenAI dashboard (change
+`gpt-image-26-sunburst-delivery`, `change.md` second-round decisions). Console-only; there is no
+CLI check.
+
+| Control             | State as set 2026-12-04                                                                                                             |
+| ------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| Project             | `lumina-prod-sunburst`                                                                                                              |
+| Project spend limit | **$10.00/month, "Limit enforced"**; alerts at $5 (50%) and $10 (100%)                                                               |
+| Allowed models      | only `gpt-image-2.6-sunburst`                                                                                                       |
+| API key             | project-scoped **Restricted** key: Model capabilities → Images (`/v1/images`) = Request; everything else None, Moderations included |
+| Org auto-reload     | **OFF** (was ON, $5 → $10, no monthly limit); balance $6.53 that day, about 80 calls at the study's ~$0.08                          |
+
+**The ceiling is the project hard limit, not the prepaid balance.** OpenAI says a prepaid balance
+is not an instantaneous cutoff — usage after $0 can show as a negative balance (help.openai.com
+article 8264644, read 2026-12-04). Prepaid credit with auto-reload off is only the backstop.
+
+**What a limit looks like to the app.** A spend or billing limit returns codes that are not rate
+limits (429 `project_spend_limit_exceeded`, `organization_spend_limit_exceeded`,
+`api_key_spend_limit_exceeded`; `credit_balance_exhausted`, `insufficient_quota`,
+`billing_hard_limit_reached`). The provider maps them to `provider_billing_limit`, shows the user
+"Cloud AI is temporarily unavailable", and sends a Sentry alert at level `error`: every Sunburst
+job fails until the limit is raised. Other 429s are `provider_rate_limited`.
+
+**Admission is still the first bound.** `cloud_paths.est_cost_usd = 0.2100` per Sunburst job
+(the study's highest per-attempt bound), with path caps 3/day and 30/month — $0.63/day and
+$6.30/month estimated, under the $10 project limit. Each OpenAI call writes one structured usage
+line to the Edge log (request size, tokens, cost at the study's rates); there is no per-job
+actual cost in the database, so read it alongside the OpenAI usage page.
+
+**Verify:** OpenAI dashboard → project `lumina-prod-sunburst` → Limits (enforced $10) and
+allowed models; organization Billing → auto-reload off.
+
 ---
 
 ## Credential inventory (names + location, NEVER values)
@@ -310,8 +386,11 @@ would silently stop counting.
 | Supabase publishable key (prod)                      | Worker secret `SUPABASE_KEY` + GitHub secret                          | `sb_publishable_…`, safe to expose                     |
 | Resend API key                                       | Supabase prod SMTP password; Resend dashboard                         | name `supabase-smtp`                                   |
 | Replicate token + webhook secret + DB webhook secret | **set 2026-06-08** — Edge Function secrets + Vault (flip-ON / D.1)    | webhook secret = Replicate's real account default (F1) |
+| OpenAI API key (Sunburst)                            | Edge Function secret `OPENAI_API_KEY` — **not set yet** (§7 rollout)  | Restricted, project `lumina-prod-sunburst` (§8)        |
 
 ## Pending / follow-ups
+
+- **Sunburst path and maintainer bypass (`gpt-image-26-sunburst-delivery`)** — migration `20261205120000_sunburst_path_and_pilot_bypass.sql` **not applied yet**, `OPENAI_API_KEY` **not set yet**. Order, bypass and rollback: §7 "Sunburst path and maintainer bypass — rollout"; the dated record goes in that change's `evaluations/pilot.md`.
 
 - **Provider seam marker (`cloud-ai-provider-seam`)** — migration **applied 2026-12-04** with `CLOUD_DAILY_CAP=0` kept; PR #387 merged and deployed the same day (CI run 47404058667, `deploy` succeeded). Record and read-back: §7 "Provider seam marker — rollout". Do not run its `db push` again.
 

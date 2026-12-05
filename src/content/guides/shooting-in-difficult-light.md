@@ -60,4 +60,4 @@ Notice how many of these sections end the same way: **protect the highlights, re
 
 ## Then rescue the rest in LuminaClean
 
-Good exposure decisions in hard light leave you with a frame that's a touch dark and a touch noisy — the _easy_ problem. LuminaClean lifts the shadows and smooths the grain: the Local engine instantly in your browser, or Cloud AI for a cleaner result on the shots worth it. [Bring your trickiest frame](/) and see how much comes back.
+Good exposure decisions in hard light leave you with a frame that's a touch dark and a touch noisy — the _easy_ problem. LuminaClean lifts the shadows and smooths the grain: the Local engine instantly in your browser, or Cloud AI, an AI model on a server, for the shots worth the extra step. [Bring your trickiest frame](/) and see how much comes back.
