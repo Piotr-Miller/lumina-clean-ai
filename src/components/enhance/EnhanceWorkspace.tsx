@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from "react";
 import { CircleAlert, CloudUpload, RotateCcw, Sparkles } from "lucide-react";
 import { STRINGS } from "@/lib/enhance-strings";
 import { cancelCloudJob } from "@/lib/services/cloud-cancel.client";
+import { prepareSunburstUpload, type SubmitCloudJobOptions } from "@/lib/services/cloud-upload.client";
+import type { ActiveCloudPath } from "@/types";
 import type { BreadParams, EngineId, LocalParams, LumaStats } from "@/lib/engines/types";
 import { PARAM_RANGES, recommendParams } from "@/lib/engines/auto-params";
 import { sampleImageLuma } from "@/lib/engines/auto-params.client";
@@ -9,7 +11,7 @@ import { flattenToRgbJpeg } from "@/lib/engines/canvas-helpers";
 import { Button } from "@/components/ui/button";
 import { useBeforeUnloadWarning } from "@/components/hooks/useBeforeUnloadWarning";
 import { useCloudJob } from "@/components/hooks/useCloudJob";
-import { shouldCancelInFlight } from "@/components/hooks/cloud-job-decisions";
+import { isCloudUnavailable, shouldCancelInFlight } from "@/components/hooks/cloud-job-decisions";
 import { useCloudSubmit } from "@/components/hooks/useCloudSubmit";
 import { useDebouncedValue } from "@/components/hooks/useDebouncedValue";
 import { useLocalEnhance } from "@/components/hooks/useLocalEnhance";
@@ -21,6 +23,7 @@ import { EngineToggle } from "./EngineToggle";
 import { ImageUploader } from "./ImageUploader";
 import { ParameterPanel } from "./ParameterPanel";
 import { withOverride, type BreadParamKey, type LocalParamKey, type ParamKey } from "./param-panel-helpers";
+import { cn } from "@/lib/utils";
 
 interface EnhanceWorkspaceProps {
   /** Whether the current visitor has a session. Drives the Cloud sign-in gate. */
@@ -33,6 +36,12 @@ interface EnhanceWorkspaceProps {
   accessToken: string | null;
   /** Server-resolved chroma post-pass flag (runtime secret); gates the cloud-result post-pass. */
   chromaEnabled: boolean;
+  /**
+   * The active Cloud AI path the server read for this render (change
+   * `gpt-image-26-sunburst-delivery`); its id is sent as create-job's `pathId`.
+   * `null`: no path is active, or the read failed — Cloud AI shows as unavailable.
+   */
+  activeCloudPath: ActiveCloudPath | null;
 }
 
 /** Spinner tints (kit): cyan-tipped on dark surfaces, void-dark inside the light beam primary. */
@@ -82,6 +91,7 @@ export default function EnhanceWorkspace({
   supabaseAnonKey,
   accessToken,
   chromaEnabled,
+  activeCloudPath,
 }: EnhanceWorkspaceProps) {
   const enhancer = useLocalEnhance();
   const [engine, setEngine] = useState<EngineId>("local");
@@ -111,6 +121,14 @@ export default function EnhanceWorkspace({
   // failure in the cloud error line.
   const [converting, setConverting] = useState(false);
   const [convertError, setConvertError] = useState<string | null>(null);
+
+  // Sunburst path (change `gpt-image-26-sunburst-delivery`). Consent is per
+  // photo: it must be ticked before the first submit of the current photo,
+  // holds for Try again on that photo, and clears on a new photo or Start over.
+  const isSunburst = activeCloudPath?.id === "sunburst";
+  const cloudUnavailable = isCloudUnavailable(activeCloudPath);
+  const [sunburstConsent, setSunburstConsent] = useState(false);
+  const hideParameterPanel = engine === "cloud" && isSunburst;
 
   const localProcessing = enhancer.status === "processing";
   const cloudSubmitting = cloudSubmit.status === "submitting";
@@ -180,10 +198,15 @@ export default function EnhanceWorkspace({
     cloudSubmitRef.current = cloudSubmit.submit;
     breadParamsRef.current = breadParams;
   });
+  // Bread only: the Convert-to-RGB recovery answers Bread's RGBA rejection, and
+  // the Sunburst redraw flattens alpha before upload, so this never fires there.
+  const activePathIdRef = useRef(activeCloudPath?.id ?? null);
   useEffect(() => {
     if (!pendingResubmitRef.current || !sourceFile) return;
     pendingResubmitRef.current = false;
-    void cloudSubmitRef.current(breadParamsRef.current);
+    const pathId = activePathIdRef.current;
+    if (pathId === null) return;
+    void cloudSubmitRef.current({ pathId, params: breadParamsRef.current });
   }, [sourceFile]);
 
   // Params last handed to the engine. Guards the debounce effect from repeating
@@ -243,12 +266,28 @@ export default function EnhanceWorkspace({
   // restore a File/object-URL, so the native prompt is the fix, not recovery.
   useBeforeUnloadWarning(sourceUrl !== null || cloudPhase === "processing");
 
+  /**
+   * The one place a Cloud submit is built: the path the page showed, plus Bread's
+   * params, or Sunburst's EXIF-free redraw and no params. With no active path
+   * (or before consent on Sunburst) it never calls create-job.
+   */
+  function submitCloud() {
+    if (activeCloudPath === null) return;
+    if (isSunburst && !sunburstConsent) return;
+    const options: SubmitCloudJobOptions = isSunburst
+      ? { pathId: activeCloudPath.id, prepare: prepareSunburstUpload }
+      : { pathId: activeCloudPath.id, params: breadParams };
+    void cloudSubmit.submit(options);
+  }
+
   function handleAccepted(file: File, objectUrl: string) {
+    setSunburstConsent(false);
     setSourceFile(file);
     enhancer.onAccepted(file, objectUrl);
   }
 
   function handleReset() {
+    setSunburstConsent(false);
     setSourceFile(null);
     enhancer.reset();
     cloudSubmit.reset();
@@ -329,7 +368,12 @@ export default function EnhanceWorkspace({
   return (
     <div className="mx-auto w-full max-w-5xl">
       <div className="text-center">
-        <EngineToggle engine={engine} onChange={setEngine} disabled={busy} />
+        <EngineToggle
+          engine={engine}
+          onChange={setEngine}
+          disabled={busy}
+          cloudNote={isSunburst ? STRINGS.generative.label : undefined}
+        />
       </div>
 
       {/* Idle: uploader beside the key-visual banner (kit state 01 — the only
@@ -349,7 +393,7 @@ export default function EnhanceWorkspace({
       )}
 
       {sourceUrl && (
-        <div className="grid gap-6 md:grid-cols-[minmax(0,1fr)_320px]">
+        <div className={cn("grid gap-6", !hideParameterPanel && "md:grid-cols-[minmax(0,1fr)_320px]")}>
           <div className="flex flex-col items-center gap-4">
             {/* A ready Local OR Cloud result swaps the preview for the slider; every other
                 state shows the plain preview. The `*ResultReady` flags already narrow the
@@ -429,16 +473,44 @@ export default function EnhanceWorkspace({
               </>
             )}
 
+            {/* CLOUD — signed in, but no active path (or the server couldn't read it):
+                the maintenance copy, and create-job is never called. */}
+            {engine === "cloud" && isAuthenticated && cloudUnavailable && (
+              <div className="flex flex-col items-center gap-3 text-center">
+                <p className="max-w-[60ch] text-sm text-(--lc-dim)">{STRINGS.cloudErrors.cloudUnavailable}</p>
+                <Button type="button" variant="lcquiet" onClick={handleReset}>
+                  {STRINGS.workspace.chooseAnother}
+                </Button>
+              </div>
+            )}
+
+            {/* CLOUD — Sunburst, not yet submitted: the warning and the per-photo consent. */}
+            {engine === "cloud" && isAuthenticated && isSunburst && cloudSubmit.status !== "submitted" && (
+              <div className="flex max-w-[60ch] flex-col items-center gap-3 text-center">
+                <p className="text-xs text-(--lc-dim)">{STRINGS.generative.warning}</p>
+                <label className="flex items-start gap-2 text-left text-sm text-(--lc-ink)">
+                  <input
+                    type="checkbox"
+                    className="mt-0.5 size-4 shrink-0 accent-[#6fe3f2]"
+                    checked={sunburstConsent}
+                    disabled={cloudSubmitting}
+                    onChange={(e) => {
+                      setSunburstConsent(e.target.checked);
+                    }}
+                  />
+                  <span>{STRINGS.generative.consent}</span>
+                </label>
+              </div>
+            )}
+
             {/* CLOUD — signed in, not yet submitted */}
-            {engine === "cloud" && isAuthenticated && cloudSubmit.status !== "submitted" && (
+            {engine === "cloud" && isAuthenticated && !cloudUnavailable && cloudSubmit.status !== "submitted" && (
               <div className="flex flex-wrap justify-center gap-3">
                 <Button
                   type="button"
                   variant="beam"
-                  onClick={() => {
-                    void cloudSubmit.submit(breadParams);
-                  }}
-                  disabled={cloudSubmitting}
+                  onClick={submitCloud}
+                  disabled={cloudSubmitting || (isSunburst && !sunburstConsent)}
                 >
                   {cloudSubmitting ? (
                     <span className="flex items-center gap-2">
@@ -473,6 +545,11 @@ export default function EnhanceWorkspace({
                         {STRINGS.workspace.startOver}
                       </Button>
                     </div>
+                    {/* Sunburst: the generative-edit warning, beside Download (the original
+                        stays in the slider above for comparison). */}
+                    {isSunburst && (
+                      <p className="max-w-[60ch] text-center text-xs text-(--lc-dim)">{STRINGS.generative.warning}</p>
+                    )}
                     {/* S-18: Cloud AI caps its output at 1536px on the long edge, so the paid
                         engine can hand back a fraction of the pixels the free one does. Rendered
                         OUTSIDE BeforeAfterSlider so no frozen accessible name moves, and only
@@ -496,7 +573,9 @@ export default function EnhanceWorkspace({
                   </div>
                 ) : cloudPhase === "failed" ? (
                   <div className="flex flex-wrap justify-center gap-3">
-                    {/* RGBA recovery: flatten alpha → RGB JPEG and re-submit (Phase 2). */}
+                    {/* RGBA recovery: flatten alpha → RGB JPEG and re-submit (Phase 2). Bread
+                        only: it keys off Bread's torch error text, which a Sunburst row never
+                        holds, and the Sunburst redraw already flattened alpha. */}
                     {cloudIsRgbaError && (
                       <Button
                         type="button"
@@ -523,9 +602,7 @@ export default function EnhanceWorkspace({
                       type="button"
                       variant={cloudIsRgbaError ? "lcsecondary" : "beam"}
                       disabled={converting}
-                      onClick={() => {
-                        void cloudSubmit.submit(breadParams);
-                      }}
+                      onClick={submitCloud}
                     >
                       <RotateCcw className="size-4" />
                       {STRINGS.workspace.tryAgain}
@@ -542,7 +619,9 @@ export default function EnhanceWorkspace({
                     </p>
                     {/* Progressive cold-start reassurance — only after the wait looks like a model boot. */}
                     {cloudColdStartHint && (
-                      <p className="text-xs text-(--lc-faint)">{STRINGS.workspace.coldStartHint}</p>
+                      <p className="text-xs text-(--lc-faint)">
+                        {isSunburst ? STRINGS.generative.slowHint : STRINGS.workspace.coldStartHint}
+                      </p>
                     )}
                     {/* Single-job app, no queue: "Start over" mid-processing hard-cancels
                         this run + deletes the uploaded source (change cloud-job-cancel). */}
@@ -559,16 +638,19 @@ export default function EnhanceWorkspace({
 
           {/* Both engines now have a working panel. Local sliders re-render the
               client result (debounced); Bread sliders/Auto only mutate state and
-              ride the next Apply POST — never an on-change request. */}
-          <ParameterPanel
-            engine={engine}
-            params={engine === "local" ? localParams : breadParams}
-            ranges={engine === "local" ? PARAM_RANGES.local : PARAM_RANGES.cloud}
-            auto={{ on: autoOn, onToggle: handleToggleAuto, onRecalculate: applyAuto }}
-            overridden={engine === "local" ? localOverridden : breadOverridden}
-            onChange={handleParamChange}
-            onRestoreAuto={applyAuto}
-          />
+              ride the next Apply POST — never an on-change request. Sunburst takes
+              no parameters, so Cloud on that path has no panel. */}
+          {!hideParameterPanel && (
+            <ParameterPanel
+              engine={engine}
+              params={engine === "local" ? localParams : breadParams}
+              ranges={engine === "local" ? PARAM_RANGES.local : PARAM_RANGES.cloud}
+              auto={{ on: autoOn, onToggle: handleToggleAuto, onRecalculate: applyAuto }}
+              overridden={engine === "local" ? localOverridden : breadOverridden}
+              onChange={handleParamChange}
+              onRestoreAuto={applyAuto}
+            />
+          )}
         </div>
       )}
 

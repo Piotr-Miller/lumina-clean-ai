@@ -218,6 +218,18 @@ export interface CloudPathAdmin {
   updated_by: string | null;
 }
 
+/**
+ * The active Cloud AI path as the enhance page renders it (change
+ * `gpt-image-26-sunburst-delivery`): the one `cloud_paths` row that is
+ * `is_active and enabled`. The page passes `null` when none is, or the read failed.
+ */
+export interface ActiveCloudPath {
+  /** `cloud_paths.id`, sent back as create-job's `pathId`. */
+  id: string;
+  /** `cloud_paths.provider`, e.g. `replicate` or `openai`. */
+  provider: string;
+}
+
 /** Counted jobs and estimated USD in one window (`read_cloud_usage`). */
 export interface CloudUsageWindow {
   jobs: number;
