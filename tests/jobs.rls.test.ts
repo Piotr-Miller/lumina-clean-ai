@@ -1,6 +1,6 @@
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
-import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { createClient as createSupabaseClient, type SupabaseClient } from "@supabase/supabase-js";
 import {
   claimJobForProcessing,
@@ -197,6 +197,27 @@ async function applyPolicy(settings: Record<string, unknown>): Promise<void> {
   await setPath("bread", BREAD_BASELINE);
   await setSettings(settings);
 }
+
+/**
+ * Bread and Sunburst exactly as the migrations left them, read BEFORE the first
+ * policy fixture writes to them: `applyPolicy` rewrites both rows, so a seed
+ * test that read them later would assert the fixture, not the migration
+ * (impl review phase 1, F1). Assumes a stack fresh from `supabase db reset`, or
+ * one this file left behind (its `afterAll` restores the same seed).
+ */
+let migratedPaths: Record<string, unknown>[] = [];
+
+beforeAll(async () => {
+  const { data, error } = await withGatewayRetry(() =>
+    supabaseAdmin
+      .from("cloud_paths")
+      .select("id, label, provider, enabled, is_active, daily_cap, monthly_cap, est_cost_usd::text")
+      .in("id", ["bread", "sunburst"])
+      .order("id"),
+  );
+  if (error) throw new Error(`reading the migrated paths: ${error.message}`);
+  migratedPaths = data;
+});
 
 beforeEach(async () => {
   await applyPolicy(BASELINE_SETTINGS);
@@ -1549,14 +1570,9 @@ describe("Sunburst path and the maintainer pause bypass (admit_cloud_job p_bypas
     expect(bogus.error?.code).toBe("23514");
   });
 
-  it("(b) seeds sunburst disabled and inactive at $0.21, 3/day, 30/month, and Bread stays the active path", async () => {
-    const { data, error } = await supabaseAdmin
-      .from("cloud_paths")
-      .select("id, label, provider, enabled, is_active, daily_cap, monthly_cap, est_cost_usd::text")
-      .in("id", ["bread", "sunburst"])
-      .order("id");
-    expect(error).toBeNull();
-    expect(data).toEqual([
+  it("(b) seeds sunburst disabled and inactive at $0.21, 3/day, 30/month, and Bread stays the active path", () => {
+    // The pre-fixture snapshot: what the migration seeded, not what applyPolicy wrote.
+    expect(migratedPaths).toEqual([
       expect.objectContaining({ id: "bread", provider: "replicate", enabled: true, is_active: true }),
       {
         id: "sunburst",

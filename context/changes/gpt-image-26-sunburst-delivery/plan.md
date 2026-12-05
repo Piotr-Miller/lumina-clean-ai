@@ -610,9 +610,9 @@ Hosted checks:
 
 #### Automated
 
-- [x] 1.1 Migration applies on a fresh local stack
-- [x] 1.2 Integration suite passes, including the new cases
-- [x] 1.3 Type checking passes
+- [x] 1.1 Migration applies on a fresh local stack — e0f5808
+- [x] 1.2 Integration suite passes, including the new cases — e0f5808
+- [x] 1.3 Type checking passes — e0f5808
 
 #### Manual
 
