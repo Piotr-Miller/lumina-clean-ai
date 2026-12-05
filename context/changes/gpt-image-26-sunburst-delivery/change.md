@@ -48,3 +48,5 @@ Predecessor: cloud-ai-provider-seam (`context/archive/2026-12-03-cloud-ai-provid
   - **Plan decisions confirmed (F10).** Admins in `ADMIN_USER_IDS` pass the env `CLOUD_DAILY_CAP=0` kill-switch as well as the DB pause; every cap and budget still applies to them. Consent holds across Try again on the same photo and clears on a new photo or Start over.
   - **Spend-limit codes (F3).** OpenAI's spend-limits guide documents 429 `project_spend_limit_exceeded` and `organization_spend_limit_exceeded`, and its rate-limits guide treats `insufficient_quota` and `billing_hard_limit_reached` as permanent (read via Context7, 2026-12-04). All map to `provider_billing_limit`, which also sends a dedicated Sentry alert.
   - **Pilot cap plan (F8).** The pilot runs at the seeded 3 jobs/day. A temporary raise in `/admin/cloud`, if the owner makes one, is recorded in `evaluations/pilot.md` together with its restore.
+
+- 2026-12-05: owner decision — Phase 2 threads the required `pathId` through `submitCloudJob` with a temporary `"bread"` constant in `useCloudSubmit` until Phase 4 wires the prop, so typecheck and Bread stay green between phases; plan.md Phase 2 § 2a.

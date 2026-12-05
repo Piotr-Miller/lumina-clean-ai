@@ -202,6 +202,14 @@ Create-job carries the path the user saw, and a maintainer passes both pause gat
 - Non-admins are unchanged. Remove the stale comment "only one path (Bread) exists today".
 - A zod failure on `pathId` returns 400 `invalid_body` with "This page is out of date. Reload it and try again.", not the `fileExtension` text (`cloud-create-job.handler.ts:131`).
 
+#### 2a. Client threading until Phase 4 (owner decision 2026-12-05)
+
+**Files**: `src/lib/services/cloud-upload.client.ts`, `src/components/hooks/useCloudSubmit.ts`, `tests/cloud-upload.client.test.ts`, `tests/photo-job.service.test.ts`, `tests/jobs.rls.test.ts`
+
+**Intent**: A required `pathId` breaks `deriveRequest`'s type and would make every Cloud submit a 400 until Phase 4. Thread it through now so every gate stays green and Bread behaves as before.
+
+**Contract**: `submitCloudJob(file, {pathId, params?, prepare?})` sends `pathId` in the create-job body. `useCloudSubmit` passes a clearly marked temporary `"bread"` constant, which Phase 4 replaces with the `activeCloudPath` prop. The existing test call sites gain `pathId: "bread"` (and `bypassPause: false` / `isAdmin: false` where the command or input requires them); no expected result changes.
+
 #### 3. Tests
 
 **Files**: `tests/cloud-create-job-schema.test.ts`, `tests/cloud-create-job.handler.test.ts`
@@ -622,9 +630,9 @@ Hosted checks:
 
 #### Automated
 
-- [ ] 2.1 Unit tests pass
-- [ ] 2.2 Type checking passes
-- [ ] 2.3 Linting passes
+- [x] 2.1 Unit tests pass
+- [x] 2.2 Type checking passes
+- [x] 2.3 Linting passes
 
 #### Manual
 
