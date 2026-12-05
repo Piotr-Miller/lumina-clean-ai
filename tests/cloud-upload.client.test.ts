@@ -116,6 +116,32 @@ describe("submitCloudJob", () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
+  it("maps the stale-page 400 to the reload message, not the photo-format message", async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(
+        jsonResponse({ error: { code: "invalid_body", message: STRINGS.uploadErrors.stalePage } }, 400),
+      );
+    vi.stubGlobal("fetch", fetchMock);
+
+    await expect(submitCloudJob(jpeg(), { pathId: "bread" })).rejects.toThrow(STRINGS.uploadErrors.stalePage);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps the photo-format message for any other invalid_body", async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(
+        jsonResponse(
+          { error: { code: "invalid_body", message: "Expected fileExtension (jpg|png) and matching mimeType." } },
+          400,
+        ),
+      );
+    vi.stubGlobal("fetch", fetchMock);
+
+    await expect(submitCloudJob(jpeg(), { pathId: "bread" })).rejects.toThrow(STRINGS.uploadErrors.route.invalid_body);
+  });
+
   it("maps a 429 daily_cap_reached from the route to the cap message and never PUTs", async () => {
     const fetchMock = vi.fn().mockResolvedValueOnce(jsonResponse({ error: { code: "daily_cap_reached" } }, 429));
     vi.stubGlobal("fetch", fetchMock);

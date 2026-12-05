@@ -134,8 +134,9 @@ function EnvBanner({ state }: { state: CloudAdminState }) {
       <div role="alert" className="rounded-xl border border-red-400/40 bg-red-500/10 p-4 text-sm text-red-100">
         <p className="font-semibold">Cloud AI is paused by the server: CLOUD_DAILY_CAP=0.</p>
         <p className="mt-1">
-          Every submission gets the maintenance message, whatever the settings below say. Change the Worker secret to
-          lift this pause.
+          Every public submission gets the maintenance message, whatever the settings below say. Maintainers listed in
+          ADMIN_USER_IDS still get through, within the caps and budgets below; set the daily job cap to 0 to stop them
+          too. Change the Worker secret to lift this pause.
         </p>
       </div>
     );
@@ -249,13 +250,14 @@ function GlobalForm({ state, saving, onSave }: FormProps) {
         <span>
           <span className="font-medium">Pause Cloud AI (database)</span>
           <span className="block text-xs text-(--lc-dim)">
-            While paused, every submission gets the maintenance message. This is the way to stop admissions.
+            While paused, every public submission gets the maintenance message. Maintainers in ADMIN_USER_IDS still get
+            through within the caps below; a daily job cap of 0 stops everyone.
           </span>
         </span>
       </label>
       {settings.paused && (
         <p className="rounded-lg bg-amber-400/10 px-3 py-2 text-sm text-amber-100">
-          The database pause is on: no Cloud AI job is admitted.
+          The database pause is on: no public Cloud AI job is admitted. Maintainers can still submit within the caps.
         </p>
       )}
 
@@ -263,7 +265,7 @@ function GlobalForm({ state, saving, onSave }: FormProps) {
         <Field
           id="global-daily-cap"
           label="Daily job cap"
-          hint="Required. 0 admits no job today."
+          hint="Required. 0 admits no job today, maintainers included."
           usage={<Usage label="Today" window={usage.global.day} />}
         >
           <input

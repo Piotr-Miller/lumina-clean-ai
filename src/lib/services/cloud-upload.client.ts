@@ -47,8 +47,12 @@ function deriveRequest(file: File, pathId: string, params?: BreadParams): Create
 
 async function routeErrorMessage(res: Response): Promise<string> {
   try {
-    const data = (await res.json()) as { error?: { code?: string } };
+    const data = (await res.json()) as { error?: { code?: string; message?: string } };
     const code = data.error?.code;
+    // The one invalid_body the user can fix by reloading, not by changing the photo.
+    if (code === "invalid_body" && data.error?.message === STRINGS.uploadErrors.stalePage) {
+      return STRINGS.uploadErrors.stalePage;
+    }
     if (code && code in ROUTE_MESSAGES) return ROUTE_MESSAGES[code];
   } catch {
     // Non-JSON error body — fall through to the generic message.

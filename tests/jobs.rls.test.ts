@@ -1876,7 +1876,7 @@ describe("FR-014 concurrent admission (guarded write under fan-out)", () => {
           }),
           admin: supabaseAdmin,
           envCap: undefined,
-          isAdmin: false,
+          admins: parseAdminIds(undefined),
         }),
       ),
     );
@@ -1922,7 +1922,7 @@ describe("create-job route on the database policy", () => {
       }),
       admin: supabaseAdmin,
       envCap,
-      isAdmin: false,
+      admins: parseAdminIds(undefined),
     });
   }
 
@@ -2050,7 +2050,7 @@ describe("owner admin panel on the live policy (cloud-admin handler + update_clo
       }),
       admin: supabaseAdmin,
       envCap: undefined,
-      isAdmin: false,
+      admins: parseAdminIds(undefined),
     });
   }
 

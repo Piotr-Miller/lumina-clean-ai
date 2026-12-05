@@ -255,6 +255,13 @@ export const STRINGS = {
         "Cloud AI is temporarily unavailable due to maintenance. Please use the Local engine in the meantime.",
       internal_error: "Cloud processing is temporarily unavailable. Please try again.",
     },
+    /**
+     * The create-job 400 for a missing or malformed `pathId`: the page predates
+     * the current contract. Byte-identical to the server's message
+     * (`cloud-create-job.handler.ts`), which is how the client tells it apart
+     * from the format `invalid_body` (pinned by a parity test).
+     */
+    stalePage: "This page is out of date. Reload it and try again.",
     genericRoute: "Couldn't start Cloud processing. Please try again.",
     uploadTooLarge: "This photo is too large to upload (max 25 MB). Try a smaller copy.",
     uploadRejected: "The upload link was rejected. Please try again.",

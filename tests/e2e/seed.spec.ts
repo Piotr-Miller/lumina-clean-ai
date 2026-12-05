@@ -109,7 +109,7 @@ test.describe("Risk #2: anon request must not reach Cloud AI processing", () => 
     // gate would act on it. Must reject with the API error contract.
     const probe = await retryOnceOnWorkerRestart(() =>
       page.request.post("/api/enhance/cloud/create-job", {
-        data: { fileExtension: "png", mimeType: "image/png" },
+        data: { fileExtension: "png", mimeType: "image/png", pathId: "bread" },
       }),
     );
     expect(probe.status()).toBe(401);
