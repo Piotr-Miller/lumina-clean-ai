@@ -141,8 +141,11 @@ npx supabase db query --local "update public.cloud_settings set paused = false, 
 npx supabase db query --local "select paused, global_daily_cap, global_monthly_cap from public.cloud_settings"
 ```
 
-Keep `CLOUD_PIPELINE_ENABLED=false` (no provider call) and leave
-`CLOUD_DAILY_CAP` unset in `.dev.vars`, so the database caps apply. The CI `e2e`
+In `.dev.vars` (the Worker), keep `CLOUD_PIPELINE_ENABLED=false` and leave
+`CLOUD_DAILY_CAP` unset, so the database caps apply. The Edge Function's serve
+env (`supabase/functions/.env`) is different: the Sunburst spec needs
+`CLOUD_PIPELINE_ENABLED=true` there, with the other lines listed in
+`context/foundation/test-plan.md` §6.3. The CI `e2e`
 job runs the same update and fails if the row does not hold those values. This
 fixture is for an ephemeral local stack only: never run it against a linked or
 production project.

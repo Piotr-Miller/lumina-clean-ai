@@ -60,7 +60,7 @@ Scaffolded from `10x-astro-starter`. The sections below describe the application
 
 ### Product
 
-LuminaClean AI — night/low-light photo denoise + exposure-correction MVP. Two engines behind a Strategy toggle: cloud AI (Bread on Replicate via async pipeline: signed upload → DB webhook → Edge Function → Replicate prediction → webhook callback → Supabase Realtime push) and a local Canvas fallback (gamma + Gaussian blur). See @idea-notes.md for full MVP scope and explicit non-goals.
+LuminaClean AI — night/low-light photo denoise + exposure-correction MVP. Two engines behind a Strategy toggle: cloud AI on the path the owner activates in `/admin/cloud` — `bread` (Bread on Replicate, async: signed upload → DB webhook → Edge Function → Replicate prediction → webhook callback → Supabase Realtime push) or `sunburst` (GPT-Image-2.6 Sunburst on OpenAI, synchronous: the same upload and webhook, then one `/v1/images/edits` call inside the Edge Function's `waitUntil` → stored result → Realtime push; see "Cloud AI cost protection") and a local Canvas fallback (gamma + Gaussian blur). See @idea-notes.md for full MVP scope and explicit non-goals.
 
 ### Commands
 
