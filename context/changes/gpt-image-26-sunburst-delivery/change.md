@@ -1,7 +1,7 @@
 ---
 change_id: gpt-image-26-sunburst-delivery
 title: "Deliver GPT-Image-2.6 Sunburst as an opt-in Cloud AI beta path"
-status: implementing
+status: implemented
 created: 2026-12-04
 updated: 2026-12-05
 archived_at: null
@@ -52,3 +52,10 @@ Predecessor: cloud-ai-provider-seam (`context/archive/2026-12-03-cloud-ai-provid
 - 2026-12-05: owner decision — Phase 2 threads the required `pathId` through `submitCloudJob` with a temporary `"bread"` constant in `useCloudSubmit` until Phase 4 wires the prop, so typecheck and Bread stay green between phases; plan.md Phase 2 § 2a.
 - 2026-12-05: owner decision — the pilot sample categories may overlap (a photo counts toward every category it meets), and every Sunburst output delivered after activation counts toward the 10 in order, hosted-check outputs included; plan.md Phase 7 § Changes Required (pre-registration).
 - 2026-12-05: owner decision — the pilot inputs are 10 freshly sourced CC/PD Wikimedia Commons photos (none from any earlier corpus) instead of the owner's private photos, recorded as amendment A1 in `evaluations/pilot.md` before any Sunburst job was admitted.
+- 2026-12-05: re-confirmed 1.4 — was accepted at 9634dcb08c68b9e80b6f6a7329d06faf3e46ede4; accepted at ea9dee43eb7e58c6276f17709af48087bc90070e (the old revision was rewritten by the rebase-merge of #391; its master equivalent has an identical tree)
+- 2026-12-05: re-confirmed 2.4 — was accepted at 9634dcb08c68b9e80b6f6a7329d06faf3e46ede4; accepted at ea9dee43eb7e58c6276f17709af48087bc90070e (the old revision was rewritten by the rebase-merge of #391; its master equivalent has an identical tree)
+- 2026-12-05: re-confirmed 3.5 — was accepted at 9634dcb08c68b9e80b6f6a7329d06faf3e46ede4; accepted at ea9dee43eb7e58c6276f17709af48087bc90070e (the old revision was rewritten by the rebase-merge of #391; its master equivalent has an identical tree)
+- 2026-12-05: re-confirmed 4.5 — was accepted at c07e7d287899f8f0a71296136c21cd09a69c5347; accepted at ea9dee43eb7e58c6276f17709af48087bc90070e (the old revision was rewritten by the rebase-merge of #391; its master equivalent has an identical tree)
+- 2026-12-05: re-confirmed 4.6 — was accepted at c07e7d287899f8f0a71296136c21cd09a69c5347; accepted at ea9dee43eb7e58c6276f17709af48087bc90070e (the old revision was rewritten by the rebase-merge of #391; its master equivalent has an identical tree)
+- 2026-12-05: re-confirmed 5.4 — was accepted at c07e7d287899f8f0a71296136c21cd09a69c5347; accepted at ea9dee43eb7e58c6276f17709af48087bc90070e (the old revision was rewritten by the rebase-merge of #391; its master equivalent has an identical tree)
+- 2026-12-05: re-confirmed 6.3 — was accepted at 070bf006fdedb5a49a38dc7994dd102cf8dc52ba; accepted at ea9dee43eb7e58c6276f17709af48087bc90070e (the old revision was rewritten by the rebase-merge of #391; its master equivalent has an identical tree)
