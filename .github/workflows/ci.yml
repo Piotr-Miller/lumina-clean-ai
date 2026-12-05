@@ -321,8 +321,10 @@ jobs:
       # flows would get 503 cloud_paused. Unpause with caps no run can reach and
       # no money budgets, then verify the row actually holds those values — an
       # update that matched nothing would otherwise surface as a puzzling 503 in
-      # a spec. The provider call stays disabled (CLOUD_PIPELINE_ENABLED=false
-      # below) and production is untouched: `--local` targets this runner's stack.
+      # a spec. No job reaches a real provider: the DB trigger has no Vault
+      # secrets here, so only a spec's own `/start` POST runs the pipeline, and
+      # the Sunburst spec points it at a local OpenAI stub (serve env below).
+      # Production is untouched: `--local` targets this runner's stack.
       - name: Unpause the local Cloud AI policy for E2E (fixture, verified)
         if: steps.scope.outputs.docs-only != 'true'
         run: |
@@ -361,8 +363,8 @@ jobs:
           { cat .supabase.env; echo "CLOUD_PIPELINE_ENABLED=false"; echo "E2E_CHROMA_OVERRIDE=true"; } > .dev.vars
           rm .supabase.env
       # The Edge Function's serve env (gitignored locally; generated here). The
-      # STUBBED `/callback` needs only the signing secret + the E2E SSRF-allowlist
-      # origin. The secret is generated per-run: a self-signing harness can never
+      # STUBBED `/callback` needs the signing secret + the E2E SSRF-allowlist
+      # origin; the Sunburst spec's `/start` needs the rest (below). The secret is generated per-run: a self-signing harness can never
       # validate the PROD secret anyway — that's the live smoke's job (lessons.md
       # "A self-signing local webhook harness can't catch a wrong provider secret").
       # SUPABASE_URL/SERVICE_ROLE_KEY are auto-injected by `functions serve` — do
@@ -376,15 +378,31 @@ jobs:
       # edge-runtime container resolves it on a Linux runner too.
       # ⚠️ NEVER set E2E_ALLOWED_OUTPUT_ORIGIN in production — it widens the SSRF
       # output-fetch allowlist (default-off seam; see cloud-live-smoke.md).
+      #
+      # The Sunburst spec (change `gpt-image-26-sunburst-delivery`) runs `/start`
+      # itself, so the pipeline is ON here: CLOUD_PIPELINE_ENABLED=true, with a
+      # per-run DB_WEBHOOK_SECRET that the spec reads back from this file as its
+      # bearer. That is safe on this runner only because the DB trigger is a
+      # no-op without Vault secrets (20260608120000_jobs_webhook_vault.sql), so no
+      # Bread job is ever started; cloud-stall-surfaces-timeout.spec.ts asserts
+      # its own job's provider_called_at stays null. The OpenAI key is a fake and
+      # E2E_OPENAI_BASE_URL sends the provider's call to the spec's local stub on
+      # the fixture port.
+      # ⚠️ NEVER set E2E_OPENAI_BASE_URL in production — it redirects the
+      # OpenAI call, with the real key, away from api.openai.com (the provider
+      # accepts only loopback / host.docker.internal http: origins, but the
+      # seam exists for local/CI stubs alone).
       - name: Generate Edge Function serve env (stubbed pipeline)
         if: steps.scope.outputs.docs-only != 'true'
         run: |
           mkdir -p supabase/functions
           {
             echo "REPLICATE_WEBHOOK_SIGNING_SECRET=whsec_$(openssl rand -base64 24)"
-            echo "DB_WEBHOOK_SECRET=e2e-unused-on-callback"
-            echo "CLOUD_PIPELINE_ENABLED=false"
+            echo "DB_WEBHOOK_SECRET=e2e-$(openssl rand -hex 24)"
+            echo "CLOUD_PIPELINE_ENABLED=true"
             echo "E2E_ALLOWED_OUTPUT_ORIGIN=http://host.docker.internal:8787"
+            echo "OPENAI_API_KEY=sk-e2e-not-a-real-key"
+            echo "E2E_OPENAI_BASE_URL=http://host.docker.internal:8787"
           } > supabase/functions/.env
       # Serve the function in the background (survives across steps — same
       # runner). The router's 404 on a bare GET IS the ready signal: any HTTP
@@ -434,8 +452,9 @@ jobs:
         if: steps.scope.outputs.docs-only != 'true'
       # Playwright builds + serves the worker itself (webServer =
       # `npm run test:e2e:serve`, reuseExistingServer false) on :4321 — the
-      # fixture-server's :8787 stays clear — then runs setup → seed/anon →
-      # north-star → stall. CI=true (GitHub default) ⇒ retries: 1. The
+      # fixture-server's :8787 stays clear — then runs setup → the chromium
+      # specs (seed/anon, stall, …) → north-star → chroma → Sunburst, the last
+      # three chained so only one holds :8787 at a time. CI=true (GitHub default) ⇒ retries: 1. The
       # fresh-stack Realtime cold-start flake is absorbed by the north-star
       # spec's own warmup precondition (tests/e2e/helpers/realtime-ready.ts) —
       # no extra CI step needed.

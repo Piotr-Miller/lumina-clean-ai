@@ -669,9 +669,9 @@ Hosted checks:
 
 #### Automated
 
-- [ ] 5.1 The Sunburst spec passes
-- [ ] 5.2 The full E2E gate passes
-- [ ] 5.3 Playwright lists the new project
+- [x] 5.1 The Sunburst spec passes
+- [x] 5.2 The full E2E gate passes
+- [x] 5.3 Playwright lists the new project
 
 #### Manual
 
