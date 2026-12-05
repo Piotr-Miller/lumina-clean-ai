@@ -662,8 +662,8 @@ Hosted checks:
 
 #### Manual
 
-- [ ] 4.5 With Bread active, the page looks and behaves as before
-- [ ] 4.6 With Sunburst active locally, the label, consent, warning, hidden sliders and FAQ wording read correctly
+- [x] 4.5 With Bread active, the page looks and behaves as before — accepted at c07e7d287899f8f0a71296136c21cd09a69c5347
+- [x] 4.6 With Sunburst active locally, the label, consent, warning, hidden sliders and FAQ wording read correctly — accepted at c07e7d287899f8f0a71296136c21cd09a69c5347
 
 ### Phase 5: Consenting to a Sunburst edit ends in its result in the slider, with the warning shown
 
@@ -675,7 +675,7 @@ Hosted checks:
 
 #### Manual
 
-- [ ] 5.4 The owner reviews the spec against tests/e2e/RULES.md
+- [x] 5.4 The owner reviews the spec against tests/e2e/RULES.md — accepted at c07e7d287899f8f0a71296136c21cd09a69c5347
 
 ### Phase 6: Correct every pointer
 
