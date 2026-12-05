@@ -38,6 +38,12 @@ export interface CompletionInput {
   sourceUrlForExt?: string;
   /** Replicate's id, cross-checked by /callback; omitted by providers that have none. */
   replicatePredictionId?: string;
+  /**
+   * The model that produced the bytes, written to `jobs.model_version` with the
+   * success flip. A sync provider passes it here; an async one recorded it with
+   * its prediction id, so /callback omits it and the stored value stays.
+   */
+  modelVersion?: string;
 }
 
 export interface CompletionResult {
@@ -82,6 +88,7 @@ export async function completeJobWithResult(
 
   const cmd: MarkJobSucceededCommand = { jobId: job.id, resultPath: key };
   if (input.replicatePredictionId !== undefined) cmd.replicatePredictionId = input.replicatePredictionId;
+  if (input.modelVersion !== undefined) cmd.modelVersion = input.modelVersion;
 
   let flipped: boolean;
   try {

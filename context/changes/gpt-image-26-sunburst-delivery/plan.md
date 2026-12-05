@@ -642,10 +642,10 @@ Hosted checks:
 
 #### Automated
 
-- [ ] 3.1 Deno type check passes
-- [ ] 3.2 Deno tests pass
-- [ ] 3.3 Unit tests pass, scrub parity included
-- [ ] 3.4 Type checking passes
+- [x] 3.1 Deno type check passes
+- [x] 3.2 Deno tests pass
+- [x] 3.3 Unit tests pass, scrub parity included
+- [x] 3.4 Type checking passes
 
 #### Manual
 

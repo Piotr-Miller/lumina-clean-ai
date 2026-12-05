@@ -54,6 +54,11 @@ export interface StartCoreDeps {
   providerDeps: ProviderDeps;
   /** Sign the job's source for the provider (retrying the upload race); throws when it cannot. */
   signSource(job: PhotoJob): Promise<string>;
+  /**
+   * Download the job's source bytes (service role). Handed to the provider as
+   * `readSource`, so only a provider that uploads the image itself pays for it.
+   */
+  readSource(job: PhotoJob): Promise<{ bytes: Uint8Array; contentType: string }>;
   claim(jobId: string): Promise<PhotoJob | null>;
   recordPrediction(cmd: RecordJobPredictionCommand): Promise<boolean>;
   markFailed(cmd: MarkJobFailedCommand): Promise<boolean>;
@@ -176,7 +181,11 @@ async function runPipeline(job: PhotoJob, provider: CloudProvider, deps: StartCo
     claimed = true;
 
     // 5. The billable call.
-    const started: ProviderStart = await provider.start(claimedJob, { ...deps.providerDeps, sourceUrl }, prepared);
+    const started: ProviderStart = await provider.start(
+      claimedJob,
+      { ...deps.providerDeps, sourceUrl, readSource: () => deps.readSource(claimedJob) },
+      prepared,
+    );
 
     if (started.kind === "async") {
       if (provider.mode !== "async") throw new Error(`provider '${provider.id}' is sync but returned a prediction`);
@@ -195,6 +204,7 @@ async function runPipeline(job: PhotoJob, provider: CloudProvider, deps: StartCo
     const { outcome, resultPath } = await deps.complete(claimedJob, {
       bytes: started.bytes,
       contentType: started.contentType,
+      modelVersion: started.modelVersion,
     });
     if (outcome === "row_already_terminal") {
       deps.captureMessage(`enhance/start: job ${jobId} was terminal before its result landed; result discarded`, {

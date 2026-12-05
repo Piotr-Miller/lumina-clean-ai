@@ -79,6 +79,20 @@ Deno.test("the prediction id is passed through when given", async () => {
   assertEquals(w.succeededCalls[0].replicatePredictionId, "p1");
 });
 
+Deno.test("modelVersion reaches markSucceeded when given, and is absent when not", async () => {
+  const w = world();
+  await completeJobWithResult(deps(w), JOB, {
+    bytes: BYTES,
+    contentType: "image/png",
+    modelVersion: "gpt-image-2.6-sunburst",
+  });
+  assertEquals(w.succeededCalls[0].modelVersion, "gpt-image-2.6-sunburst");
+
+  const v = world();
+  await completeJobWithResult(deps(v), JOB, { bytes: BYTES, contentType: "image/png" });
+  assertEquals("modelVersion" in v.succeededCalls[0], false, "omitted, so a stored version is never nulled");
+});
+
 Deno.test("the key is bucket-relative and never starts with photos/ (review F9)", async () => {
   const w = world();
   const res = await completeJobWithResult(deps(w), JOB, { bytes: BYTES, contentType: null });

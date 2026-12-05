@@ -17,7 +17,15 @@ import { assert, assertEquals } from "jsr:@std/assert@^1.0.8";
 import type { MarkJobFailedCommand, PhotoJob, RecordJobPredictionCommand } from "@/types";
 import { BREAD_VERSION } from "../../../src/lib/services/bread.ts";
 import type { CompletionInput } from "./complete.ts";
-import { type CloudProvider, type ProviderDeps, type ProviderStartDeps, replicateProvider } from "./providers.ts";
+import { BILLING_LIMIT_ALERT, BILLING_LIMIT_CODES, MAX_B64_JSON_CHARS } from "./openai-images.ts";
+import { jpegHeader, pngB64 } from "./openai-test-images.ts";
+import {
+  type CloudProvider,
+  openaiProvider,
+  type ProviderDeps,
+  type ProviderStartDeps,
+  replicateProvider,
+} from "./providers.ts";
 import { LOOKUP_TIMEOUT_MS, runStart, type StartCoreDeps } from "./start-core.ts";
 
 const JOB_ID = "job-1";
@@ -65,7 +73,7 @@ function fakeProvider(
       return Promise.resolve(
         mode === "async"
           ? { kind: "async", predictionId: "pred-1", modelVersion: "v1" }
-          : { kind: "sync", bytes: new Uint8Array([9]), contentType: "image/png" },
+          : { kind: "sync", bytes: new Uint8Array([9]), contentType: "image/png", modelVersion: "fake-sync-v1" },
       );
     },
     cancel: (predictionId) => {
@@ -91,6 +99,9 @@ function harness(
     exceptions: [] as { err: unknown; operation: string }[],
     messages: [] as string[],
     warnings: [] as string[],
+    logs: [] as string[],
+    alerts: [] as string[],
+    sourceReads: 0,
     flushes: 0,
     tasks: [] as Promise<unknown>[],
   };
@@ -101,6 +112,8 @@ function harness(
     env: () => undefined,
     callbackUrl: (jobId) => `https://fn.example/callback?jobId=${jobId}`,
     warn: (m) => calls.warnings.push(m),
+    log: (m) => calls.logs.push(m),
+    alert: (m) => calls.alerts.push(m),
   };
   const deps: StartCoreDeps = {
     readJob: () => {
@@ -116,6 +129,10 @@ function harness(
     signSource: () => {
       calls.signs++;
       return Promise.resolve("https://signed.example/source.jpg");
+    },
+    readSource: () => {
+      calls.sourceReads++;
+      return Promise.resolve({ bytes: new Uint8Array([0xff, 0xd8]), contentType: "image/jpeg" });
     },
     claim: () => {
       calls.claims++;
@@ -258,6 +275,7 @@ Deno.test("sync success completes in the task and returns 202 before the task en
   assertEquals(seen.started[0].deps.sourceUrl, "https://signed.example/source.jpg");
   assertEquals(h.calls.completed.length, 1);
   assertEquals(h.calls.completed[0].contentType, "image/png");
+  assertEquals(h.calls.completed[0].modelVersion, "fake-sync-v1");
   assertEquals(h.row.status, "succeeded");
 });
 
@@ -460,4 +478,253 @@ Deno.test("a missing job answers 404", async () => {
   const res = await runStart(JOB_ID, h.deps);
   assertEquals(res.status, 404);
   assertEquals(h.calls.failed, []);
+});
+
+// --- openai (Sunburst) ---------------------------------------------------------
+
+/** OpenAI's own error text: it must reach the Edge log and never the job row. */
+const OPENAI_TEXT = "Your request was rejected by OPENAI-INTERNAL-DETAIL-42";
+
+interface SentRequest {
+  url: string;
+  auth: string | null;
+  form: FormData;
+}
+
+/** `answer` is one OpenAI reply, or a thrown transport error. */
+function withOpenAi(
+  h: ReturnType<typeof harness>,
+  answer: (() => Response) | Error,
+  opts: { key?: string | null; baseUrl?: string; source?: Uint8Array } = {},
+) {
+  const sent: SentRequest[] = [];
+  h.deps.registry = { openai: openaiProvider as CloudProvider };
+  h.deps.providerDeps.fetch = (async (url: string | URL | Request, init?: RequestInit) => {
+    const req = new Request(url, init);
+    sent.push({ url: String(url), auth: req.headers.get("Authorization"), form: await req.formData() });
+    if (answer instanceof Error) throw answer;
+    return answer();
+  }) as typeof fetch;
+  const key = opts.key === undefined ? "sk-test-not-real" : opts.key;
+  h.deps.providerDeps.env = (name) =>
+    name === "OPENAI_API_KEY" ? (key ?? undefined) : name === "E2E_OPENAI_BASE_URL" ? opts.baseUrl : undefined;
+  const source = opts.source ?? jpegHeader(4032, 3024, { app1: true });
+  h.deps.readSource = () => {
+    h.calls.sourceReads++;
+    return Promise.resolve({ bytes: source, contentType: "image/jpeg" });
+  };
+  return sent;
+}
+
+const openAiError =
+  (status: number, code: string | null, type: string | null = null) =>
+  () =>
+    new Response(JSON.stringify({ error: { code, type, message: OPENAI_TEXT } }), { status });
+
+const openAiSuccess = (width: number, height: number) => () =>
+  new Response(
+    JSON.stringify({
+      data: [{ b64_json: pngB64(width, height) }],
+      usage: {
+        input_tokens: 1588,
+        output_tokens: 2223,
+        input_tokens_details: { image_tokens: 1452, text_tokens: 136 },
+        output_tokens_details: { image_tokens: 2223 },
+      },
+    }),
+    { status: 200 },
+  );
+
+/** Run one Sunburst job to the end of its background task. */
+async function runSunburst(h: ReturnType<typeof harness>) {
+  const res = await runStart(JOB_ID, h.deps);
+  assertEquals(res.status, 202);
+  await h.calls.tasks[0];
+  return res;
+}
+
+/** The usage line the provider logged for its one call. */
+function usageLine(h: ReturnType<typeof harness>) {
+  const lines = h.calls.logs.map((l) => JSON.parse(l) as Record<string, unknown>);
+  assertEquals(lines.length, 1, h.calls.logs.join("\n"));
+  assertEquals(lines[0].event, "enhance.sunburst_call");
+  assertEquals(lines[0].jobId, JOB_ID);
+  return lines[0];
+}
+
+/** A counted failure: claimed, written from `processing`, no OpenAI text in the row. */
+function assertCountedFailure(h: ReturnType<typeof harness>, code: string) {
+  assert(h.row.marker, "the claim set the marker, so the job counts");
+  assertEquals(h.calls.failed.length, 1);
+  assertEquals(h.calls.failed[0].errorCode, code);
+  assertEquals(h.calls.failed[0].fromStatus, "processing");
+  assertEquals(h.row.status, "failed");
+  assert(!h.calls.failed[0].errorMessage.includes("OPENAI-INTERNAL"), h.calls.failed[0].errorMessage);
+  for (const e of h.calls.exceptions) {
+    assert(!String((e.err as Error).message).includes("OPENAI-INTERNAL"), "Sentry gets the app text only");
+  }
+  assertEquals(h.calls.completed, []);
+}
+
+Deno.test("sunburst success: one call with the recipe, PNG to complete with modelVersion, usage logged", async () => {
+  const h = harness({ provider: "openai" });
+  const sent = withOpenAi(h, openAiSuccess(2192, 1648));
+  await runSunburst(h);
+  assertEquals(sent.length, 1, "exactly one call, no retry");
+  assertEquals(sent[0].url, "https://api.openai.com/v1/images/edits");
+  assertEquals(sent[0].auth, "Bearer sk-test-not-real");
+  assertEquals(sent[0].form.get("size"), "2192x1648");
+  assertEquals(sent[0].form.get("model"), "gpt-image-2.6-sunburst");
+  assertEquals(h.calls.sourceReads, 1);
+  assertEquals(h.calls.completed.length, 1);
+  assertEquals(h.calls.completed[0].contentType, "image/png");
+  assertEquals(h.calls.completed[0].modelVersion, "gpt-image-2.6-sunburst");
+  assertEquals([...h.calls.completed[0].bytes.slice(1, 4)], [0x50, 0x4e, 0x47]);
+  assertEquals(h.row.status, "succeeded");
+  assertEquals(h.calls.failed, []);
+  const line = usageLine(h);
+  assertEquals(line.outcome, "succeeded");
+  assertEquals(line.httpStatus, 200);
+  assertEquals(line.size, "2192x1648");
+  assertEquals(line.estUsd, (2223 * 30 + 1452 * 8 + 136 * 10) / 1e6);
+});
+
+Deno.test("sunburst: a missing key fails in prepare, before the claim, and releases the slot", async () => {
+  const h = harness({ provider: "openai" });
+  const sent = withOpenAi(h, openAiSuccess(2192, 1648), { key: null });
+  await runSunburst(h);
+  assertEquals(h.calls.claims, 0);
+  assertEquals(h.row.marker, false);
+  assertEquals(h.calls.failed[0].fromStatus, "queued");
+  assertEquals(h.calls.failed[0].errorCode, "start_failed");
+  assertEquals(sent.length, 0);
+});
+
+Deno.test("sunburst: a non-allowed E2E_OPENAI_BASE_URL fails in prepare, and the key goes nowhere", async () => {
+  for (const baseUrl of ["https://evil.example", "http://attacker.example:8787"]) {
+    const h = harness({ provider: "openai" });
+    const sent = withOpenAi(h, openAiSuccess(2192, 1648), { baseUrl });
+    await runSunburst(h);
+    assertEquals(h.calls.claims, 0, baseUrl);
+    assertEquals(h.calls.failed[0].fromStatus, "queued", baseUrl);
+    assert(h.calls.failed[0].errorMessage.includes("E2E_OPENAI_BASE_URL"), baseUrl);
+    assertEquals(sent.length, 0, baseUrl);
+  }
+});
+
+Deno.test("sunburst: an allowed stub base URL is used", async () => {
+  const h = harness({ provider: "openai" });
+  const sent = withOpenAi(h, openAiSuccess(2192, 1648), { baseUrl: "http://host.docker.internal:8787" });
+  await runSunburst(h);
+  assertEquals(sent[0].url, "http://host.docker.internal:8787/v1/images/edits");
+  assertEquals(h.row.status, "succeeded");
+});
+
+Deno.test("sunburst: 400 moderation_blocked → moderation_blocked, counted", async () => {
+  const h = harness({ provider: "openai" });
+  withOpenAi(h, openAiError(400, "moderation_blocked", "image_generation_user_error"));
+  await runSunburst(h);
+  assertCountedFailure(h, "moderation_blocked");
+  assert(
+    h.calls.warnings.some((w) => w.includes("OPENAI-INTERNAL")),
+    "OpenAI's text reaches the Edge log",
+  );
+  assertEquals(h.calls.alerts, []);
+  assertEquals(usageLine(h).outcome, "moderation_blocked");
+});
+
+Deno.test("sunburst: an aborted call → provider_timeout, counted", async () => {
+  for (const name of ["TimeoutError", "AbortError"]) {
+    const h = harness({ provider: "openai" });
+    withOpenAi(h, new DOMException("The signal has been aborted", name));
+    await runSunburst(h);
+    assertCountedFailure(h, "provider_timeout");
+    const line = usageLine(h);
+    assertEquals(line.outcome, "provider_timeout");
+    assertEquals(line.httpStatus, null);
+  }
+});
+
+Deno.test("sunburst: 429 without a billing code → provider_rate_limited", async () => {
+  for (const code of ["rate_limit_exceeded", "slow_down", null]) {
+    const h = harness({ provider: "openai" });
+    withOpenAi(h, openAiError(429, code));
+    await runSunburst(h);
+    assertCountedFailure(h, "provider_rate_limited");
+    assertEquals(h.calls.alerts, [], String(code));
+  }
+});
+
+Deno.test("sunburst: every billing code and type insufficient_quota → provider_billing_limit, one alert", async () => {
+  const cases: [number, string | null, string | null][] = [
+    ...[...BILLING_LIMIT_CODES].map((code): [number, string | null, string | null] => [429, code, null]),
+    [400, "credit_balance_exhausted", null],
+    [429, null, "insufficient_quota"],
+  ];
+  for (const [status, code, type] of cases) {
+    const h = harness({ provider: "openai" });
+    withOpenAi(h, openAiError(status, code, type));
+    await runSunburst(h);
+    assertCountedFailure(h, "provider_billing_limit");
+    assertEquals(h.calls.alerts, [BILLING_LIMIT_ALERT], `${status} ${code} ${type}`);
+  }
+});
+
+Deno.test("sunburst: 500 → start_failed; a transport error → start_failed", async () => {
+  const h = harness({ provider: "openai" });
+  withOpenAi(h, openAiError(500, "server_error"));
+  await runSunburst(h);
+  assertCountedFailure(h, "start_failed");
+  assertEquals(usageLine(h).httpStatus, 500);
+
+  const t = harness({ provider: "openai" });
+  withOpenAi(t, new TypeError("error sending request: OPENAI-INTERNAL connection reset"));
+  await runSunburst(t);
+  assertCountedFailure(t, "start_failed");
+});
+
+Deno.test("sunburst: an oversized b64_json is refused before decoding", async () => {
+  const h = harness({ provider: "openai" });
+  withOpenAi(h, () => new Response(JSON.stringify({ data: [{ b64_json: "!".repeat(MAX_B64_JSON_CHARS + 1) }] })));
+  await runSunburst(h);
+  assertCountedFailure(h, "start_failed");
+  assert(h.calls.failed[0].errorMessage.includes("too large"), h.calls.failed[0].errorMessage);
+});
+
+Deno.test("sunburst: a wrong output size → start_failed", async () => {
+  const h = harness({ provider: "openai" });
+  withOpenAi(h, openAiSuccess(2048, 1536));
+  await runSunburst(h);
+  assertCountedFailure(h, "start_failed");
+  assertEquals(usageLine(h).outcome, "start_failed");
+});
+
+Deno.test("sunburst: an aspect over 3:1 is refused after the claim, without a call", async () => {
+  const h = harness({ provider: "openai" });
+  const sent = withOpenAi(h, openAiSuccess(2192, 1648), { source: jpegHeader(4000, 1000) });
+  await runSunburst(h);
+  assertCountedFailure(h, "start_failed");
+  assertEquals(sent.length, 0);
+  assert(h.calls.failed[0].errorMessage.includes("3:1"), h.calls.failed[0].errorMessage);
+});
+
+Deno.test("sunburst: no failure path writes OpenAI's error text to the row", async () => {
+  const answers: ((() => Response) | Error)[] = [
+    openAiError(400, "moderation_blocked"),
+    openAiError(429, "rate_limit_exceeded"),
+    openAiError(429, "insufficient_quota"),
+    openAiError(500, "server_error"),
+    openAiError(401, "invalid_api_key"),
+    () => new Response(`<html>${OPENAI_TEXT}</html>`, { status: 502 }),
+    new DOMException("aborted", "TimeoutError"),
+  ];
+  for (const answer of answers) {
+    const h = harness({ provider: "openai" });
+    withOpenAi(h, answer);
+    const res = await runSunburst(h);
+    assertEquals(h.calls.failed.length, 1);
+    assert(!h.calls.failed[0].errorMessage.includes("OPENAI-INTERNAL"), h.calls.failed[0].errorMessage);
+    assert(!JSON.stringify(res.body).includes("OPENAI-INTERNAL"));
+    assertEquals(h.calls.logs.length, 1, "the usage line is logged on failure too");
+  }
 });

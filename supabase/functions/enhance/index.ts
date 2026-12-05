@@ -6,6 +6,9 @@
 // which reads the job's path provider and runs it through the provider registry
 // in `providers.ts` (change `cloud-ai-provider-seam`). Bread on Replicate is an
 // async provider: it creates a prediction whose webhook calls `/callback`.
+// GPT-Image-2.6 Sunburst on OpenAI is a sync provider (change
+// `gpt-image-26-sunburst-delivery`): `/start` answers 202 and makes the one
+// `/v1/images/edits` call inside `EdgeRuntime.waitUntil`.
 // Completion — upload, guarded success, cleanup — lives in `complete.ts`, shared
 // by `/callback` and the background task of a sync provider.
 //
@@ -224,7 +227,28 @@ function providerDeps(): ProviderDeps {
     env: (name) => Deno.env.get(name),
     callbackUrl: (jobId) => `${enhanceFunctionBaseUrl()}/callback?jobId=${encodeURIComponent(jobId)}`,
     warn: (message) => console.warn(message),
+    log: (message) => console.log(message),
+    // A condition that fails every job until a human acts (an OpenAI spend or
+    // billing limit). Level `error`, so it is not lost among warnings; the
+    // core flushes Sentry before its task ends.
+    alert: (message) => {
+      console.error(message);
+      Sentry.captureMessage(message, { level: "error", tags: { route: "enhance.start", alert: "provider_limit" } });
+    },
   };
+}
+
+// The source bytes for a provider that uploads the image itself (Sunburst),
+// downloaded with the service role by its bucket-relative key.
+async function downloadSource(
+  admin: SupabaseClient,
+  sourcePath: string,
+): Promise<{ bytes: Uint8Array; contentType: string }> {
+  const { data, error } = await admin.storage.from(PHOTOS_BUCKET).download(sourcePath);
+  if (error || !data) {
+    throw new Error(`failed to download source ${sourcePath}: ${error?.message ?? "no data"}`);
+  }
+  return { bytes: new Uint8Array(await data.arrayBuffer()), contentType: data.type || "image/jpeg" };
 }
 
 function completeDeps(admin: SupabaseClient): CompleteDeps {
@@ -287,6 +311,9 @@ async function handleStart(req: Request): Promise<Response> {
       toPublicStorageUrl(
         await signSourceWithRetry(() => createSignedReadUrl(admin, job.source_path, SOURCE_URL_TTL_SECONDS)),
       ),
+    // A sync provider uploads the bytes itself; signing above still runs first,
+    // because it is the upload-race check.
+    readSource: (job) => downloadSource(admin, job.source_path),
     claim: (id) => claimJobForProcessing(admin, id),
     recordPrediction: (cmd) => recordJobPrediction(admin, cmd),
     markFailed: (cmd) => markJobFailed(admin, cmd),
@@ -598,10 +625,20 @@ async function handleCancel(req: Request): Promise<Response> {
     return jsonResponse(200, { canceled: false });
   }
   const provider = resolveProvider(PROVIDERS, found.provider);
-  if (!provider?.cancel) {
+  if (!provider) {
     console.warn(
-      `enhance/cancel: job ${jobId} runs on provider '${found.provider}', which has no remote job to stop ` +
-        `(${provider ? "a synchronous call" : "not in this function's registry"}); nothing canceled provider-side`,
+      `enhance/cancel: job ${jobId} runs on provider '${found.provider}', which is not in this function's ` +
+        `registry; nothing canceled provider-side`,
+    );
+    return jsonResponse(200, { canceled: false });
+  }
+  if (!provider.cancel) {
+    // A sync provider (Sunburst): the one call cannot be stopped once sent. Its
+    // result is discarded, because the guarded success write finds the row
+    // already terminal, and the call is billed if it was sent.
+    console.warn(
+      `enhance/cancel: job ${jobId} runs on provider '${found.provider}', a synchronous call that cannot be ` +
+        `stopped: if it was already sent it still completes and is billed, and its result will be discarded`,
     );
     return jsonResponse(200, { canceled: false });
   }

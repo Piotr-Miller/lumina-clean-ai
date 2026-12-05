@@ -269,6 +269,9 @@ describe("cancelCloudJobResponse — unconfigured compute-cancel seam", () => {
     const warned = spy.mock.calls.flat().join(" ");
     expect(warned).toContain("compute-cancel seam not configured");
     expect(warned).toContain("keeps billing");
+    // The Worker cannot tell a Replicate job from a Sunburst one here, so the
+    // line names no provider (change gpt-image-26-sunburst-delivery).
+    expect(warned).not.toContain("Replicate");
     spy.mockRestore();
   });
 

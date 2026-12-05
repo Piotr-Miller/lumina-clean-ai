@@ -13,7 +13,7 @@ import type { Event } from "@sentry/core";
  * `extra`, and `contexts`:
  *  - signed Supabase Storage URL query/signature (`source.*`/`result.*` tokens),
  *  - emails,
- *  - bearer / provider tokens (`Bearer …`, `whsec_…`, `r8_…`, `access_token=…`),
+ *  - bearer / provider tokens (`Bearer …`, `whsec_…`, `r8_…`, `sk-…`, `access_token=…`),
  *  - `request.headers` cookie/authorization, `request.query_string`,
  *  - `user.ip_address` (Sentry server-side backfills this from the envelope origin
  *    even with `sendDefaultPii: false` — Phase 1 finding; null it explicitly),
@@ -29,13 +29,15 @@ export const MAX_DETAIL_CHARS = 300;
 const EMAIL_RE = /[^\s@"'<>]+@[^\s@"'<>]+\.[^\s@"'<>]+/g;
 // Provider/bearer tokens we never want in events. `whsec_` (Replicate/svix webhook
 // secret), `r8_` (Replicate API token), `Bearer <token>`, `sb_*`/`sbp_*` (Supabase),
-// `eyJ…` (JWT). Conservative: match the token run, not surrounding text.
+// `eyJ…` (JWT), `sk-…` (OpenAI, `sk-proj-…` included). Conservative: match the token
+// run, not surrounding text.
 const TOKEN_RES: RegExp[] = [
   /Bearer\s+[A-Za-z0-9._-]+/g,
   /\bwhsec_[A-Za-z0-9/+_=-]+/g,
   /\br8_[A-Za-z0-9]+/g,
   /\bsbp?_[A-Za-z0-9]{16,}/g,
   /\beyJ[A-Za-z0-9._-]{20,}/g,
+  /\bsk-[A-Za-z0-9_-]{20,}/g,
 ];
 // A URL with a query string — strip the query (signed-URL token/signature lives
 // there). Keeps the path so the event is still diagnostically useful.

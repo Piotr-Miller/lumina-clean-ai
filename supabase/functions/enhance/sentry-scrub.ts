@@ -28,6 +28,7 @@ const SCRUB_TOKEN_RES: RegExp[] = [
   /\br8_[A-Za-z0-9]+/g,
   /\bsbp?_[A-Za-z0-9]{16,}/g,
   /\beyJ[A-Za-z0-9._-]{20,}/g,
+  /\bsk-[A-Za-z0-9_-]{20,}/g,
 ];
 const SCRUB_URL_QUERY_RE = /(https?:\/\/[^\s"'?]+)\?[^\s"'<>]*/g;
 const SCRUB_SENSITIVE_KEY_RE = /^(authorization|cookie|set-cookie|x-.*-key|.*token.*|.*secret.*|email|apikey)$/i;
