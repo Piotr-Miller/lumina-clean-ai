@@ -524,7 +524,7 @@ Ship behind both pauses, prove the hosted sync path, then run the 10-output pilo
 
 - Pre-registration, written and committed in the implementation PR before the merge. It records:
   - the pause rule and the failure hold;
-  - the sample: 10 delivered outputs from the owner's private photos, with ≥ 2 faces, ≥ 2 signage, ≥ 2 night skies, one 16:9 at the maximum area, and one photo of 1 MP or less;
+  - the sample: 10 delivered outputs from the owner's private photos, with ≥ 2 faces, ≥ 2 signage, ≥ 2 night skies, one 16:9 at the maximum area, and one photo of 1 MP or less. A photo counts toward every category it meets, and every Sunburst output delivered after activation counts in order, including those from hosted checks (a), (b) and (e) (owner decision 2026-12-05);
   - the review method: full size, against the original.
 - Rollout steps with their dates.
 - Hosted checks.
@@ -686,7 +686,7 @@ Hosted checks:
 
 #### Manual
 
-- [ ] 6.3 The owner reads the new OpenAI section and the sync-path smoke steps
+- [x] 6.3 The owner reads the new OpenAI section and the sync-path smoke steps — accepted at 070bf006fdedb5a49a38dc7994dd102cf8dc52ba
 
 ### Phase 7: Production rollout and maintainer pilot
 
