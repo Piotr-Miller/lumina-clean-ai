@@ -15,6 +15,7 @@
  * `error.message` goes only to the Edge log ({@link openAiDetail}).
  */
 import { requestSize, type SunburstSize } from "../../../src/lib/services/sunburst-size.ts";
+import { scrubRedactString } from "./sentry-scrub.ts";
 
 export {
   requestSize,
@@ -54,11 +55,21 @@ export const OPENAI_EDITS_PATH = "/v1/images/edits";
  */
 export const OPENAI_CALL_TIMEOUT_MS = 120_000;
 
-/** `b64_json` cap, checked before decoding: 34,000,000 chars ≈ 25 MB decoded, the `photos` bucket limit. */
-export const MAX_B64_JSON_CHARS = 34_000_000;
+/**
+ * The decoded result's cap: the `photos` bucket's `file_size_limit`
+ * (`supabase/migrations/20260528120100_create_photos_storage.sql`), so an image
+ * that passes here cannot fail later at upload (impl review phase 3, F5).
+ */
+export const MAX_RESULT_BYTES = 25_000_000;
 
-/** Cap on the whole response body before `JSON.parse`: the image plus generous room for the envelope. */
-export const MAX_RESPONSE_CHARS = MAX_B64_JSON_CHARS + 1_000_000;
+/** `b64_json` cap, checked before decoding: the base64 length of {@link MAX_RESULT_BYTES}. */
+export const MAX_B64_JSON_CHARS = Math.ceil(MAX_RESULT_BYTES / 3) * 4;
+
+/**
+ * Cap on the whole response body, enforced WHILE it is read (`body-cap.ts`),
+ * before `JSON.parse`: the image plus generous room for the envelope.
+ */
+export const MAX_RESPONSE_BYTES = MAX_B64_JSON_CHARS + 1_000_000;
 
 /** How much of OpenAI's `error.message` reaches the Edge log. */
 export const MAX_OPENAI_DETAIL_CHARS = 200;
@@ -183,8 +194,10 @@ const PNG_SIGNATURE = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
 /**
  * The PNG bytes of a successful response. Checks, in order: `data[0].b64_json`
  * is a string, its length is within {@link MAX_B64_JSON_CHARS} (before any
- * decoding), it decodes, it is a PNG, and its IHDR equals the requested size.
- * Throws a plain `Error` (recorded as `start_failed`) with app-written text.
+ * decoding), it decodes to at most {@link MAX_RESULT_BYTES}, it is a
+ * structurally complete PNG ({@link checkPngStructure}), and its IHDR equals the
+ * requested size. Throws a plain `Error` (recorded as `start_failed`) with
+ * app-written text.
  */
 export function parseEditsResponse(json: unknown, size: SunburstSize): ParsedEdit {
   const data = (json as { data?: unknown } | null)?.data;
@@ -202,14 +215,51 @@ export function parseEditsResponse(json: unknown, size: SunburstSize): ParsedEdi
   } catch {
     throw new Error("OpenAI image is not valid base64");
   }
+  if (bytes.length > MAX_RESULT_BYTES) {
+    throw new Error(`OpenAI image is too large: ${bytes.length} bytes, the cap is ${MAX_RESULT_BYTES}`);
+  }
   if (bytes.length < 24 || PNG_SIGNATURE.some((b, i) => bytes[i] !== b)) {
     throw new Error("OpenAI image is not a PNG");
   }
+  checkPngStructure(bytes);
   const got = readImageDimensions(bytes);
   if (got.width !== size.width || got.height !== size.height) {
     throw new Error(`OpenAI image is ${got.width}×${got.height}, the request asked for ${size.width}×${size.height}`);
   }
   return { bytes, usage: pickUsage((json as { usage?: unknown }).usage) };
+}
+
+/**
+ * Walk the PNG's chunk list without decompressing (impl review phase 3, F5):
+ * IHDR first with its 13-byte body, at least one IDAT, IEND last with an empty
+ * body, and every length within the buffer, with nothing after IEND. A
+ * truncated or header-only file fails here. CRCs and pixel data are not checked.
+ */
+export function checkPngStructure(bytes: Uint8Array): void {
+  let offset = PNG_SIGNATURE.length;
+  let index = 0;
+  let sawIdat = false;
+  while (offset < bytes.length) {
+    if (offset + 12 > bytes.length) throw new Error("OpenAI image is a truncated PNG (chunk header cut off)");
+    const length = readUint32(bytes, offset);
+    const type = String.fromCharCode(bytes[offset + 4], bytes[offset + 5], bytes[offset + 6], bytes[offset + 7]);
+    if (length > 0x7fffffff || offset + 12 + length > bytes.length) {
+      throw new Error(`OpenAI image is a truncated PNG (chunk ${index} overruns the file)`);
+    }
+    if (index === 0 && (type !== "IHDR" || length !== 13)) {
+      throw new Error("OpenAI image is not a valid PNG (IHDR is not the first chunk)");
+    }
+    if (type === "IDAT") sawIdat = true;
+    offset += 12 + length;
+    index++;
+    if (type === "IEND") {
+      if (length !== 0) throw new Error("OpenAI image is not a valid PNG (IEND carries data)");
+      if (!sawIdat) throw new Error("OpenAI image is not a valid PNG (no image data)");
+      if (offset !== bytes.length) throw new Error("OpenAI image is not a valid PNG (bytes after IEND)");
+      return;
+    }
+  }
+  throw new Error("OpenAI image is a truncated PNG (no IEND)");
 }
 
 function decodeBase64(b64: string): Uint8Array {
@@ -289,11 +339,24 @@ export function failureMessage(code: SunburstFailureCode, status: number | null,
   return `Sunburst: ${FAILURE_SENTENCES[code]} (${detail})`;
 }
 
-/** The bounded OpenAI detail for the Edge log only — never for the job row. */
+/**
+ * The bounded OpenAI detail for the Edge log only — never for the job row.
+ * One line, each OpenAI field bounded, then the shared scrub: API keys and
+ * URL queries redacted, the whole line bounded (impl review phase 3, F6).
+ */
 export function openAiDetail(status: number, body: unknown, rawText: string): string {
   const { code, type, message } = openAiError(body);
-  const text = (message ?? rawText).replace(/\s+/g, " ").slice(0, MAX_OPENAI_DETAIL_CHARS);
-  return `HTTP ${status}, code ${code ?? "none"}, type ${type ?? "none"}: ${text}`;
+  const field = (v: string | null, max: number) => (v === null ? "none" : oneLine(v).slice(0, max));
+  const line =
+    `HTTP ${status}, code ${field(code, 64)}, type ${field(type, 64)}: ` +
+    field(message ?? rawText, MAX_OPENAI_DETAIL_CHARS);
+  // Redacts keys and URL queries, then bounds the line at MAX_ERROR_DETAIL_CHARS.
+  return scrubRedactString(line);
+}
+
+/** Collapse every whitespace run, line breaks included, to one space. */
+function oneLine(s: string): string {
+  return s.replace(/\s+/g, " ").trim();
 }
 
 // --- cost ----------------------------------------------------------------

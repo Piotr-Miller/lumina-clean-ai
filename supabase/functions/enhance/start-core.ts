@@ -28,7 +28,7 @@ import type { MarkJobFailedCommand, PhotoJob, RecordJobPredictionCommand } from 
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { CompletionInput, CompletionResult } from "./complete.ts";
 import type { CloudProvider, ProviderDeps, ProviderStart } from "./providers.ts";
-import { ProviderStartError, resolveProvider } from "./providers.ts";
+import { JobReleasedError, ProviderStartError, resolveProvider } from "./providers.ts";
 import { MAX_ERROR_DETAIL_CHARS } from "./sentry-scrub.ts";
 
 /** Abort deadline of the bounded job + provider read: headroom inside the 2 s trigger target. */
@@ -59,6 +59,8 @@ export interface StartCoreDeps {
    * `readSource`, so only a provider that uploads the image itself pays for it.
    */
   readSource(job: PhotoJob): Promise<{ bytes: Uint8Array; contentType: string }>;
+  /** `true` while the job is still `processing`; handed to the provider as `stillClaimed`. Throws on a read error. */
+  isProcessing(jobId: string): Promise<boolean>;
   claim(jobId: string): Promise<PhotoJob | null>;
   recordPrediction(cmd: RecordJobPredictionCommand): Promise<boolean>;
   markFailed(cmd: MarkJobFailedCommand): Promise<boolean>;
@@ -183,7 +185,12 @@ async function runPipeline(job: PhotoJob, provider: CloudProvider, deps: StartCo
     // 5. The billable call.
     const started: ProviderStart = await provider.start(
       claimedJob,
-      { ...deps.providerDeps, sourceUrl, readSource: () => deps.readSource(claimedJob) },
+      {
+        ...deps.providerDeps,
+        sourceUrl,
+        readSource: () => deps.readSource(claimedJob),
+        stillClaimed: () => deps.isProcessing(jobId),
+      },
       prepared,
     );
 
@@ -216,6 +223,13 @@ async function runPipeline(job: PhotoJob, provider: CloudProvider, deps: StartCo
     // left for a late commit or the watchdog, and the object is kept.
     return { status: 200, body: { jobId, status: outcome, resultPath } };
   } catch (err) {
+    // The job left `processing` (a cancel during the source download) before the
+    // provider sent anything: the row is already terminal, so no failure write
+    // and no Sentry event — one log line says the call was skipped (F3).
+    if (err instanceof JobReleasedError) {
+      deps.providerDeps.warn(`enhance/start: ${err.message}`);
+      return { status: 200, body: { skipped: "job_no_longer_processing" } };
+    }
     // Compensation: a prediction the row never recorded would bill unseen (review F2).
     if (unattached && provider.cancel) {
       try {

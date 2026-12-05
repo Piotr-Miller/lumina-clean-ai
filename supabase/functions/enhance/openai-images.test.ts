@@ -10,12 +10,13 @@
 import { assert, assertEquals, assertThrows } from "jsr:@std/assert@^1.0.8";
 import studyConfig from "../../../scripts/gpt26/configs/gpt26-wider.json" with { type: "json" };
 import {
-  BILLING_LIMIT_CODES,
   buildEditsForm,
+  checkPngStructure,
   classifyOpenAiFailure,
   estimateUsd,
   failureMessage,
   MAX_B64_JSON_CHARS,
+  MAX_RESULT_BYTES,
   OPENAI_DEFAULT_BASE_URL,
   openAiDetail,
   parseEditsResponse,
@@ -32,7 +33,7 @@ import {
   SUNBURST_RECIPE,
   SUNBURST_SIZE_MULTIPLE,
 } from "./openai-images.ts";
-import { jpegHeader, pngBytes, pngB64 } from "./openai-test-images.ts";
+import { jpegHeader, PLAN_BILLING_LIMIT_CODES, pngBytes, pngB64, pngHeaderOnly, toB64 } from "./openai-test-images.ts";
 
 // --- recipe parity -----------------------------------------------------------
 
@@ -207,6 +208,52 @@ Deno.test("an oversized b64_json is refused before any decoding", () => {
   assertThrows(() => parseEditsResponse({ data: [{ b64_json: huge }] }, SIZE), Error, "too large");
 });
 
+Deno.test("the result caps match the photos bucket's 25,000,000-byte limit", () => {
+  // supabase/migrations/20260528120100_create_photos_storage.sql, file_size_limit.
+  assertEquals(MAX_RESULT_BYTES, 25_000_000);
+  // The char cap admits no base64 string that could decode past the byte cap by
+  // more than base64's padding slack, which the decoded check then catches.
+  assert(Math.floor((MAX_B64_JSON_CHARS / 4) * 3) - MAX_RESULT_BYTES < 3);
+});
+
+Deno.test("a decoded image over the bucket limit is refused", () => {
+  // Exactly at the char cap, so only the decoded-size check can catch it.
+  const bytes = new Uint8Array(MAX_RESULT_BYTES + 2);
+  const b64 = toB64(bytes);
+  assertEquals(b64.length, MAX_B64_JSON_CHARS);
+  assertThrows(() => parseEditsResponse({ data: [{ b64_json: b64 }] }, SIZE), Error, "25000002 bytes");
+});
+
+Deno.test("the success fixture is a complete PNG whose image data inflates to the right size", async () => {
+  const png = pngBytes(37, 5);
+  checkPngStructure(png);
+  // IDAT starts after the signature (8) and IHDR (25): length, type, then data.
+  const idatLen = new DataView(png.buffer).getUint32(33);
+  const idat = png.subarray(41, 41 + idatLen);
+  const inflated = new Uint8Array(
+    await new Response(
+      new Blob([idat as BlobPart]).stream().pipeThrough(new DecompressionStream("deflate")),
+    ).arrayBuffer(),
+  );
+  assertEquals(inflated.length, (1 + Math.ceil(37 / 8)) * 5);
+});
+
+Deno.test("a truncated or malformed PNG is refused", () => {
+  const ok = pngBytes(2192, 1648);
+  const cases: [Uint8Array, string][] = [
+    [pngHeaderOnly(2192, 1648), "no IEND"],
+    [ok.subarray(0, ok.length - 20), "truncated"],
+    [ok.subarray(0, ok.length - 6), "truncated"],
+    [new Uint8Array([...ok, 0, 0, 0, 0]), "bytes after IEND"],
+  ];
+  // No IDAT: signature + IHDR + IEND.
+  const head = pngHeaderOnly(2192, 1648);
+  cases.push([new Uint8Array([...head, ...ok.subarray(ok.length - 12)]), "no image data"]);
+  for (const [bytes, expected] of cases) {
+    assertThrows(() => parseEditsResponse({ data: [{ b64_json: toB64(bytes) }] }, SIZE), Error, expected);
+  }
+});
+
 Deno.test("a missing image, bad base64, a non-PNG and a wrong size are each refused", () => {
   assertThrows(() => parseEditsResponse({ data: [] }, SIZE), Error, "no image");
   assertThrows(() => parseEditsResponse(null, SIZE), Error, "no image");
@@ -231,7 +278,7 @@ Deno.test("classification follows Definitions, from exact codes only", () => {
     classifyOpenAiFailure(400, err("moderation_blocked", "image_generation_user_error")),
     "moderation_blocked",
   );
-  for (const code of BILLING_LIMIT_CODES) {
+  for (const code of PLAN_BILLING_LIMIT_CODES) {
     assertEquals(classifyOpenAiFailure(429, err(code)), "provider_billing_limit", code);
     assertEquals(classifyOpenAiFailure(400, err(code)), "provider_billing_limit", code);
   }
@@ -283,6 +330,19 @@ Deno.test("the log detail is bounded and does carry OpenAI's text", () => {
   assert(d.includes("moderation_blocked") && d.includes("blocked yyy"));
   assert(d.length < 300, String(d.length));
   assert(openAiDetail(502, null, "<html>Bad gateway</html>").includes("Bad gateway"));
+});
+
+Deno.test("the log detail is one bounded line even when code and type are long or multi-line, keys redacted", () => {
+  const key = "sk-proj-" + "A".repeat(40);
+  const d = openAiDetail(
+    429,
+    { error: { code: "x\n".repeat(500), type: "line1\r\nline2 " + "t".repeat(500), message: `key ${key}\nnext` } },
+    "",
+  );
+  assert(!/[\r\n]/.test(d), d);
+  assert(d.length <= 320, String(d.length));
+  assert(!d.includes(key), d);
+  assert(openAiDetail(500, null, `upstream echoed ${key}`).includes("[redacted-token]"));
 });
 
 // --- cost and base URL ------------------------------------------------------
