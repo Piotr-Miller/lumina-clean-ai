@@ -62,14 +62,18 @@ describe("submitCloudJob", () => {
     vi.stubGlobal("fetch", fetchMock);
 
     const file = jpeg();
-    const result = await submitCloudJob(file);
+    const result = await submitCloudJob(file, { pathId: "bread" });
 
     expect(result).toEqual({ jobId: "job-1" });
 
     const [postUrl, postInit] = fetchMock.mock.calls[0] as [string, RequestInit];
     expect(postUrl).toBe(ENDPOINT);
     expect(postInit.method).toBe("POST");
-    expect(JSON.parse(postInit.body as string)).toEqual({ fileExtension: "jpg", mimeType: "image/jpeg" });
+    expect(JSON.parse(postInit.body as string)).toEqual({
+      fileExtension: "jpg",
+      mimeType: "image/jpeg",
+      pathId: "bread",
+    });
 
     const [putUrl, putInit] = fetchMock.mock.calls[1] as [string, RequestInit];
     expect(putUrl).toBe(uploadUrl);
@@ -92,10 +96,14 @@ describe("submitCloudJob", () => {
       .mockResolvedValueOnce(new Response(null, { status: 200 }));
     vi.stubGlobal("fetch", fetchMock);
 
-    await submitCloudJob(png());
+    await submitCloudJob(png(), { pathId: "bread" });
 
     const [, postInit] = fetchMock.mock.calls[0] as [string, RequestInit];
-    expect(JSON.parse(postInit.body as string)).toEqual({ fileExtension: "png", mimeType: "image/png" });
+    expect(JSON.parse(postInit.body as string)).toEqual({
+      fileExtension: "png",
+      mimeType: "image/png",
+      pathId: "bread",
+    });
     const [, putInit] = fetchMock.mock.calls[1] as [string, RequestInit];
     expect((putInit.headers as Record<string, string>)["Content-Type"]).toBe("image/png");
   });
@@ -104,7 +112,7 @@ describe("submitCloudJob", () => {
     const fetchMock = vi.fn().mockResolvedValueOnce(jsonResponse({ error: { code: "unauthorized" } }, 401));
     vi.stubGlobal("fetch", fetchMock);
 
-    await expect(submitCloudJob(jpeg())).rejects.toThrow("Please sign in to use Cloud AI.");
+    await expect(submitCloudJob(jpeg(), { pathId: "bread" })).rejects.toThrow("Please sign in to use Cloud AI.");
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
@@ -112,7 +120,7 @@ describe("submitCloudJob", () => {
     const fetchMock = vi.fn().mockResolvedValueOnce(jsonResponse({ error: { code: "daily_cap_reached" } }, 429));
     vi.stubGlobal("fetch", fetchMock);
 
-    await expect(submitCloudJob(jpeg())).rejects.toThrow(
+    await expect(submitCloudJob(jpeg(), { pathId: "bread" })).rejects.toThrow(
       "The daily Cloud AI limit has been reached. Try the Local engine, or come back tomorrow.",
     );
     expect(fetchMock).toHaveBeenCalledTimes(1);
@@ -122,7 +130,7 @@ describe("submitCloudJob", () => {
     const fetchMock = vi.fn().mockResolvedValueOnce(jsonResponse({ error: { code: "monthly_cap_reached" } }, 429));
     vi.stubGlobal("fetch", fetchMock);
 
-    await expect(submitCloudJob(jpeg())).rejects.toThrow(
+    await expect(submitCloudJob(jpeg(), { pathId: "bread" })).rejects.toThrow(
       "The monthly Cloud AI limit has been reached. Please use the Local engine until next month.",
     );
     expect(STRINGS.uploadErrors.route.monthly_cap_reached).not.toMatch(/tomorrow/i);
@@ -133,7 +141,7 @@ describe("submitCloudJob", () => {
     const fetchMock = vi.fn().mockResolvedValueOnce(jsonResponse({ error: { code: "cloud_paused" } }, 503));
     vi.stubGlobal("fetch", fetchMock);
 
-    await expect(submitCloudJob(jpeg())).rejects.toThrow(
+    await expect(submitCloudJob(jpeg(), { pathId: "bread" })).rejects.toThrow(
       "Cloud AI is temporarily unavailable due to maintenance. Please use the Local engine in the meantime.",
     );
     expect(fetchMock).toHaveBeenCalledTimes(1);
@@ -143,7 +151,7 @@ describe("submitCloudJob", () => {
     const fetchMock = vi.fn().mockResolvedValueOnce(jsonResponse({ error: { code: "internal_error" } }, 500));
     vi.stubGlobal("fetch", fetchMock);
 
-    await expect(submitCloudJob(jpeg())).rejects.toThrow(
+    await expect(submitCloudJob(jpeg(), { pathId: "bread" })).rejects.toThrow(
       "Cloud processing is temporarily unavailable. Please try again.",
     );
   });
@@ -162,7 +170,7 @@ describe("submitCloudJob", () => {
       .mockResolvedValueOnce(new Response(null, { status: 413 }));
     vi.stubGlobal("fetch", fetchMock);
 
-    await expect(submitCloudJob(jpeg())).rejects.toThrow(
+    await expect(submitCloudJob(jpeg(), { pathId: "bread" })).rejects.toThrow(
       "This photo is too large to upload (max 25 MB). Try a smaller copy.",
     );
   });
@@ -181,21 +189,25 @@ describe("submitCloudJob", () => {
       .mockResolvedValueOnce(new Response(null, { status: 403 }));
     vi.stubGlobal("fetch", fetchMock);
 
-    await expect(submitCloudJob(jpeg())).rejects.toThrow("The upload link was rejected. Please try again.");
+    await expect(submitCloudJob(jpeg(), { pathId: "bread" })).rejects.toThrow(
+      "The upload link was rejected. Please try again.",
+    );
   });
 
   it("falls back to a generic message when the route error body is not JSON", async () => {
     const fetchMock = vi.fn().mockResolvedValueOnce(new Response("<html>502</html>", { status: 502 }));
     vi.stubGlobal("fetch", fetchMock);
 
-    await expect(submitCloudJob(jpeg())).rejects.toThrow("Couldn't start Cloud processing. Please try again.");
+    await expect(submitCloudJob(jpeg(), { pathId: "bread" })).rejects.toThrow(
+      "Couldn't start Cloud processing. Please try again.",
+    );
   });
 
   it("maps a network-layer fetch failure to a connection message", async () => {
     const fetchMock = vi.fn().mockRejectedValueOnce(new TypeError("Failed to fetch"));
     vi.stubGlobal("fetch", fetchMock);
 
-    await expect(submitCloudJob(jpeg())).rejects.toThrow(
+    await expect(submitCloudJob(jpeg(), { pathId: "bread" })).rejects.toThrow(
       "Couldn't reach Cloud AI — check your connection and try again.",
     );
   });
@@ -208,11 +220,15 @@ describe("submitCloudJob preparation (before create-job)", () => {
     const prepare = vi.fn().mockResolvedValue(prepared);
     const original = png();
 
-    await submitCloudJob(original, undefined, prepare);
+    await submitCloudJob(original, { pathId: "bread", prepare });
 
     expect(prepare).toHaveBeenCalledWith(original);
     const [, postInit] = fetchMock.mock.calls[0] as [string, RequestInit];
-    expect(JSON.parse(postInit.body as string)).toEqual({ fileExtension: "jpg", mimeType: "image/jpeg" });
+    expect(JSON.parse(postInit.body as string)).toEqual({
+      fileExtension: "jpg",
+      mimeType: "image/jpeg",
+      pathId: "bread",
+    });
     expect((putInit(fetchMock).headers as Record<string, string>)["Content-Type"]).toBe("image/jpeg");
     expect(putInit(fetchMock).body).toBe(prepared);
   });
@@ -223,7 +239,9 @@ describe("submitCloudJob preparation (before create-job)", () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
     const prepare = vi.fn().mockRejectedValue(new Error("Canvas could not encode the image."));
 
-    await expect(submitCloudJob(jpeg(), undefined, prepare)).rejects.toThrow(STRINGS.uploadErrors.prepareFailed);
+    await expect(submitCloudJob(jpeg(), { pathId: "bread", prepare })).rejects.toThrow(
+      STRINGS.uploadErrors.prepareFailed,
+    );
     expect(fetchMock).not.toHaveBeenCalled();
     expect(warn).toHaveBeenCalledWith(
       expect.stringContaining("no job was created"),
@@ -236,7 +254,7 @@ describe("submitCloudJob preparation (before create-job)", () => {
     vi.stubGlobal("fetch", fetchMock);
     const prepare = vi.fn().mockResolvedValue(jpegFile(new Uint8Array(25_000_001)));
 
-    await expect(submitCloudJob(jpeg(), undefined, prepare)).rejects.toThrow(STRINGS.fileValidation.tooLarge);
+    await expect(submitCloudJob(jpeg(), { pathId: "bread", prepare })).rejects.toThrow(STRINGS.fileValidation.tooLarge);
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
@@ -245,7 +263,7 @@ describe("submitCloudJob preparation (before create-job)", () => {
     const warn = vi.spyOn(console, "warn");
     const file = jpegFile(orientedJpegBytes(1));
 
-    await submitCloudJob(file);
+    await submitCloudJob(file, { pathId: "bread" });
 
     expect(putInit(fetchMock).body).toBe(file);
     expect(redrawUprightJpeg).not.toHaveBeenCalled();
@@ -256,7 +274,7 @@ describe("submitCloudJob preparation (before create-job)", () => {
     const fetchMock = okFetch();
     const file = png();
 
-    await submitCloudJob(file);
+    await submitCloudJob(file, { pathId: "bread" });
 
     expect(putInit(fetchMock).body).toBe(file);
     expect(redrawUprightJpeg).not.toHaveBeenCalled();
@@ -267,7 +285,7 @@ describe("submitCloudJob preparation (before create-job)", () => {
     const warn = vi.spyOn(console, "warn");
     const file = jpegFile(jpegBytes(jfifApp0()));
 
-    await submitCloudJob(file);
+    await submitCloudJob(file, { pathId: "bread" });
 
     expect(putInit(fetchMock).body).toBe(file);
     expect(warn).not.toHaveBeenCalled();
@@ -277,7 +295,7 @@ describe("submitCloudJob preparation (before create-job)", () => {
     const fetchMock = okFetch();
     const file = jpegFile(orientedJpegBytes(0));
 
-    await submitCloudJob(file);
+    await submitCloudJob(file, { pathId: "bread" });
 
     expect(putInit(fetchMock).body).toBe(file);
     expect(redrawUprightJpeg).not.toHaveBeenCalled();
@@ -289,7 +307,7 @@ describe("submitCloudJob preparation (before create-job)", () => {
     redrawUprightJpeg.mockResolvedValue(upright);
     const file = jpegFile(orientedJpegBytes(6));
 
-    await submitCloudJob(file);
+    await submitCloudJob(file, { pathId: "bread" });
 
     expect(redrawUprightJpeg).toHaveBeenCalledWith(file);
     expect(putInit(fetchMock).body).toBe(upright);
@@ -301,7 +319,9 @@ describe("submitCloudJob preparation (before create-job)", () => {
     vi.spyOn(console, "warn").mockImplementation(() => undefined);
     redrawUprightJpeg.mockRejectedValue(new Error("Canvas 2D context unavailable."));
 
-    await expect(submitCloudJob(jpegFile(orientedJpegBytes(8)))).rejects.toThrow(STRINGS.uploadErrors.prepareFailed);
+    await expect(submitCloudJob(jpegFile(orientedJpegBytes(8)), { pathId: "bread" })).rejects.toThrow(
+      STRINGS.uploadErrors.prepareFailed,
+    );
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
@@ -312,7 +332,7 @@ describe("submitCloudJob preparation (before create-job)", () => {
     badTiff.set([0x41, 0x42], 0); // unknown byte order
     const file = jpegFile(jpegBytes(exifApp1(badTiff)));
 
-    await submitCloudJob(file);
+    await submitCloudJob(file, { pathId: "bread" });
 
     expect(putInit(fetchMock).body).toBe(file);
     expect(redrawUprightJpeg).not.toHaveBeenCalled();
@@ -327,7 +347,7 @@ describe("submitCloudJob preparation (before create-job)", () => {
       const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
       const file = jpegFile(jpegBytes(exifApp1(tiff({ orientation: 6, orientationCount }))));
 
-      await submitCloudJob(file);
+      await submitCloudJob(file, { pathId: "bread" });
 
       expect(putInit(fetchMock).body).toBe(file);
       expect(redrawUprightJpeg).not.toHaveBeenCalled();

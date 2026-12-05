@@ -63,6 +63,19 @@ export interface CreatePhotoJobCommand {
    * `0`, null or negative makes the database answer `paused`.
    */
   envCap: number;
+  /**
+   * The Cloud AI path the user was shown (`cloud_paths.id`), sent as `p_path_id`.
+   * The database admits only when it is still the enabled active path, so an
+   * admin switch between page load and submit answers `no_path`, never a job on
+   * a path the user did not consent to.
+   */
+  pathId: string;
+  /**
+   * Skip the DB `paused` flag for this admission (`p_bypass_pause`). True only
+   * for a user in `ADMIN_USER_IDS`, decided server-side; every cap and budget
+   * still applies.
+   */
+  bypassPause: boolean;
   /** Optional Bread params (S-12). Omitted → row stores null and the Edge Function uses locked defaults. */
   gamma?: number;
   strength?: number;
@@ -76,6 +89,12 @@ export interface CreatePhotoJobCommand {
 export interface CreatePhotoJobRequest {
   fileExtension: "jpg" | "png";
   mimeType: "image/jpeg" | "image/png";
+  /**
+   * The active Cloud AI path the page rendered (`cloud_paths.id`). Required: a
+   * cached page that omits it gets 400 and is asked to reload, rather than
+   * reaching a path whose consent it never showed.
+   */
+  pathId: string;
   /** Optional Bread params (S-12), bound-validated by `createPhotoJobRequestSchema` (gamma ≤ 1.5, strength ≤ 0.2). */
   gamma?: number;
   strength?: number;

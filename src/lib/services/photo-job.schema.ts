@@ -20,10 +20,16 @@ const EXTENSION_MIME: Record<CreatePhotoJobRequest["fileExtension"], CreatePhoto
   png: "image/png",
 };
 
+/** Same pattern as the `cloud_paths.id` CHECK, so a value that passes can name a real path. */
+export const PATH_ID_PATTERN = /^[a-z0-9-]{1,32}$/;
+
 export const createPhotoJobRequestSchema = z
   .object({
     fileExtension: z.enum(["jpg", "png"]),
     mimeType: z.enum(["image/jpeg", "image/png"]),
+    // The path the page showed the user. Required: its absence means a page
+    // older than this contract, which must reload rather than submit.
+    pathId: z.string().regex(PATH_ID_PATTERN),
     // Optional Bread params (S-12). Omitted → server uses the locked Phase-0
     // defaults. Bounds are the model contract ceilings (gamma ≤ 1.5,
     // strength ≤ 0.2), enforced here so an out-of-range value is a 400 and is

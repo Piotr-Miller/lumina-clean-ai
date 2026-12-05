@@ -97,6 +97,9 @@ const ADMISSION_REJECTIONS: ReadonlySet<string> = new Set<AdmissionRejection>([
  * `cloud_paths`. There is no JavaScript copy of that logic, so nothing here can
  * drift from it. `cmd.envCap` is only the env override (`p_env_cap`): a ceiling
  * on the global daily cap, or the int4 maximum when no override is configured.
+ * `cmd.pathId` is the path the user was shown (`p_path_id`), and
+ * `cmd.bypassPause` (`p_bypass_pause`) lets a maintainer through the DB pause
+ * flag only — migration `20261205120000`.
  *
  * Returns the job on `admitted`, or `{ rejected: <reason> }` when the database
  * declines. The route maps the reason to 429/503. An unavailable active path
@@ -134,9 +137,12 @@ export async function createPhotoJob(admin: SupabaseClient, cmd: CreatePhotoJobC
     // Per-job Bread params (S-12); null → Edge Function uses the locked defaults.
     p_gamma: cmd.gamma ?? null,
     p_strength: cmd.strength ?? null,
-    // null = the database's active path; only one path (Bread) exists today.
-    p_path_id: null,
+    // The path the user was shown. The database admits only while it is still
+    // the enabled active path; a switch since page load answers `no_path`.
+    p_path_id: cmd.pathId,
     p_env_cap: cmd.envCap,
+    // Skips only the DB pause flag (maintainer pilot); caps and budgets still apply.
+    p_bypass_pause: cmd.bypassPause,
   })) as { data: unknown; error: { message: string } | null };
   if (admitError) {
     throw new Error(`createPhotoJob: guarded admission failed for job ${jobId}: ${admitError.message}`);

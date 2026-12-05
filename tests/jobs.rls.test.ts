@@ -384,8 +384,11 @@ function justBefore(iso: string): string {
  * so throwing here turns that into one clear failure naming the reason instead
  * of a `Cannot read properties` several lines later.
  */
-async function createJobOrThrow(cmd: Omit<CreatePhotoJobCommand, "envCap">): Promise<CreatePhotoJobResponse> {
-  const res = await createPhotoJob(supabaseAdmin, { ...cmd, envCap: INT4_MAX });
+async function createJobOrThrow(
+  cmd: Omit<CreatePhotoJobCommand, "envCap" | "pathId" | "bypassPause">,
+): Promise<CreatePhotoJobResponse> {
+  // Bread is the baseline active path; no test here exercises the bypass.
+  const res = await createPhotoJob(supabaseAdmin, { ...cmd, envCap: INT4_MAX, pathId: "bread", bypassPause: false });
   if ("rejected" in res) {
     throw new Error(`createPhotoJob: declined (${res.rejected}) under the baseline policy — check the fixtures`);
   }
@@ -1843,6 +1846,8 @@ describe("FR-014 concurrent admission (guarded write under fan-out)", () => {
           fileExtension: "jpg",
           mimeType: "image/jpeg",
           envCap: INT4_MAX,
+          pathId: "bread",
+          bypassPause: false,
         }),
       ),
     );
@@ -1867,10 +1872,11 @@ describe("FR-014 concurrent admission (guarded write under fan-out)", () => {
           request: new Request("https://example.test/api/enhance/cloud/create-job", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ fileExtension: "jpg", mimeType: "image/jpeg" }),
+            body: JSON.stringify({ fileExtension: "jpg", mimeType: "image/jpeg", pathId: "bread" }),
           }),
           admin: supabaseAdmin,
           envCap: undefined,
+          isAdmin: false,
         }),
       ),
     );
@@ -1912,10 +1918,11 @@ describe("create-job route on the database policy", () => {
       request: new Request("https://example.test/api/enhance/cloud/create-job", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ fileExtension: "jpg", mimeType: "image/jpeg" }),
+        body: JSON.stringify({ fileExtension: "jpg", mimeType: "image/jpeg", pathId: "bread" }),
       }),
       admin: supabaseAdmin,
       envCap,
+      isAdmin: false,
     });
   }
 
@@ -2039,10 +2046,11 @@ describe("owner admin panel on the live policy (cloud-admin handler + update_clo
       request: new Request("https://example.test/api/enhance/cloud/create-job", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ fileExtension: "jpg", mimeType: "image/jpeg" }),
+        body: JSON.stringify({ fileExtension: "jpg", mimeType: "image/jpeg", pathId: "bread" }),
       }),
       admin: supabaseAdmin,
       envCap: undefined,
+      isAdmin: false,
     });
   }
 

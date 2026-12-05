@@ -38,6 +38,8 @@ const CREATE_CMD = {
   userId: "11111111-1111-1111-1111-111111111111",
   fileExtension: "jpg",
   mimeType: "image/jpeg",
+  pathId: "bread",
+  bypassPause: false,
   // Required: an omitted env override must not become "no ceiling" by accident.
   envCap: 3,
 } as const;
@@ -118,10 +120,17 @@ describe("createPhotoJob — guarded admission outcome", () => {
     });
   }
 
-  it("passes the env override, the active-path request, the server-derived path and the S-12 Bread params", async () => {
+  it("passes the env override, the requested path, the bypass flag, the server-derived path and the S-12 Bread params", async () => {
     const { admin, rpc } = makeStubAdmin();
 
-    const res = await createPhotoJob(admin, { ...CREATE_CMD, envCap: 7, gamma: 1.1, strength: 0.05 });
+    const res = await createPhotoJob(admin, {
+      ...CREATE_CMD,
+      envCap: 7,
+      pathId: "sunburst",
+      bypassPause: true,
+      gamma: 1.1,
+      strength: 0.05,
+    });
     if ("rejected" in res) throw new Error("expected admission");
 
     expect(rpc).toHaveBeenCalledWith("admit_cloud_job", {
@@ -130,10 +139,13 @@ describe("createPhotoJob — guarded admission outcome", () => {
       p_source_path: `${CREATE_CMD.userId}/${res.jobId}/source.jpg`,
       p_gamma: 1.1,
       p_strength: 0.05,
-      p_path_id: null,
+      // The path the user was shown, never null: null would admit whatever is
+      // active now, behind a consent the user never saw.
+      p_path_id: "sunburst",
       // The override reaches the database gate — a dropped value here would
       // silently remove the operator's ceiling.
       p_env_cap: 7,
+      p_bypass_pause: true,
     });
   });
 

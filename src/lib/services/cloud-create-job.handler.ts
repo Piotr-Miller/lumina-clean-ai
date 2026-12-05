@@ -71,6 +71,14 @@ const CLOUD_PAUSED_BODY = {
   },
 } as const;
 
+/**
+ * The 400 for a body whose `pathId` is missing or malformed: the page predates
+ * the required field (a cached tab across a deploy), so the fix is a reload.
+ */
+const STALE_PAGE_BODY = {
+  error: { code: "invalid_body", message: "This page is out of date. Reload it and try again." },
+} as const;
+
 /** int4 maximum: the `p_env_cap` sent when no env override is configured, so the DB caps rule alone. */
 export const NO_ENV_CEILING = 2147483647;
 
@@ -98,19 +106,30 @@ export interface CreateCloudJobInput {
    * caps in force alone.
    */
   envCap: number | undefined;
+  /**
+   * Whether `user` is in `ADMIN_USER_IDS`, decided by the route from the session
+   * uuid — never from the request. An admin passes both pauses for the
+   * maintainer pilot: the env `0` kill-switch here, and the DB `paused` flag via
+   * `p_bypass_pause`. Every cap and budget, and a positive env ceiling, still
+   * apply. Always `false` for an anonymous caller.
+   */
+  isAdmin: boolean;
 }
 
 /**
  * Mint a signed upload URL + create a `queued` job row for a signed-in user.
  *
- * Auth-gated (401 for anonymous). The body carries only `fileExtension` +
- * `mimeType` (zod-validated, advisory); the authoritative `userId` comes from
+ * Auth-gated (401 for anonymous). The body carries `fileExtension` + `mimeType`
+ * (zod-validated, advisory), the required `pathId` the page showed, and the
+ * optional Bread params; the authoritative `userId` comes from
  * the session, never the body. The source path is derived server-side by
  * `createPhotoJob`. Cloud bytes are uploaded by the client directly to the
  * returned absolute `uploadUrl` (raw PUT) — this route never proxies them.
  */
 export async function createCloudJobResponse(input: CreateCloudJobInput): Promise<Response> {
   const { user, request, admin, envCap } = input;
+  // Belt and braces: the bypass exists only for a signed-in session.
+  const isAdmin = input.isAdmin && user !== null;
 
   if (!user) {
     return json({ error: { code: "unauthorized", message: "Sign in to use Cloud AI." } }, 401);
@@ -127,6 +146,9 @@ export async function createCloudJobResponse(input: CreateCloudJobInput): Promis
 
   const parsed = createPhotoJobRequestSchema.safeParse(raw);
   if (!parsed.success) {
+    if (parsed.error.issues.some((issue) => issue.path[0] === "pathId")) {
+      return json(STALE_PAGE_BODY, 400);
+    }
     return json(
       { error: { code: "invalid_body", message: "Expected fileExtension (jpg|png) and matching mimeType." } },
       400,
@@ -135,10 +157,13 @@ export async function createCloudJobResponse(input: CreateCloudJobInput): Promis
 
   // Env kill-switch: answer before any database work. With env 0 neither the
   // sweep nor the admission can change the outcome. Auth and validation above
-  // still run first, so an anonymous caller keeps getting 401.
-  if (envCap === 0) {
+  // still run first, so an anonymous caller keeps getting 401. A maintainer
+  // passes it (pilot while Cloud is paused): for them env 0 means "no env
+  // ceiling", and the database caps alone decide.
+  if (envCap === 0 && !isAdmin) {
     return json(CLOUD_PAUSED_BODY, 503);
   }
+  const effectiveEnvCap = envCap === undefined || envCap === 0 ? NO_ENV_CEILING : envCap;
 
   try {
     // Best-effort retention sweep (S-08 Phase 3): reclaim THIS caller's own
@@ -159,7 +184,8 @@ export async function createCloudJobResponse(input: CreateCloudJobInput): Promis
     }
 
     // THE admission gate, and the only one (PRD FR-014). `admit_cloud_job`
-    // checks the DB pause, the active path, and every job cap and USD budget —
+    // checks the DB pause (skipped for a maintainer), that the requested path is
+    // the enabled active one, and every job cap and USD budget —
     // global and per path, per UTC day and month — inside one transaction-scoped
     // advisory lock, and inserts the row only when every level admits. There is
     // deliberately no JavaScript pre-check: a copy of four-level policy logic in
@@ -169,7 +195,9 @@ export async function createCloudJobResponse(input: CreateCloudJobInput): Promis
       userId: user.id,
       fileExtension: parsed.data.fileExtension,
       mimeType: parsed.data.mimeType,
-      envCap: envCap ?? NO_ENV_CEILING,
+      envCap: effectiveEnvCap,
+      pathId: parsed.data.pathId,
+      bypassPause: isAdmin,
       // S-12 Bread params (validated + bounded by the schema; undefined → defaults).
       gamma: parsed.data.gamma,
       strength: parsed.data.strength,

@@ -13,7 +13,7 @@ import type { CreatePhotoJobRequest, CreatePhotoJobResponse } from "@/types";
  *   0. Prepare the file: an EXIF-oriented JPEG (tag 2–8) is redrawn upright,
  *      because Bread ignores the tag. This runs BEFORE the POST, which spends a
  *      daily-cap slot — a preparation failure must cost nothing.
- *   1. POST {fileExtension, mimeType} to the create-job route → returns an
+ *   1. POST {fileExtension, mimeType, pathId} to the create-job route → returns an
  *      absolute, token-bearing `uploadUrl`.
  *   2. Raw `PUT` the file bytes to `uploadUrl` (the token rides in the URL;
  *      POST would 403). Bytes go browser → Supabase, never through the Worker.
@@ -37,11 +37,11 @@ const GENERIC_ROUTE_MESSAGE = STRINGS.uploadErrors.genericRoute;
  * present, ride this SINGLE create-job POST — the only cost-bearing path; no
  * slider/Auto action ever issues a request (S-12 cost-safety invariant).
  */
-function deriveRequest(file: File, params?: BreadParams): CreatePhotoJobRequest {
+function deriveRequest(file: File, pathId: string, params?: BreadParams): CreatePhotoJobRequest {
   const base: CreatePhotoJobRequest =
     file.type === "image/png"
-      ? { fileExtension: "png", mimeType: "image/png" }
-      : { fileExtension: "jpg", mimeType: "image/jpeg" };
+      ? { fileExtension: "png", mimeType: "image/png", pathId }
+      : { fileExtension: "jpg", mimeType: "image/jpeg", pathId };
   return params ? { ...base, gamma: params.gamma, strength: params.strength } : base;
 }
 
@@ -91,16 +91,25 @@ async function prepareUpload(file: File): Promise<File> {
   return isOriented(detection) ? redrawUprightJpeg(file) : file;
 }
 
+/** What one cloud submission carries besides the file. */
+export interface SubmitCloudJobOptions {
+  /** The active Cloud AI path the page showed the user; the server admits only that path. */
+  pathId: string;
+  /** Optional Bread params (S-12). */
+  params?: BreadParams;
+  /** Upload preparation; defaults to the EXIF-orientation redraw. Injectable for tests. */
+  prepare?: (file: File) => Promise<File>;
+}
+
 /**
  * Submit `file` for cloud processing. Resolves with the created `jobId`
  * (used by S-04's Realtime subscription); throws an `Error` whose message is
- * safe to show the user on any failure. `prepare` is injectable for tests; it
- * and the re-validation of its output both finish before the create-job POST.
+ * safe to show the user on any failure. `prepare` and the re-validation of its
+ * output both finish before the create-job POST.
  */
 export async function submitCloudJob(
   file: File,
-  params?: BreadParams,
-  prepare: (file: File) => Promise<File> = prepareUpload,
+  { pathId, params, prepare = prepareUpload }: SubmitCloudJobOptions,
 ): Promise<{ jobId: string }> {
   let prepared: File;
   try {
@@ -119,7 +128,7 @@ export async function submitCloudJob(
     throw new Error(validation.message);
   }
 
-  const body = deriveRequest(prepared, params);
+  const body = deriveRequest(prepared, pathId, params);
 
   const res = await safeFetch(CREATE_JOB_ENDPOINT, {
     method: "POST",

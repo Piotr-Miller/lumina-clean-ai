@@ -20,6 +20,15 @@ const NO_FILE_MESSAGE = STRINGS.cloudSubmitErrors.noFile;
 const GENERIC_FAILURE_MESSAGE = STRINGS.cloudSubmitErrors.genericFailure;
 
 /**
+ * TEMPORARY (gpt-image-26-sunburst-delivery, Phase 2): create-job now requires
+ * the path the page showed, but the page does not know the active path until
+ * Phase 4 passes it in as the `activeCloudPath` prop. Until then every submit
+ * names Bread, the only path active today, so nothing a user sees changes.
+ * Phase 4 deletes this constant.
+ */
+const PHASE_2_TEMPORARY_PATH_ID = "bread";
+
+/**
  * Orchestrates the cloud-submit flow for the currently loaded `file`. Forked
  * from `useLocalEnhance` because the cloud path is async submit-then-wait (the
  * enhanced result is delivered later by S-04's Realtime push), not the Local
@@ -50,7 +59,7 @@ export function useCloudSubmit(file: File | null): CloudSubmitState {
       setStatus("submitting");
       setError(null);
       try {
-        const result = await submitCloudJob(file, params);
+        const result = await submitCloudJob(file, { pathId: PHASE_2_TEMPORARY_PATH_ID, params });
         setJobId(result.jobId);
         setStatus("submitted");
       } catch (err) {

@@ -79,6 +79,9 @@ async function main() {
       fileExtension: "jpg",
       mimeType: "image/jpeg",
       envCap: NO_ENV_CEILING,
+      // A Bread smoke: name Bread as the path shown, and never bypass the pause.
+      pathId: "bread",
+      bypassPause: false,
     });
     if ("rejected" in created) {
       throw new Error(
