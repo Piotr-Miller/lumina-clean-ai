@@ -47,6 +47,8 @@ import {
 // Side-effect-free cores, extracted so they are reachable by `deno test` — this
 // module runs Sentry.init + Deno.serve at top level and so cannot itself be
 // imported by a test (change `edge-function-test-harness`).
+import { readBodyCapped } from "./body-cap.ts";
+import { MAX_RESULT_BYTES } from "./openai-images.ts";
 import { type CompleteDeps, completeJobWithResult } from "./complete.ts";
 import { type ProviderDeps, PROVIDERS, resolveProvider } from "./providers.ts";
 import { MAX_ERROR_DETAIL_CHARS, scrubSentryEvent } from "./sentry-scrub.ts";
@@ -107,10 +109,12 @@ const PHOTOS_BUCKET = "photos";
 // ./providers.ts.
 //
 // /callback output-download bounds: a slow or oversized response must not hang or
-// OOM the function. 30s is generous for a CDN image fetch; 25 MB mirrors the
-// photos bucket limit, so a legitimate Bread output always fits.
+// OOM the function. 30s is generous for a CDN image fetch. The byte cap IS the
+// photos bucket's file_size_limit (25,000,000 bytes, not 25 MiB), shared with the
+// Sunburst path, so an output that passes here cannot fail later at upload
+// (impl review phase 3, F5 sibling; it was 25 MiB = 26,214,400 before).
 const OUTPUT_FETCH_TIMEOUT_MS = 30_000;
-const MAX_OUTPUT_BYTES = 25 * 1024 * 1024;
+const MAX_OUTPUT_BYTES = MAX_RESULT_BYTES;
 
 function jsonResponse(status: number, body: Record<string, unknown>): Response {
   return new Response(JSON.stringify(body), {
@@ -317,6 +321,7 @@ async function handleStart(req: Request): Promise<Response> {
     claim: (id) => claimJobForProcessing(admin, id),
     recordPrediction: (cmd) => recordJobPrediction(admin, cmd),
     markFailed: (cmd) => markJobFailed(admin, cmd),
+    isProcessing: async (id) => (await getJobById(admin, id))?.status === "processing",
     complete: (job, input) => completeJobWithResult(completeDeps(admin), job, input),
     waitUntil,
     // jobId is a UUID (not PII).
@@ -333,48 +338,6 @@ async function handleStart(req: Request): Promise<Response> {
     },
   });
   return jsonResponse(status, body);
-}
-
-// Download a response body into memory bounded by `maxBytes`, to bound PEAK
-// memory (not just the stored object). A present Content-Length is pre-checked so
-// an oversized response is rejected before reading; then the body stream is read
-// chunk-by-chunk and aborted the moment the running total exceeds the cap, so a
-// missing or lying header is still bounded. (A plain `arrayBuffer()` would buffer
-// the whole body first, defeating the cap.)
-async function readBodyCapped(res: Response, maxBytes: number): Promise<Uint8Array> {
-  const declared = res.headers.get("content-length");
-  if (declared) {
-    const len = Number(declared);
-    if (Number.isFinite(len) && len > maxBytes) {
-      throw new Error(`Replicate output exceeds ${maxBytes}-byte cap (Content-Length ${len})`);
-    }
-  }
-  const reader = res.body?.getReader();
-  if (!reader) {
-    throw new Error("Replicate output response had no readable body");
-  }
-  const chunks: Uint8Array[] = [];
-  let total = 0;
-  while (true) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    if (!value) continue;
-    // Check BEFORE accumulating so the bound is strict — never hold more than
-    // maxBytes resident (the over-cap chunk is neither counted nor retained).
-    if (total + value.byteLength > maxBytes) {
-      await reader.cancel();
-      throw new Error(`Replicate output exceeds ${maxBytes}-byte cap`);
-    }
-    total += value.byteLength;
-    chunks.push(value);
-  }
-  const out = new Uint8Array(total);
-  let offset = 0;
-  for (const chunk of chunks) {
-    out.set(chunk, offset);
-    offset += chunk.byteLength;
-  }
-  return out;
 }
 
 async function handleCallback(req: Request): Promise<Response> {
@@ -496,7 +459,7 @@ async function handleCallback(req: Request): Promise<Response> {
       throw new Error(`failed to fetch Replicate output (${outputRes.status})`);
     }
     const contentType = outputRes.headers.get("content-type");
-    const bytes = await readBodyCapped(outputRes, MAX_OUTPUT_BYTES);
+    const bytes = await readBodyCapped(outputRes, MAX_OUTPUT_BYTES, "Replicate output");
     // Shared completion (./complete.ts): upload under a per-attempt key, flip
     // terminal through the guarded markJobSucceeded (which deletes the source —
     // 24h retention), and delete only this attempt's own object when the row was

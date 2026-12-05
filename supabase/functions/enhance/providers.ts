@@ -29,10 +29,11 @@ import {
   OPENAI_CALL_TIMEOUT_MS,
   OPENAI_EDITS_PATH,
   type OpenAiUsage,
-  MAX_RESPONSE_CHARS,
+  MAX_RESPONSE_BYTES,
   openAiDetail,
   openAiError,
   parseEditsResponse,
+  pickUsage,
   readImageDimensions,
   requestSize,
   resolveOpenAiBaseUrl,
@@ -40,7 +41,8 @@ import {
   type SunburstSize,
   SUNBURST_RECIPE,
 } from "./openai-images.ts";
-import { MAX_ERROR_DETAIL_CHARS } from "./sentry-scrub.ts";
+import { BodyCapExceededError, readBodyCapped } from "./body-cap.ts";
+import { MAX_ERROR_DETAIL_CHARS, scrubRedactString } from "./sentry-scrub.ts";
 
 /** What a provider's billable call produced. */
 export type ProviderStart =
@@ -70,6 +72,12 @@ export interface ProviderStartDeps extends ProviderDeps {
   sourceUrl: string;
   /** Downloads `job.source_path` with the service role; throws on a storage error. */
   readSource(): Promise<{ bytes: Uint8Array; contentType: string }>;
+  /**
+   * Re-reads the claimed job: `true` while it is still `processing`. A sync
+   * provider asks just before its billable call, so a job canceled during the
+   * source download is not sent (impl review phase 3, F3). Throws on a read error.
+   */
+  stillClaimed(): Promise<boolean>;
 }
 
 export interface CloudProvider<P = unknown> {
@@ -100,6 +108,33 @@ export class ProviderStartError extends Error {
   ) {
     super(message);
     this.name = "ProviderStartError";
+  }
+}
+
+/**
+ * The claimed job left `processing` (canceled, or ended by a watchdog) before the
+ * provider sent its billable call, so nothing was sent. Not a failure: the row
+ * is already terminal and the core leaves it alone.
+ */
+export class JobReleasedError extends Error {
+  constructor(jobId: string) {
+    super(`job ${jobId} is no longer processing; the provider call was not sent`);
+    this.name = "JobReleasedError";
+  }
+}
+
+/** Cap on a Replicate API answer read into memory: a prediction or an error envelope, never an image. */
+export const REPLICATE_MAX_RESPONSE_BYTES = 1_000_000;
+
+/** A Replicate error body for the job row: read under the cap, scrubbed, bounded. */
+async function boundedErrorDetail(res: Response): Promise<string> {
+  try {
+    const bytes = await readBodyCapped(res, REPLICATE_MAX_RESPONSE_BYTES, "Replicate error", {
+      allowMissingBody: true,
+    });
+    return scrubRedactString(new TextDecoder().decode(bytes)).slice(0, MAX_ERROR_DETAIL_CHARS);
+  } catch (err) {
+    return err instanceof BodyCapExceededError ? "(error body over the cap, not read)" : "(error body unreadable)";
   }
 }
 
@@ -181,15 +216,19 @@ export const replicateProvider: CloudProvider<ReplicatePrepared> = {
       warn: deps.warn,
     });
     if (!res.ok) {
-      // The body can echo the signed source URL, so only a bounded slice is kept.
-      const detail = (await res.text()).slice(0, MAX_ERROR_DETAIL_CHARS);
+      // The body can echo the signed source URL: it is read under a byte cap, its
+      // URL queries and tokens are redacted and only a bounded slice is kept
+      // (impl review phase 3, F2/F6 siblings).
+      const detail = await boundedErrorDetail(res);
       // A Replicate 429 (provider rate limit, distinct from our caps) → provider_rate_limited.
       throw new ProviderStartError(
         `Replicate predictions.create failed (${res.status}): ${detail}`,
         classifyStartFailure(res.status),
       );
     }
-    const prediction = (await res.json()) as { id?: string };
+    const prediction = JSON.parse(
+      new TextDecoder().decode(await readBodyCapped(res, REPLICATE_MAX_RESPONSE_BYTES, "Replicate prediction")),
+    ) as { id?: string };
     if (!prediction.id) {
       throw new Error("Replicate response missing prediction id");
     }
@@ -249,7 +288,7 @@ export const openaiProvider: CloudProvider<OpenAiPrepared> = {
     let size: SunburstSize | null = null;
     let httpStatus: number | null = null;
     let usage: OpenAiUsage | null = null;
-    let outcome: "succeeded" | SunburstFailureCode = "start_failed";
+    let outcome: "succeeded" | "not_sent" | SunburstFailureCode = "start_failed";
     try {
       // 1. The source and its upright dimensions, from the header only.
       const source = await deps.readSource();
@@ -267,7 +306,30 @@ export const openaiProvider: CloudProvider<OpenAiPrepared> = {
       }
       size = sized;
 
-      // 3. The one billable call. The 120 s budget starts here, not at /start.
+      // 3. A cancel can land while the source downloads: re-read the row just
+      //    before the billable call. A failed read sends nothing either — the
+      //    job then fails as counted, but no money is spent on a job that may be
+      //    gone. A small window between this read and the send remains.
+      let claimedStill: boolean;
+      try {
+        claimedStill = await deps.stillClaimed();
+      } catch (err) {
+        deps.warn(
+          `enhance/start: could not re-read job ${job.id} before the OpenAI call; not sending: ` +
+            (err instanceof Error ? err.message : String(err)),
+        );
+        throw new ProviderStartError(
+          "Sunburst: the job could not be re-checked before the call; nothing was sent.",
+          "start_failed",
+        );
+      }
+      if (!claimedStill) {
+        outcome = "not_sent";
+        throw new JobReleasedError(job.id);
+      }
+
+      // 4. The one billable call. The 120 s budget starts here, not at /start.
+      //    Redirects are refused: the photo goes to the checked origin or nowhere (F1).
       let res: Response;
       let text: string;
       try {
@@ -275,12 +337,22 @@ export const openaiProvider: CloudProvider<OpenAiPrepared> = {
           method: "POST",
           headers: { Authorization: `Bearer ${apiKey}` },
           body: buildEditsForm(source.bytes, source.contentType, size),
+          redirect: "error",
           signal: AbortSignal.timeout(OPENAI_CALL_TIMEOUT_MS),
         });
         httpStatus = res.status;
-        // The same signal also bounds the body read.
-        text = await res.text();
+        // The same signal also bounds the body read; the byte cap applies while
+        // reading, so an oversized answer is never held whole (F2).
+        text = new TextDecoder().decode(
+          await readBodyCapped(res, MAX_RESPONSE_BYTES, "OpenAI response", { allowMissingBody: true }),
+        );
       } catch (err) {
+        if (err instanceof BodyCapExceededError) {
+          throw new ProviderStartError(
+            `Sunburst: the provider's answer is too large (over ${MAX_RESPONSE_BYTES} bytes).`,
+            "start_failed",
+          );
+        }
         if (isAbort(err)) {
           outcome = "provider_timeout";
           throw new ProviderStartError(failureMessage("provider_timeout", httpStatus, null), "provider_timeout");
@@ -290,20 +362,17 @@ export const openaiProvider: CloudProvider<OpenAiPrepared> = {
         );
         throw new ProviderStartError(failureMessage("start_failed", httpStatus, null), "start_failed");
       }
-      if (text.length > MAX_RESPONSE_CHARS) {
-        throw new ProviderStartError(
-          `Sunburst: the provider's answer is too large (${text.length} chars).`,
-          "start_failed",
-        );
-      }
       let body: unknown = null;
       try {
         body = JSON.parse(text);
       } catch {
         // Not JSON: classified by status alone below, or refused by the parser.
       }
+      // Usage first: a billable 200 whose image is then refused still logs what
+      // OpenAI charged for (F4).
+      usage = pickUsage((body as { usage?: unknown } | null)?.usage);
 
-      // 4. A non-2xx answer: a code per Definitions, OpenAI's text to the log only.
+      // 5. A non-2xx answer: a code per Definitions, OpenAI's text to the log only.
       if (!res.ok) {
         const code = classifyOpenAiFailure(res.status, body);
         outcome = code;
@@ -314,13 +383,12 @@ export const openaiProvider: CloudProvider<OpenAiPrepared> = {
         throw new ProviderStartError(failureMessage(code, res.status, openAiError(body).code), code);
       }
 
-      // 5. The image, checked before it is stored.
+      // 6. The image, checked before it is stored.
       const parsed = parseEditsResponse(body, size);
-      usage = parsed.usage;
       outcome = "succeeded";
       return { kind: "sync", bytes: parsed.bytes, contentType: "image/png", modelVersion: SUNBURST_RECIPE.model };
     } finally {
-      // 6. One structured line per call, delivered or not — read beside the OpenAI dashboard.
+      // 7. One structured line per call, delivered or not — read beside the OpenAI dashboard.
       deps.log(
         JSON.stringify({
           event: "enhance.sunburst_call",

@@ -17,8 +17,8 @@ import { assert, assertEquals } from "jsr:@std/assert@^1.0.8";
 import type { MarkJobFailedCommand, PhotoJob, RecordJobPredictionCommand } from "@/types";
 import { BREAD_VERSION } from "../../../src/lib/services/bread.ts";
 import type { CompletionInput } from "./complete.ts";
-import { BILLING_LIMIT_ALERT, BILLING_LIMIT_CODES, MAX_B64_JSON_CHARS } from "./openai-images.ts";
-import { jpegHeader, pngB64 } from "./openai-test-images.ts";
+import { BILLING_LIMIT_ALERT, MAX_B64_JSON_CHARS, MAX_RESPONSE_BYTES } from "./openai-images.ts";
+import { jpegHeader, PLAN_BILLING_LIMIT_CODES, pngB64 } from "./openai-test-images.ts";
 import {
   type CloudProvider,
   openaiProvider,
@@ -102,6 +102,7 @@ function harness(
     logs: [] as string[],
     alerts: [] as string[],
     sourceReads: 0,
+    rechecks: 0,
     flushes: 0,
     tasks: [] as Promise<unknown>[],
   };
@@ -133,6 +134,10 @@ function harness(
     readSource: () => {
       calls.sourceReads++;
       return Promise.resolve({ bytes: new Uint8Array([0xff, 0xd8]), contentType: "image/jpeg" });
+    },
+    isProcessing: () => {
+      calls.rechecks++;
+      return Promise.resolve(row.status === "processing");
     },
     claim: () => {
       calls.claims++;
@@ -215,6 +220,22 @@ Deno.test("async 429 is classified provider_rate_limited, after the claim, and s
   assertEquals(h.calls.failed[0].errorCode, "provider_rate_limited");
   assertEquals(h.calls.failed[0].fromStatus, "processing");
   assertEquals(h.row.status, "failed");
+});
+
+Deno.test("a Replicate error echoing the signed source URL reaches the row redacted", async () => {
+  const h = harness({ provider: "replicate" });
+  const f = replicateFetch(
+    () =>
+      new Response("bad input https://signed.example/source.jpg?token=SECRET-SIGNED-TOKEN-123 r8_abcdefghijk", {
+        status: 422,
+      }),
+  );
+  withReplicate(h, f.fetchImpl);
+  await runStart(JOB_ID, h.deps);
+  const msg = h.calls.failed[0].errorMessage;
+  assert(msg.includes("Replicate predictions.create failed (422)"), msg);
+  assert(!msg.includes("SECRET-SIGNED-TOKEN") && !msg.includes("r8_abcdefghijk"), msg);
+  assert(msg.includes("[redacted]"), msg);
 });
 
 Deno.test("a missing Replicate token fails in prepare, before the claim, and releases the slot", async () => {
@@ -488,6 +509,7 @@ const OPENAI_TEXT = "Your request was rejected by OPENAI-INTERNAL-DETAIL-42";
 interface SentRequest {
   url: string;
   auth: string | null;
+  redirect: RequestRedirect;
   form: FormData;
 }
 
@@ -501,7 +523,12 @@ function withOpenAi(
   h.deps.registry = { openai: openaiProvider as CloudProvider };
   h.deps.providerDeps.fetch = (async (url: string | URL | Request, init?: RequestInit) => {
     const req = new Request(url, init);
-    sent.push({ url: String(url), auth: req.headers.get("Authorization"), form: await req.formData() });
+    sent.push({
+      url: String(url),
+      auth: req.headers.get("Authorization"),
+      redirect: req.redirect,
+      form: await req.formData(),
+    });
     if (answer instanceof Error) throw answer;
     return answer();
   }) as typeof fetch;
@@ -573,6 +600,8 @@ Deno.test("sunburst success: one call with the recipe, PNG to complete with mode
   assertEquals(sent.length, 1, "exactly one call, no retry");
   assertEquals(sent[0].url, "https://api.openai.com/v1/images/edits");
   assertEquals(sent[0].auth, "Bearer sk-test-not-real");
+  assertEquals(sent[0].redirect, "error", "a redirect must never re-send the photo elsewhere");
+  assertEquals(h.calls.rechecks, 1, "the row is re-read once, before the call");
   assertEquals(sent[0].form.get("size"), "2192x1648");
   assertEquals(sent[0].form.get("model"), "gpt-image-2.6-sunburst");
   assertEquals(h.calls.sourceReads, 1);
@@ -657,7 +686,7 @@ Deno.test("sunburst: 429 without a billing code → provider_rate_limited", asyn
 
 Deno.test("sunburst: every billing code and type insufficient_quota → provider_billing_limit, one alert", async () => {
   const cases: [number, string | null, string | null][] = [
-    ...[...BILLING_LIMIT_CODES].map((code): [number, string | null, string | null] => [429, code, null]),
+    ...PLAN_BILLING_LIMIT_CODES.map((code): [number, string | null, string | null] => [429, code, null]),
     [400, "credit_balance_exhausted", null],
     [429, null, "insufficient_quota"],
   ];
@@ -691,12 +720,95 @@ Deno.test("sunburst: an oversized b64_json is refused before decoding", async ()
   assert(h.calls.failed[0].errorMessage.includes("too large"), h.calls.failed[0].errorMessage);
 });
 
-Deno.test("sunburst: a wrong output size → start_failed", async () => {
+Deno.test("sunburst: a wrong output size → start_failed, and the usage OpenAI billed is still logged", async () => {
   const h = harness({ provider: "openai" });
   withOpenAi(h, openAiSuccess(2048, 1536));
   await runSunburst(h);
   assertCountedFailure(h, "start_failed");
-  assertEquals(usageLine(h).outcome, "start_failed");
+  const line = usageLine(h);
+  assertEquals(line.outcome, "start_failed");
+  assertEquals(line.httpStatus, 200);
+  assertEquals((line.usage as { output_tokens?: number }).output_tokens, 2223);
+  assertEquals(line.estUsd, (2223 * 30 + 1452 * 8 + 136 * 10) / 1e6);
+});
+
+Deno.test("sunburst: an answer over the byte cap is refused while it is read, never held whole", async () => {
+  const h = harness({ provider: "openai" });
+  const CHUNK = 1_000_000;
+  let produced = 0;
+  withOpenAi(h, () => {
+    // No Content-Length: only the streaming cap can stop the read early. The
+    // stream ends a few chunks past the cap rather than running forever, so a
+    // missing cap turns this test red (no "too large") instead of exhausting
+    // memory: an unbounded version OOM-killed the host on 2026-12-05.
+    const body = new ReadableStream<Uint8Array>({
+      pull(c) {
+        if (produced >= MAX_RESPONSE_BYTES + 3 * CHUNK) {
+          c.close();
+          return;
+        }
+        produced += CHUNK;
+        c.enqueue(new Uint8Array(CHUNK).fill(0x20));
+      },
+    });
+    return new Response(body, { status: 200 });
+  });
+  await runSunburst(h);
+  assertCountedFailure(h, "start_failed");
+  assert(h.calls.failed[0].errorMessage.includes("too large"), h.calls.failed[0].errorMessage);
+  assert(produced <= MAX_RESPONSE_BYTES + 3 * CHUNK, `read ${produced} bytes`);
+  assertEquals(usageLine(h).httpStatus, 200);
+});
+
+Deno.test("sunburst: a declared Content-Length over the cap is refused before reading", async () => {
+  const h = harness({ provider: "openai" });
+  withOpenAi(
+    h,
+    () => new Response("{}", { status: 200, headers: { "content-length": String(MAX_RESPONSE_BYTES + 1) } }),
+  );
+  await runSunburst(h);
+  assertCountedFailure(h, "start_failed");
+  assert(h.calls.failed[0].errorMessage.includes("too large"), h.calls.failed[0].errorMessage);
+});
+
+Deno.test("sunburst: an error answer with no body is classified by status alone", async () => {
+  const h = harness({ provider: "openai" });
+  withOpenAi(h, () => new Response(null, { status: 429 }));
+  await runSunburst(h);
+  assertCountedFailure(h, "provider_rate_limited");
+});
+
+Deno.test("sunburst: a cancel during the source download → nothing is sent and the row is left alone", async () => {
+  const h = harness({ provider: "openai" });
+  const sent = withOpenAi(h, openAiSuccess(2192, 1648));
+  const source = jpegHeader(4032, 3024);
+  h.deps.readSource = () => {
+    h.calls.sourceReads++;
+    // The owner cancels while the download is in flight.
+    h.row.status = "failed";
+    return Promise.resolve({ bytes: source, contentType: "image/jpeg" });
+  };
+  await runSunburst(h);
+  assertEquals(sent.length, 0, "no billable call for a canceled job");
+  assertEquals(h.calls.rechecks, 1);
+  assertEquals(h.calls.failed, [], "the canceled row is not rewritten");
+  assertEquals(h.calls.completed, []);
+  assertEquals(h.calls.exceptions, [], "a cancel is not an error");
+  assert(
+    h.calls.warnings.some((w) => w.includes("not sent")),
+    h.calls.warnings.join("\n"),
+  );
+  assertEquals(usageLine(h).outcome, "not_sent");
+});
+
+Deno.test("sunburst: a failed re-read before the call → nothing is sent, start_failed, counted", async () => {
+  const h = harness({ provider: "openai" });
+  const sent = withOpenAi(h, openAiSuccess(2192, 1648));
+  h.deps.isProcessing = () => Promise.reject(new Error("db unreachable"));
+  await runSunburst(h);
+  assertEquals(sent.length, 0);
+  assertCountedFailure(h, "start_failed");
+  assert(h.calls.failed[0].errorMessage.includes("nothing was sent"), h.calls.failed[0].errorMessage);
 });
 
 Deno.test("sunburst: an aspect over 3:1 is refused after the claim, without a call", async () => {
