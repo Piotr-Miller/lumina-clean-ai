@@ -159,13 +159,19 @@ test.describe("Risk #1 (stall half): a stuck cloud job surfaces a terminal failu
     // `provider_called_at` means something called `/start` on a Bread job and
     // the stall above was not a stall (change `gpt-image-26-sunburst-delivery`,
     // Phase 5). The one database read this spec asserts on.
+    // `error_code: "timeout"` is written only by the watchdog's timeout route
+    // (timeout.handler.ts), so a stray `/start` — which fails the job with its
+    // own code even where no provider token exists, as in CI — turns this red.
+    // `provider_called_at` catches the same stray call on a machine that HAS a
+    // token, where the provider would have been reached.
     const { data: row, error } = await adminClient()
       .from("jobs")
-      .select("provider_called_at")
+      .select("error_code, provider_called_at")
       .eq("id", jobId)
-      .maybeSingle<{ provider_called_at: string | null }>();
+      .maybeSingle<{ error_code: string | null; provider_called_at: string | null }>();
     expect(error, "reading the stalled job's row").toBeNull();
     expect(row, "the stalled job's row still exists").not.toBeNull();
+    expect(row?.error_code, "only the client watchdog failed the stalled job").toBe("timeout");
     expect(row?.provider_called_at, "no provider call was ever claimed for the stalled job").toBeNull();
   });
 });

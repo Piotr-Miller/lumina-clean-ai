@@ -190,9 +190,22 @@ test.describe("Risk #1 (sync path) + consent: a consented Sunburst edit renders 
 
     // Activate Sunburst BEFORE the page renders — the page reads the active path
     // per request. No path caps or budgets, so earlier runs cannot decline it.
-    originalPaths = await readPaths();
-    const sunburst = originalPaths.find((p) => p.id === "sunburst");
+    // Start only from the seeded baseline (Bread active, Sunburst inactive): a
+    // run killed before its cleanup leaves Sunburst active, and saving THAT as
+    // "original" would make every later run restore the broken state while the
+    // Bread specs fail on locators that never say why.
+    const before = await readPaths();
+    const sunburst = before.find((p) => p.id === "sunburst");
     if (!sunburst) throw new Error(`${SPEC} setup: the sunburst path row is missing — run npx supabase db reset.`);
+    if (!before.some((p) => p.id === "bread" && p.is_active) || sunburst.is_active) {
+      throw new Error(
+        `${SPEC} setup: the local cloud paths are not at the baseline (Bread active, Sunburst inactive): ` +
+          `${JSON.stringify(before.map((p) => ({ id: p.id, enabled: p.enabled, is_active: p.is_active })))}. ` +
+          "An earlier run was probably killed before its cleanup. Re-activate Bread in /admin/cloud " +
+          "(and disable Sunburst), or run npx supabase db reset and the unpause in tests/README.md.",
+      );
+    }
+    originalPaths = before;
     await updatePath(
       "sunburst",
       {
