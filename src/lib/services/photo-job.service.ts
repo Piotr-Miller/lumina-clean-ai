@@ -202,6 +202,9 @@ export async function markJobSucceeded(admin: SupabaseClient, cmd: MarkJobSuccee
       // Written only when given: a provider without a prediction id (or a caller
       // that omits it) must never null the id `recordJobPrediction` stored.
       ...(cmd.replicatePredictionId !== undefined ? { replicate_prediction_id: cmd.replicatePredictionId } : {}),
+      // Same rule for the model version: a sync provider records it here, and
+      // an async one's value from `recordJobPrediction` is never nulled.
+      ...(cmd.modelVersion !== undefined ? { model_version: cmd.modelVersion } : {}),
       completed_at: new Date().toISOString(),
     })
     .eq("id", cmd.jobId)

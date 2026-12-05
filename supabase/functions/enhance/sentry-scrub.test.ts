@@ -40,6 +40,12 @@ const sensitivePayloads: { name: string; event: () => Record<string, unknown> }[
     }),
   },
   {
+    name: "message with an OpenAI key",
+    event: () => ({
+      message: "OpenAI 401 for key sk-proj-AbCdEf0123456789_xyz-ABCDEFGHIJ and sk-AAAAAAAAAAAAAAAAAAAAAAAA",
+    }),
+  },
+  {
     name: "exception values",
     event: () => ({ exception: { values: [{ value: `boom ${SIGNED_URL}` }, { value: "me@example.com" }] } }),
   },
@@ -128,6 +134,16 @@ Deno.test("provider tokens and emails are replaced", () => {
   assertEquals(scrubRedactString("r8_SECRET123").includes("r8_SECRET123"), false);
   assertEquals(scrubRedactString("whsec_AAAA=").includes("whsec_AAAA="), false);
   assertEquals(scrubRedactString("a@b.co"), "[email]");
+});
+
+Deno.test("a bare OpenAI key inside an error message is redacted", () => {
+  const key = "sk-proj-AbCdEf0123456789_xyz-ABCDEFGHIJ";
+  const out = scrubRedactString(`Incorrect API key provided: ${key}. You can find your API key at …`);
+  assertEquals(out.includes(key), false);
+  assertEquals(out.includes("sk-proj"), false);
+  assertEquals(out.includes("[redacted-token]"), true);
+  // A short "sk-" word is not a key.
+  assertEquals(scrubRedactString("task sk-e2e-not-a-real-key"), "task sk-e2e-not-a-real-key");
 });
 
 Deno.test("long strings are bounded", () => {

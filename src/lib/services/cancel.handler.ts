@@ -144,13 +144,15 @@ export async function cancelCloudJobResponse(input: CancelCloudJobInput): Promis
       // The degradation is deliberate (never an error), but it was also
       // INVISIBLE: with `edge` null this branch used to be skipped silently, so
       // a prod Worker missing EDGE_FUNCTION_URL / DB_WEBHOOK_SECRET would report
-      // a clean cancel to the user while the Replicate prediction kept running
-      // and billing. The only way to notice was a live smoke nobody runs twice.
+      // a clean cancel to the user while the provider job kept running and
+      // billing. The Worker does not know the job's provider here, so the line
+      // names neither Replicate nor Sunburst. The only way to notice was a live smoke nobody runs twice.
       // One line makes it self-reporting.
       // eslint-disable-next-line no-console
       console.error(
         "cancel: compute-cancel seam not configured (EDGE_FUNCTION_URL / DB_WEBHOOK_SECRET) — " +
-          "job flipped and source deleted, but the Replicate prediction was NOT stopped and keeps billing",
+          "job flipped and source deleted, but the provider was not asked to stop: a running prediction " +
+          "was NOT stopped and keeps billing until it finishes (a synchronous call cannot be stopped anyway)",
       );
     }
     return json({ canceled }, 200);

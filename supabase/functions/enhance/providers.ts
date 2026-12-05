@@ -11,20 +11,41 @@
  * `fetch`, `sleep`, env, the callback URL — arrives through {@link ProviderDeps},
  * so `deno test` can drive it with fakes.
  *
- * Today only `replicate` (Bread) is registered; the `provider` CHECK on
- * `cloud_paths` allows nothing else. GPT-Image-2.6 Sunburst is the next change
- * and plugs in here as a `sync` provider.
+ * Two providers are registered, matching the `provider` CHECK on `cloud_paths`:
+ * `replicate` (Bread, async, completes through `/callback`) and `openai`
+ * (GPT-Image-2.6 Sunburst, sync, change `gpt-image-26-sunburst-delivery`).
  */
 import type { PhotoJob } from "@/types";
 import { BREAD_VERSION, buildBreadInput } from "../../../src/lib/services/bread.ts";
 import { classifyStartFailure } from "../../../src/lib/services/replicate-webhook.ts";
 import { createPredictionWithBurstRetry, REPLICATE_PREDICTIONS_URL } from "./replicate-create.ts";
+import {
+  BILLING_LIMIT_ALERT,
+  buildEditsForm,
+  classifyOpenAiFailure,
+  E2E_OPENAI_BASE_URL_ENV,
+  estimateUsd,
+  failureMessage,
+  OPENAI_CALL_TIMEOUT_MS,
+  OPENAI_EDITS_PATH,
+  type OpenAiUsage,
+  MAX_RESPONSE_CHARS,
+  openAiDetail,
+  openAiError,
+  parseEditsResponse,
+  readImageDimensions,
+  requestSize,
+  resolveOpenAiBaseUrl,
+  type SunburstFailureCode,
+  type SunburstSize,
+  SUNBURST_RECIPE,
+} from "./openai-images.ts";
 import { MAX_ERROR_DETAIL_CHARS } from "./sentry-scrub.ts";
 
 /** What a provider's billable call produced. */
 export type ProviderStart =
   | { kind: "async"; predictionId: string; modelVersion: string } // completes via /callback
-  | { kind: "sync"; bytes: Uint8Array; contentType: string | null }; // modelVersion left to the delivery change
+  | { kind: "sync"; bytes: Uint8Array; contentType: string | null; modelVersion: string }; // completed in /start's task
 
 /** Environment-level dependencies, shared by every provider call. */
 export interface ProviderDeps {
@@ -34,11 +55,21 @@ export interface ProviderDeps {
   /** This function's public callback URL for one job (async providers only). */
   callbackUrl: (jobId: string) => string;
   warn: (message: string) => void;
+  /** A structured, non-warning log line (the Sunburst usage line). */
+  log: (message: string) => void;
+  /** An owner alert: a Sentry message at level `error`, for a condition that fails every job until a human acts. */
+  alert: (message: string) => void;
 }
 
-/** `start` also gets the job's signed, provider-fetchable source URL, minted by the core before the claim. */
+/**
+ * `start` also gets the job's source: a signed, provider-fetchable URL, minted
+ * by the core before the claim (async providers), and the bytes themselves
+ * (sync providers that upload the image in their own request).
+ */
 export interface ProviderStartDeps extends ProviderDeps {
   sourceUrl: string;
+  /** Downloads `job.source_path` with the service role; throws on a storage error. */
+  readSource(): Promise<{ bytes: Uint8Array; contentType: string }>;
 }
 
 export interface CloudProvider<P = unknown> {
@@ -180,9 +211,137 @@ export const replicateProvider: CloudProvider<ReplicatePrepared> = {
   },
 };
 
+interface OpenAiPrepared {
+  apiKey: string;
+  baseUrl: string;
+}
+
+const isAbort = (err: unknown): boolean =>
+  err instanceof DOMException ? err.name === "TimeoutError" || err.name === "AbortError" : false;
+
+/**
+ * GPT-Image-2.6 Sunburst on OpenAI: a sync provider. One `/v1/images/edits`
+ * call per admitted job — no retry in any form (owner decision 2026-12-04) —
+ * with the study's recipe, returning the PNG bytes for `complete.ts`.
+ *
+ * Every message it throws is app-written (`failureMessage`), because the core
+ * writes it to `jobs.error_message`, which the user's browser receives. OpenAI's
+ * own error text goes only to `deps.warn`, the Edge log.
+ */
+export const openaiProvider: CloudProvider<OpenAiPrepared> = {
+  id: "openai",
+  mode: "sync",
+
+  prepare(_job, deps) {
+    const apiKey = deps.env("OPENAI_API_KEY");
+    if (!apiKey) {
+      return Promise.reject(new Error("OPENAI_API_KEY not set"));
+    }
+    try {
+      return Promise.resolve({ apiKey, baseUrl: resolveOpenAiBaseUrl(deps.env(E2E_OPENAI_BASE_URL_ENV)) });
+    } catch (err) {
+      return Promise.reject(err);
+    }
+  },
+
+  async start(job, deps, { apiKey, baseUrl }) {
+    const startedAt = Date.now();
+    let size: SunburstSize | null = null;
+    let httpStatus: number | null = null;
+    let usage: OpenAiUsage | null = null;
+    let outcome: "succeeded" | SunburstFailureCode = "start_failed";
+    try {
+      // 1. The source and its upright dimensions, from the header only.
+      const source = await deps.readSource();
+      const dims = readImageDimensions(source.bytes);
+      // 2. The size rule. The browser refuses the same photos before admission;
+      //    this refusal runs after the claim, so the job counts.
+      const sized = requestSize(dims.width, dims.height);
+      if ("refused" in sized) {
+        throw new ProviderStartError(
+          sized.refused === "aspect"
+            ? `Sunburst: the photo's aspect ratio is wider than 3:1 (${dims.width}×${dims.height}), which the provider cannot take.`
+            : `Sunburst: no request size fits a ${dims.width}×${dims.height} photo.`,
+          "start_failed",
+        );
+      }
+      size = sized;
+
+      // 3. The one billable call. The 120 s budget starts here, not at /start.
+      let res: Response;
+      let text: string;
+      try {
+        res = await deps.fetch(`${baseUrl}${OPENAI_EDITS_PATH}`, {
+          method: "POST",
+          headers: { Authorization: `Bearer ${apiKey}` },
+          body: buildEditsForm(source.bytes, source.contentType, size),
+          signal: AbortSignal.timeout(OPENAI_CALL_TIMEOUT_MS),
+        });
+        httpStatus = res.status;
+        // The same signal also bounds the body read.
+        text = await res.text();
+      } catch (err) {
+        if (isAbort(err)) {
+          outcome = "provider_timeout";
+          throw new ProviderStartError(failureMessage("provider_timeout", httpStatus, null), "provider_timeout");
+        }
+        deps.warn(
+          `enhance/start: OpenAI call for job ${job.id} failed in transport: ${err instanceof Error ? err.message : String(err)}`,
+        );
+        throw new ProviderStartError(failureMessage("start_failed", httpStatus, null), "start_failed");
+      }
+      if (text.length > MAX_RESPONSE_CHARS) {
+        throw new ProviderStartError(
+          `Sunburst: the provider's answer is too large (${text.length} chars).`,
+          "start_failed",
+        );
+      }
+      let body: unknown = null;
+      try {
+        body = JSON.parse(text);
+      } catch {
+        // Not JSON: classified by status alone below, or refused by the parser.
+      }
+
+      // 4. A non-2xx answer: a code per Definitions, OpenAI's text to the log only.
+      if (!res.ok) {
+        const code = classifyOpenAiFailure(res.status, body);
+        outcome = code;
+        deps.warn(
+          `enhance/start: OpenAI images/edits failed for job ${job.id}: ${openAiDetail(res.status, body, text)}`,
+        );
+        if (code === "provider_billing_limit") deps.alert(BILLING_LIMIT_ALERT);
+        throw new ProviderStartError(failureMessage(code, res.status, openAiError(body).code), code);
+      }
+
+      // 5. The image, checked before it is stored.
+      const parsed = parseEditsResponse(body, size);
+      usage = parsed.usage;
+      outcome = "succeeded";
+      return { kind: "sync", bytes: parsed.bytes, contentType: "image/png", modelVersion: SUNBURST_RECIPE.model };
+    } finally {
+      // 6. One structured line per call, delivered or not — read beside the OpenAI dashboard.
+      deps.log(
+        JSON.stringify({
+          event: "enhance.sunburst_call",
+          jobId: job.id,
+          outcome,
+          httpStatus,
+          size: size ? `${size.width}x${size.height}` : null,
+          durationMs: Date.now() - startedAt,
+          usage,
+          estUsd: estimateUsd(usage),
+        }),
+      );
+    }
+  },
+  // No `cancel`: a synchronous call cannot be stopped once sent (/cancel says so).
+};
+
 /** Every provider the Edge Function can run, keyed by `cloud_paths.provider`. */
 export const PROVIDERS: Readonly<Record<string, CloudProvider>> = {
   [replicateProvider.id]: replicateProvider as CloudProvider,
+  [openaiProvider.id]: openaiProvider as CloudProvider,
 };
 
 /**

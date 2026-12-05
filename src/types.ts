@@ -128,6 +128,11 @@ export interface MarkJobSucceededCommand {
   resultPath: string;
   /** Written only when present; omitting it leaves any stored prediction id intact. */
   replicatePredictionId?: string;
+  /**
+   * Written only when present (a sync provider such as Sunburst, which has no
+   * `recordJobPrediction` step); omitting it leaves any stored version intact.
+   */
+  modelVersion?: string;
 }
 
 /**
