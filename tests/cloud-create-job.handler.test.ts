@@ -1,5 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { parseAdminIds } from "@/lib/admin-access";
+import { STRINGS } from "@/lib/enhance-strings";
 import { createCloudJobResponse } from "@/lib/services/cloud-create-job.handler";
 import { setObservabilityWarnCapture } from "@/lib/services/photo-job.service";
 
@@ -86,6 +88,13 @@ function makeStubAdmin(opts: { outcome?: unknown } = {}) {
 }
 
 const USER = { id: "11111111-1111-1111-1111-111111111111" };
+const OTHER_ADMIN = "22222222-2222-2222-2222-222222222222";
+/** `ADMIN_USER_IDS` unset: nobody is a maintainer. */
+const NO_ADMINS = parseAdminIds(undefined);
+/** USER is on the allowlist (alongside another maintainer). */
+const USER_IS_ADMIN = parseAdminIds(`${OTHER_ADMIN}, ${USER.id.toUpperCase()}`);
+/** A configured allowlist that does not include USER. */
+const USER_NOT_ADMIN = parseAdminIds(OTHER_ADMIN);
 
 describe("createCloudJobResponse — every admission reason maps to its response", () => {
   afterEach(() => {
@@ -111,7 +120,7 @@ describe("createCloudJobResponse — every admission reason maps to its response
         request: jsonRequest(VALID_BODY),
         admin,
         envCap: 3,
-        isAdmin: false,
+        admins: NO_ADMINS,
       });
 
       expect(res.status).toBe(c.status);
@@ -133,7 +142,7 @@ describe("createCloudJobResponse — every admission reason maps to its response
       request: jsonRequest(VALID_BODY),
       admin,
       envCap: 3,
-      isAdmin: false,
+      admins: NO_ADMINS,
     });
 
     expect(await res.text()).toBe(
@@ -149,7 +158,7 @@ describe("createCloudJobResponse — every admission reason maps to its response
       request: jsonRequest(VALID_BODY),
       admin,
       envCap: 3,
-      isAdmin: false,
+      admins: NO_ADMINS,
     });
 
     expect(res.status).toBe(200);
@@ -172,7 +181,7 @@ describe("createCloudJobResponse — every admission reason maps to its response
       request: jsonRequest(VALID_BODY),
       admin,
       envCap: 3,
-      isAdmin: false,
+      admins: NO_ADMINS,
     });
 
     expect(res.status).toBe(500);
@@ -188,7 +197,7 @@ describe("createCloudJobResponse — every admission reason maps to its response
       request: jsonRequest(VALID_BODY),
       admin,
       envCap: 3,
-      isAdmin: false,
+      admins: NO_ADMINS,
     });
 
     expect(res.status).toBe(500);
@@ -204,7 +213,7 @@ describe("createCloudJobResponse — env override (CLOUD_DAILY_CAP)", () => {
       request: jsonRequest(VALID_BODY),
       admin,
       envCap: 0,
-      isAdmin: false,
+      admins: NO_ADMINS,
     });
 
     expect(res.status).toBe(503);
@@ -225,7 +234,7 @@ describe("createCloudJobResponse — env override (CLOUD_DAILY_CAP)", () => {
       request: jsonRequest(VALID_BODY),
       admin,
       envCap: undefined,
-      isAdmin: false,
+      admins: NO_ADMINS,
     });
 
     expect(res.status).toBe(200);
@@ -235,7 +244,7 @@ describe("createCloudJobResponse — env override (CLOUD_DAILY_CAP)", () => {
   it("passes a configured positive override through unchanged, as the ceiling", async () => {
     const { admin, rpc } = makeStubAdmin();
 
-    await createCloudJobResponse({ user: USER, request: jsonRequest(VALID_BODY), admin, envCap: 2, isAdmin: false });
+    await createCloudJobResponse({ user: USER, request: jsonRequest(VALID_BODY), admin, envCap: 2, admins: NO_ADMINS });
 
     expect(rpc).toHaveBeenCalledWith("admit_cloud_job", expect.objectContaining({ p_env_cap: 2 }));
   });
@@ -244,7 +253,7 @@ describe("createCloudJobResponse — env override (CLOUD_DAILY_CAP)", () => {
     const { admin, rpc } = makeStubAdmin();
     const body = { ...VALID_BODY, pathId: "sunburst" };
 
-    await createCloudJobResponse({ user: USER, request: jsonRequest(body), admin, envCap: 3, isAdmin: false });
+    await createCloudJobResponse({ user: USER, request: jsonRequest(body), admin, envCap: 3, admins: NO_ADMINS });
 
     expect(rpc).toHaveBeenCalledWith(
       "admit_cloud_job",
@@ -263,7 +272,7 @@ describe("createCloudJobResponse — S-12 Bread params reach the guarded write",
       request: jsonRequest(body),
       admin,
       envCap: 3,
-      isAdmin: false,
+      admins: NO_ADMINS,
     });
 
     expect(res.status).toBe(200);
@@ -282,7 +291,7 @@ describe("createCloudJobResponse — S-12 Bread params reach the guarded write",
       request: jsonRequest(VALID_BODY),
       admin,
       envCap: 3,
-      isAdmin: false,
+      admins: NO_ADMINS,
     });
 
     expect(res.status).toBe(200);
@@ -298,7 +307,7 @@ describe("createCloudJobResponse — S-12 Bread params reach the guarded write",
       request: jsonRequest(body),
       admin,
       envCap: 3,
-      isAdmin: false,
+      admins: NO_ADMINS,
     });
 
     expect(res.status).toBe(400);
@@ -317,7 +326,7 @@ it("rejects malformed JSON before any create-job policy or storage I/O", async (
     body: "{nope",
   });
 
-  const res = await createCloudJobResponse({ user: USER, request, admin, envCap: 3, isAdmin: false });
+  const res = await createCloudJobResponse({ user: USER, request, admin, envCap: 3, admins: NO_ADMINS });
 
   expect(res.status).toBe(400);
   expect(await readBody(res)).toEqual({ error: { code: "invalid_body", message: "Request body must be valid JSON." } });
@@ -348,7 +357,7 @@ describe("createCloudJobResponse — admission warnings", () => {
       request: jsonRequest(VALID_BODY),
       admin,
       envCap: 3,
-      isAdmin: false,
+      admins: NO_ADMINS,
     });
 
     expect(res.status).toBe(status);
@@ -379,7 +388,7 @@ describe("createCloudJobResponse — anonymous auth gate (Risk #2)", () => {
       request: jsonRequest(VALID_BODY),
       admin,
       envCap: 3,
-      isAdmin: false,
+      admins: NO_ADMINS,
     });
 
     expect(res.status).toBe(401);
@@ -415,7 +424,7 @@ describe("createCloudJobResponse — required pathId", () => {
       request: jsonRequest(body),
       admin,
       envCap: 3,
-      isAdmin: false,
+      admins: NO_ADMINS,
     });
 
     expect(res.status).toBe(400);
@@ -423,6 +432,28 @@ describe("createCloudJobResponse — required pathId", () => {
     expect(from).not.toHaveBeenCalled();
     expect(rpc).not.toHaveBeenCalled();
     expect(createSignedUploadUrl).not.toHaveBeenCalled();
+  });
+
+  it("sends the exact text the browser recognises as the reload message", () => {
+    // cloud-upload.client.ts maps this 400 by its message; a drift on either side
+    // would show stale-page users the photo-format advice again.
+    expect(STALE_PAGE_MESSAGE).toBe(STRINGS.uploadErrors.stalePage);
+  });
+
+  it("gives the reload message when a bad pathId comes with a bad fileExtension", async () => {
+    const { admin, rpc } = makeStubAdmin();
+
+    const res = await createCloudJobResponse({
+      user: USER,
+      request: jsonRequest({ ...VALID_BODY, fileExtension: "gif", pathId: "Bread" }),
+      admin,
+      envCap: 3,
+      admins: NO_ADMINS,
+    });
+
+    expect(res.status).toBe(400);
+    expect(await readBody(res)).toEqual({ error: { code: "invalid_body", message: STALE_PAGE_MESSAGE } });
+    expect(rpc).not.toHaveBeenCalled();
   });
 
   it("keeps the format message for a bad fileExtension when pathId is valid", async () => {
@@ -433,7 +464,7 @@ describe("createCloudJobResponse — required pathId", () => {
       request: jsonRequest({ ...VALID_BODY, fileExtension: "gif" }),
       admin,
       envCap: 3,
-      isAdmin: false,
+      admins: NO_ADMINS,
     });
 
     expect(res.status).toBe(400);
@@ -459,7 +490,7 @@ describe("createCloudJobResponse — maintainer pause bypass", () => {
       request: jsonRequest(VALID_BODY),
       admin,
       envCap: 0,
-      isAdmin: false,
+      admins: NO_ADMINS,
     });
 
     expect(res.status).toBe(503);
@@ -467,6 +498,38 @@ describe("createCloudJobResponse — maintainer pause bypass", () => {
     expect(from).not.toHaveBeenCalled();
     expect(rpc).not.toHaveBeenCalled();
     expect(createSignedUploadUrl).not.toHaveBeenCalled();
+  });
+
+  it("a signed-in user not on a configured allowlist gets 503 at env 0 before any RPC", async () => {
+    const { admin, from, rpc, createSignedUploadUrl } = makeStubAdmin();
+
+    const res = await createCloudJobResponse({
+      user: USER,
+      request: jsonRequest(VALID_BODY),
+      admin,
+      envCap: 0,
+      admins: USER_NOT_ADMIN,
+    });
+
+    expect(res.status).toBe(503);
+    expect((await readBody(res)).error?.code).toBe("cloud_paused");
+    expect(from).not.toHaveBeenCalled();
+    expect(rpc).not.toHaveBeenCalled();
+    expect(createSignedUploadUrl).not.toHaveBeenCalled();
+  });
+
+  it("a signed-in user not on a configured allowlist never asks the database to bypass its pause", async () => {
+    const { admin, rpc } = makeStubAdmin();
+
+    await createCloudJobResponse({
+      user: USER,
+      request: jsonRequest(VALID_BODY),
+      admin,
+      envCap: undefined,
+      admins: USER_NOT_ADMIN,
+    });
+
+    expect(rpc).toHaveBeenCalledWith("admit_cloud_job", expect.objectContaining({ p_bypass_pause: false }));
   });
 
   it("an admin with env 0 reaches the database with the bypass and no env ceiling", async () => {
@@ -477,7 +540,7 @@ describe("createCloudJobResponse — maintainer pause bypass", () => {
       request: jsonRequest(VALID_BODY),
       admin,
       envCap: 0,
-      isAdmin: true,
+      admins: USER_IS_ADMIN,
     });
 
     expect(res.status).toBe(200);
@@ -496,7 +559,7 @@ describe("createCloudJobResponse — maintainer pause bypass", () => {
       request: jsonRequest(VALID_BODY),
       admin,
       envCap: 0,
-      isAdmin: true,
+      admins: USER_IS_ADMIN,
     });
 
     expect(res.status).toBe(503);
@@ -511,17 +574,39 @@ describe("createCloudJobResponse — maintainer pause bypass", () => {
       request: jsonRequest(VALID_BODY),
       admin,
       envCap: 0,
-      isAdmin: true,
+      admins: USER_IS_ADMIN,
     });
 
     expect(res.status).toBe(429);
     expect((await readBody(res)).error?.code).toBe("daily_cap_reached");
   });
 
+  it("matches the session uuid against the allowlist case-insensitively", async () => {
+    const { admin, rpc } = makeStubAdmin();
+
+    // A uuid with letters: USER's all-digit id is unchanged by toUpperCase().
+    const lettered = "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee";
+    await createCloudJobResponse({
+      user: { id: lettered.toUpperCase() },
+      request: jsonRequest(VALID_BODY),
+      admin,
+      envCap: 0,
+      admins: parseAdminIds(lettered),
+    });
+
+    expect(rpc).toHaveBeenCalledWith("admit_cloud_job", expect.objectContaining({ p_bypass_pause: true }));
+  });
+
   it("a positive env ceiling still applies to an admin", async () => {
     const { admin, rpc } = makeStubAdmin();
 
-    await createCloudJobResponse({ user: USER, request: jsonRequest(VALID_BODY), admin, envCap: 5, isAdmin: true });
+    await createCloudJobResponse({
+      user: USER,
+      request: jsonRequest(VALID_BODY),
+      admin,
+      envCap: 5,
+      admins: USER_IS_ADMIN,
+    });
 
     expect(rpc).toHaveBeenCalledWith(
       "admit_cloud_job",
@@ -529,7 +614,7 @@ describe("createCloudJobResponse — maintainer pause bypass", () => {
     );
   });
 
-  it("an anonymous caller gets 401 even if isAdmin were wrongly true", async () => {
+  it("an anonymous caller gets 401 before any admission, even with an allowlist configured", async () => {
     const { admin, rpc } = makeStubAdmin();
 
     const res = await createCloudJobResponse({
@@ -537,7 +622,7 @@ describe("createCloudJobResponse — maintainer pause bypass", () => {
       request: jsonRequest(VALID_BODY),
       admin,
       envCap: 0,
-      isAdmin: true,
+      admins: USER_IS_ADMIN,
     });
 
     expect(res.status).toBe(401);

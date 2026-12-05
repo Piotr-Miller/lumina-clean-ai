@@ -157,7 +157,11 @@ export async function createPhotoJob(admin: SupabaseClient, cmd: CreatePhotoJobC
   }
   if (typeof outcome === "string" && ADMISSION_REJECTIONS.has(outcome)) {
     if (outcome === "no_path") {
-      const msg = "createPhotoJob: no enabled active Cloud AI path; admission is unavailable (no_path)";
+      // `no_path` has two causes the function does not tell apart: no enabled
+      // active path at all (a configuration fault), or a requested path that is
+      // no longer the active one (a page loaded before an admin switch). Name
+      // the requested path and claim neither.
+      const msg = `createPhotoJob: requested Cloud AI path "${cmd.pathId}" is not the enabled active path (no_path); either the active path changed since the page loaded or no path is enabled and active`;
       // eslint-disable-next-line no-console
       console.warn(msg);
       captureWarning(msg);

@@ -15,21 +15,23 @@ describe("createPhotoJobRequestSchema", () => {
   });
 
   it("rejects a missing fileExtension", () => {
-    expect(createPhotoJobRequestSchema.safeParse({ mimeType: "image/jpeg" }).success).toBe(false);
+    expect(createPhotoJobRequestSchema.safeParse({ mimeType: "image/jpeg", pathId: "bread" }).success).toBe(false);
   });
 
   it("rejects a missing mimeType", () => {
-    expect(createPhotoJobRequestSchema.safeParse({ fileExtension: "jpg" }).success).toBe(false);
+    expect(createPhotoJobRequestSchema.safeParse({ fileExtension: "jpg", pathId: "bread" }).success).toBe(false);
   });
 
   it("rejects HEIC (excluded from the cloud path)", () => {
-    expect(createPhotoJobRequestSchema.safeParse({ fileExtension: "heic", mimeType: "image/heic" }).success).toBe(
-      false,
-    );
+    expect(
+      createPhotoJobRequestSchema.safeParse({ fileExtension: "heic", mimeType: "image/heic", pathId: "bread" }).success,
+    ).toBe(false);
   });
 
   it("rejects an unknown mimeType", () => {
-    expect(createPhotoJobRequestSchema.safeParse({ fileExtension: "jpg", mimeType: "image/gif" }).success).toBe(false);
+    expect(
+      createPhotoJobRequestSchema.safeParse({ fileExtension: "jpg", mimeType: "image/gif", pathId: "bread" }).success,
+    ).toBe(false);
   });
 
   it("rejects a fileExtension/mimeType mismatch", () => {

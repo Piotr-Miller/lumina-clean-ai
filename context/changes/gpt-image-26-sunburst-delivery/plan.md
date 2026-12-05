@@ -630,9 +630,9 @@ Hosted checks:
 
 #### Automated
 
-- [x] 2.1 Unit tests pass
-- [x] 2.2 Type checking passes
-- [x] 2.3 Linting passes
+- [x] 2.1 Unit tests pass — eaa4fc8
+- [x] 2.2 Type checking passes — eaa4fc8
+- [x] 2.3 Linting passes — eaa4fc8
 
 #### Manual
 

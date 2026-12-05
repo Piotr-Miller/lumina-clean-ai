@@ -93,15 +93,22 @@ describe("createPhotoJob — guarded admission outcome", () => {
     },
   );
 
-  it("reports an unavailable active path as a configuration warning", async () => {
+  it("reports no_path as a warning naming the requested path, without claiming no path is active", async () => {
     const { admin } = makeStubAdmin({ outcome: "no_path" });
     const capture = vi.fn();
     setObservabilityWarnCapture(capture);
     const consoleWarn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
 
-    await expect(createPhotoJob(admin, CREATE_CMD)).resolves.toEqual({ rejected: "no_path" });
+    await expect(createPhotoJob(admin, { ...CREATE_CMD, pathId: "sunburst" })).resolves.toEqual({
+      rejected: "no_path",
+    });
     expect(capture).toHaveBeenCalledExactlyOnceWith(expect.stringContaining("no_path"));
     expect(consoleWarn).toHaveBeenCalledExactlyOnceWith(expect.stringContaining("no_path"));
+    const message = String(capture.mock.calls[0][0]);
+    // A stale page after an admin switch is the common cause; the message must
+    // name the path asked for and must not assert a missing active path.
+    expect(message).toContain('"sunburst"');
+    expect(message).not.toMatch(/^createPhotoJob: no enabled active/);
   });
 
   for (const outcome of [null, true, false, "weekly_cap", 1]) {

@@ -1,4 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { isAdmin as isOnAllowlist, type AdminIds } from "@/lib/admin-access";
 import { createPhotoJob, sweepStalePendingJobsForOwner } from "@/lib/services/photo-job.service";
 import { createPhotoJobRequestSchema } from "@/lib/services/photo-job.schema";
 import type { AdmissionRejection } from "@/types";
@@ -107,13 +108,14 @@ export interface CreateCloudJobInput {
    */
   envCap: number | undefined;
   /**
-   * Whether `user` is in `ADMIN_USER_IDS`, decided by the route from the session
-   * uuid — never from the request. An admin passes both pauses for the
-   * maintainer pilot: the env `0` kill-switch here, and the DB `paused` flag via
-   * `p_bypass_pause`. Every cap and budget, and a positive env ceiling, still
-   * apply. Always `false` for an anonymous caller.
+   * The parsed `ADMIN_USER_IDS` allowlist. This core decides whether the session
+   * `user` is on it — never from the request body — so the identity ↔ allowlist
+   * join is covered by the same hermetic tests as the bypass it unlocks. A
+   * maintainer passes both pauses for the pilot: the env `0` kill-switch here,
+   * and the DB `paused` flag via `p_bypass_pause`. Every cap and budget, and a
+   * positive env ceiling, still apply. An anonymous caller is never an admin.
    */
-  isAdmin: boolean;
+  admins: AdminIds;
 }
 
 /**
@@ -128,12 +130,12 @@ export interface CreateCloudJobInput {
  */
 export async function createCloudJobResponse(input: CreateCloudJobInput): Promise<Response> {
   const { user, request, admin, envCap } = input;
-  // Belt and braces: the bypass exists only for a signed-in session.
-  const isAdmin = input.isAdmin && user !== null;
 
   if (!user) {
     return json({ error: { code: "unauthorized", message: "Sign in to use Cloud AI." } }, 401);
   }
+  // From the verified session uuid only; the body has no say in it.
+  const isAdmin = isOnAllowlist(user.id, input.admins);
 
   // Defensive parse: a malformed / non-JSON body is a client error (400),
   // not an unexpected server failure (500). Keep it out of the outer catch.
