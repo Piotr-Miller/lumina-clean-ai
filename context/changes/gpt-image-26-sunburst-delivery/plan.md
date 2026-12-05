@@ -618,88 +618,88 @@ Hosted checks:
 
 #### Automated
 
-- [x] 1.1 Migration applies on a fresh local stack — e0f5808
-- [x] 1.2 Integration suite passes, including the new cases — e0f5808
-- [x] 1.3 Type checking passes — e0f5808
+- [x] 1.1 Migration applies on a fresh local stack — 143a9de
+- [x] 1.2 Integration suite passes, including the new cases — 143a9de
+- [x] 1.3 Type checking passes — 143a9de
 
 #### Manual
 
-- [x] 1.4 The owner reads the migration header and confirms the bypass skips only the pause — accepted at 9634dcb08c68b9e80b6f6a7329d06faf3e46ede4
+- [x] 1.4 The owner reads the migration header and confirms the bypass skips only the pause — accepted at ea9dee43eb7e58c6276f17709af48087bc90070e
 
 ### Phase 2: Admission API — required `pathId` and the admin bypass
 
 #### Automated
 
-- [x] 2.1 Unit tests pass — eaa4fc8
-- [x] 2.2 Type checking passes — eaa4fc8
-- [x] 2.3 Linting passes — eaa4fc8
+- [x] 2.1 Unit tests pass — f0c69cb
+- [x] 2.2 Type checking passes — f0c69cb
+- [x] 2.3 Linting passes — f0c69cb
 
 #### Manual
 
-- [x] 2.4 The owner confirms the admin bypass cannot be reached by a non-admin — accepted at 9634dcb08c68b9e80b6f6a7329d06faf3e46ede4
+- [x] 2.4 The owner confirms the admin bypass cannot be reached by a non-admin — accepted at ea9dee43eb7e58c6276f17709af48087bc90070e
 
 ### Phase 3: Edge — the `openai` provider
 
 #### Automated
 
-- [x] 3.1 Deno type check passes — 9ca90a2
-- [x] 3.2 Deno tests pass — 9ca90a2
-- [x] 3.3 Unit tests pass, scrub parity included — 9ca90a2
-- [x] 3.4 Type checking passes — 9ca90a2
+- [x] 3.1 Deno type check passes — 4a1b344
+- [x] 3.2 Deno tests pass — 4a1b344
+- [x] 3.3 Unit tests pass, scrub parity included — 4a1b344
+- [x] 3.4 Type checking passes — 4a1b344
 
 #### Manual
 
-- [x] 3.5 The owner compares the ported prompt and recipe with the study config — accepted at 9634dcb08c68b9e80b6f6a7329d06faf3e46ede4
+- [x] 3.5 The owner compares the ported prompt and recipe with the study config — accepted at ea9dee43eb7e58c6276f17709af48087bc90070e
 
 ### Phase 4: Enhance UI — path-aware Cloud
 
 #### Automated
 
-- [x] 4.1 Unit tests pass — 8735813
-- [x] 4.2 Type checking passes — 8735813
-- [x] 4.3 Linting passes — 8735813
-- [x] 4.4 Production build contains the new copy — 8735813
+- [x] 4.1 Unit tests pass — cf684c8
+- [x] 4.2 Type checking passes — cf684c8
+- [x] 4.3 Linting passes — cf684c8
+- [x] 4.4 Production build contains the new copy — cf684c8
 
 #### Manual
 
-- [x] 4.5 With Bread active, the page looks and behaves as before — accepted at c07e7d287899f8f0a71296136c21cd09a69c5347
-- [x] 4.6 With Sunburst active locally, the label, consent, warning, hidden sliders and FAQ wording read correctly — accepted at c07e7d287899f8f0a71296136c21cd09a69c5347
+- [x] 4.5 With Bread active, the page looks and behaves as before — accepted at ea9dee43eb7e58c6276f17709af48087bc90070e
+- [x] 4.6 With Sunburst active locally, the label, consent, warning, hidden sliders and FAQ wording read correctly — accepted at ea9dee43eb7e58c6276f17709af48087bc90070e
 
 ### Phase 5: Consenting to a Sunburst edit ends in its result in the slider, with the warning shown
 
 #### Automated
 
-- [x] 5.1 The Sunburst spec passes — bebe9bb
-- [x] 5.2 The full E2E gate passes — bebe9bb
-- [x] 5.3 Playwright lists the new project — bebe9bb
+- [x] 5.1 The Sunburst spec passes — 20f4fcf
+- [x] 5.2 The full E2E gate passes — 20f4fcf
+- [x] 5.3 Playwright lists the new project — 20f4fcf
 
 #### Manual
 
-- [x] 5.4 The owner reviews the spec against tests/e2e/RULES.md — accepted at c07e7d287899f8f0a71296136c21cd09a69c5347
+- [x] 5.4 The owner reviews the spec against tests/e2e/RULES.md — accepted at ea9dee43eb7e58c6276f17709af48087bc90070e
 
 ### Phase 6: Correct every pointer
 
 #### Automated
 
-- [x] 6.1 Formatting passes — 43e2376
-- [x] 6.2 No stale provider claim remains — 43e2376
+- [x] 6.1 Formatting passes — d27752e
+- [x] 6.2 No stale provider claim remains — d27752e
 
 #### Manual
 
-- [x] 6.3 The owner reads the new OpenAI section and the sync-path smoke steps — accepted at 070bf006fdedb5a49a38dc7994dd102cf8dc52ba
+- [x] 6.3 The owner reads the new OpenAI section and the sync-path smoke steps — accepted at ea9dee43eb7e58c6276f17709af48087bc90070e
 
 ### Phase 7: Production rollout and maintainer pilot
 
 #### Automated
 
-- [ ] 7.1 The migration is applied to production
-- [ ] 7.2 (paid) The hosted pilot runs 10 delivered outputs
+- [x] 7.1 The migration is applied to production — 3a3b8e8
+- [x] 7.2 (paid) The hosted pilot runs 10 delivered outputs — ea9dee4
 
 #### Manual
 
-- [ ] 7.3 The migration dry run lists only the new migration
-- [ ] 7.4 The deploy job succeeded for the merge commit
-- [ ] 7.5 Hosted checks (a)–(e) pass
-- [ ] 7.6 The pre-registration is committed before the first pilot output
-- [ ] 7.7 The owner rates the 10 outputs and records the verdict against the pause rule
-- [ ] 7.8 The attempt ledger lists every admitted Sunburst job, and the failure hold is applied
+- [x] 7.3 The migration dry run lists only the new migration — accepted at ea9dee43eb7e58c6276f17709af48087bc90070e
+- [x] 7.4 The deploy job succeeded for the merge commit — accepted at ea9dee43eb7e58c6276f17709af48087bc90070e
+- [x] 7.5 Hosted checks (a)–(e) pass — accepted at ea9dee43eb7e58c6276f17709af48087bc90070e
+- [x] 7.6 The pre-registration is committed before the first pilot output — accepted at ea9dee43eb7e58c6276f17709af48087bc90070e
+- [x] 7.7 The owner rates the 10 outputs and records the verdict against the pause rule — accepted at ea9dee43eb7e58c6276f17709af48087bc90070e
+- [x] 7.8 The attempt ledger lists every admitted Sunburst job, and the failure hold is applied — accepted at ea9dee43eb7e58c6276f17709af48087bc90070e
