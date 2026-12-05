@@ -59,19 +59,39 @@ The pilot runs at the seeded `sunburst` caps: 3 jobs/day and 30/month, estimate 
 
 ### Amendments
 
-None.
+**A1, 2026-12-05, before any Sunburst job was admitted** (owner decision 2026-12-05). The machine holds none of the owner's own photos that the sample allows: every photo in `test-photos/private/` and `test-photos/licensed/` belongs to the S17/S19/GPT-2.6 corpora or their derived files. The owner chose freshly sourced Commons photos instead. This replaces "Every input is one of the owner's private photos" and "The owner chooses each input":
+
+- The inputs are the 10 Wikimedia Commons photos below, submitted in this order. Each is CC BY, CC BY-SA or CC0/public domain, and none is in `test-photos/fetch.sh` or any earlier study corpus.
+- They were downloaded on 2026-12-05 to `test-photos/private/sunburst-pilot/P01.jpg`…`P10.jpg`, which is gitignored. No input, output or crop is committed. Because these are public files, their Commons titles are recorded here, which the original privacy note did not allow for private photos.
+- Everything else in the pre-registration is unchanged: the first 10 delivered outputs count in order, check outputs included, and categories may overlap.
+- One substitution was made before any job: the first P01 candidate, "A Midsummer Night's Dream (29052037973).jpg", turned out to be a composite promotional poster, not a low-light photo, and was replaced by the 16:9 street scene below.
+
+| Label | Commons file                                                                                                                                              | Pixels                                   | Categories    | Licence · author             |
+| ----- | --------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------- | ------------- | ---------------------------- |
+| P01   | 202312 Street scene at night in Ella, Sri Lanka.jpg                                                                                                       | 3840×2160                                | 16:9, signage | CC BY-SA 4.0 · Jonashtand    |
+| P02   | Night Portrait - SOOC (3065332735).jpg                                                                                                                    | 1024×680                                 | face, ≤ 1 MP  | CC BY 2.0 · Serge Melki      |
+| P03   | 2023-09-17 self-portrait at night at the 2015 opend water fountain installed at Millennium Square in Bristol, seen with its illumination at night, 02.jpg | 4000×2252, EXIF orientation 6 (portrait) | face          | CC BY-SA 4.0 · Bernd Schwabe |
+| P04   | Neon sign - night shot, Łódź Piotrkowska Street.jpg                                                                                                       | 3872×2592                                | signage       | CC BY-SA 3.0 · Zorro2212     |
+| P05   | HK Mong Kok night Soy Street shop signs Oct-2012.JPG                                                                                                      | 3648×2736                                | signage       | CC BY-SA 3.0 · Ekratoem      |
+| P06   | Milky Way Night Sky Black Rock Desert Nevada.jpg                                                                                                          | 2912×4078                                | night sky     | CC BY 2.0 · Steve Jurvetson  |
+| P07   | Moonlit paddocks and some star trails in the night sky (29063193695).jpg                                                                                  | 5344×3562                                | night sky     | CC BY 2.0 · Dave Young       |
+| P08   | Crescent Palms Motel neon sign at night, New Orleans.jpg                                                                                                  | 2736×3648                                | signage       | CC BY 2.0 · Stephen Kennedy  |
+| P09   | Jungle by Night at Istanbul Jazz Festival 20250712 25.jpg                                                                                                 | 3633×4160                                | faces         | CC BY 4.0 · Adem             |
+| P10   | The Milky Way arch in the steppes of Kazakhstan.jpg                                                                                                       | 3000×2366                                | night sky     | CC BY-SA 4.0 · Astrobond     |
+
+Minimums: faces P02, P03, P09; signage P01, P04, P05, P08; night skies P06, P07, P10; 16:9 P01; ≤ 1 MP P02. If an input fails, the next unused photo is submitted; a replacement input, if one is needed to reach 10 delivered outputs, is added here as a dated amendment before it is submitted.
 
 ## Rollout steps
 
 Order and commands: `context/foundation/production-config.md` §7 "Sunburst path and maintainer bypass — rollout".
 
-| #   | Step                                                                                                     | Date | Result / evidence |
-| --- | -------------------------------------------------------------------------------------------------------- | ---- | ----------------- |
-| 1   | `npx supabase db push --linked --dry-run` lists only `20261205120000_sunburst_path_and_pilot_bypass.sql` |      |                   |
-| 2   | `npx supabase db push --linked`, before the merge                                                        |      |                   |
-| 3   | The owner sets `OPENAI_API_KEY` (`npx supabase secrets set`)                                             |      |                   |
-| 4   | Merge; the `deploy` job succeeds for the merge commit                                                    |      |                   |
-| 5   | `/admin/cloud`: `sunburst` enabled and active; env `0` and DB `paused` kept                              |      |                   |
+| #   | Step                                                                                                     | Date       | Result / evidence                                                                                              |
+| --- | -------------------------------------------------------------------------------------------------------- | ---------- | -------------------------------------------------------------------------------------------------------------- |
+| 1   | `npx supabase db push --linked --dry-run` lists only `20261205120000_sunburst_path_and_pilot_bypass.sql` | 2026-12-05 | Exit 0; "Would push these migrations: 20261205120000_sunburst_path_and_pilot_bypass.sql", nothing else         |
+| 2   | `npx supabase db push --linked`, before the merge                                                        | 2026-12-05 | Exit 0 at 18:41:42 UTC; `supabase migration list --linked` shows `20261205120000` local and remote             |
+| 3   | The owner sets `OPENAI_API_KEY` (`npx supabase secrets set`)                                             | 2026-12-05 | Set by the owner; `supabase secrets list` shows `OPENAI_API_KEY` (name only)                                   |
+| 4   | Merge; the `deploy` job succeeds for the merge commit                                                    | 2026-12-05 | PR #391 rebase-merged as `5ed76a0`; master CI run 47555780848 `success`, `deploy` job `success`                |
+| 5   | `/admin/cloud`: `sunburst` enabled and active; env `0` and DB `paused` kept                              | 2026-12-05 | Saved ≈19:03 UTC; panel showed `CLOUD_DAILY_CAP=0`, DB pause on, `sunburst` Active at 3/day, 30/month, $0.2100 |
 
 Cap changes during the pilot: none yet.
 

@@ -51,3 +51,4 @@ Predecessor: cloud-ai-provider-seam (`context/archive/2026-12-03-cloud-ai-provid
 
 - 2026-12-05: owner decision — Phase 2 threads the required `pathId` through `submitCloudJob` with a temporary `"bread"` constant in `useCloudSubmit` until Phase 4 wires the prop, so typecheck and Bread stay green between phases; plan.md Phase 2 § 2a.
 - 2026-12-05: owner decision — the pilot sample categories may overlap (a photo counts toward every category it meets), and every Sunburst output delivered after activation counts toward the 10 in order, hosted-check outputs included; plan.md Phase 7 § Changes Required (pre-registration).
+- 2026-12-05: owner decision — the pilot inputs are 10 freshly sourced CC/PD Wikimedia Commons photos (none from any earlier corpus) instead of the owner's private photos, recorded as amendment A1 in `evaluations/pilot.md` before any Sunburst job was admitted.
