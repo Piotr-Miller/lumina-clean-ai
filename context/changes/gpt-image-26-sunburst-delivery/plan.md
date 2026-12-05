@@ -655,10 +655,10 @@ Hosted checks:
 
 #### Automated
 
-- [x] 4.1 Unit tests pass
-- [x] 4.2 Type checking passes
-- [x] 4.3 Linting passes
-- [x] 4.4 Production build contains the new copy
+- [x] 4.1 Unit tests pass — 8735813
+- [x] 4.2 Type checking passes — 8735813
+- [x] 4.3 Linting passes — 8735813
+- [x] 4.4 Production build contains the new copy — 8735813
 
 #### Manual
 

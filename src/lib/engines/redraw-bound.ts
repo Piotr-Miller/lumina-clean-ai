@@ -54,16 +54,17 @@ export function fitWithinPixels(width: number, height: number, maxPixels: number
 
 /**
  * What the browser does with a photo on the Sunburst path: the size it redraws
- * to, or why it refuses before admission. The refusal is decided on the REDRAWN
- * size, because that is what the Edge reads from the uploaded JPEG and refuses
- * after the claim (when the job already counts). Both sides call the same
- * `requestSize`, so they cannot disagree.
+ * to, or why it refuses before admission. Check the original so rounding cannot
+ * admit a photo over 3:1. Check the redraw with the same rule the Edge uses on
+ * the uploaded JPEG so it can process the photo after claiming the job.
  */
 export function sunburstUploadPlan(
   width: number,
   height: number,
   maxPixels: number = SUNBURST_REDRAW_MAX_PIXELS,
 ): { kind: "redraw"; size: PixelSize } | { kind: "refused"; reason: SunburstSizeRefusal } {
+  const originalRequest = requestSize(width, height);
+  if ("refused" in originalRequest) return { kind: "refused", reason: originalRequest.refused };
   const size = fitWithinPixels(width, height, maxPixels);
   const request = requestSize(size.width, size.height);
   if ("refused" in request) return { kind: "refused", reason: request.refused };

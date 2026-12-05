@@ -105,9 +105,9 @@ async function prepareUpload(file: File): Promise<File> {
 /**
  * The Sunburst path's preparation (change `gpt-image-26-sunburst-delivery`):
  * EVERY photo is redrawn to an upright, EXIF-free sRGB JPEG of at most 12 MP at
- * quality 0.95, so no EXIF or GPS data leaves the browser. A photo the Edge
- * would refuse after the claim (aspect over 3.0) is refused here, before
- * admission, with an {@link UploadRefusedError}.
+ * quality 0.95, so no EXIF or GPS data leaves the browser. The original and the
+ * planned redraw must both fit the 3:1 aspect limit. Any refusal raises an
+ * {@link UploadRefusedError} before admission.
  */
 export function prepareSunburstUpload(file: File): Promise<File> {
   return redrawToSrgbJpeg(file, { maxPixels: SUNBURST_REDRAW_MAX_PIXELS, quality: SUNBURST_REDRAW_JPEG_QUALITY });

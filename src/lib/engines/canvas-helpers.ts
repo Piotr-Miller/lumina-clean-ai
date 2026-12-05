@@ -85,9 +85,9 @@ async function redrawToJpeg(file: File): Promise<File> {
  * can never be needed on this path) and encodes at `quality`, its own constant —
  * the shared {@link JPEG_QUALITY} is not used.
  *
- * Refuses, with an {@link UploadRefusedError} naming the reason, a photo the
- * Edge would refuse after the claim (aspect over 3.0); the check runs on the
- * redrawn size, before anything is drawn. Small photos are never refused.
+ * Checks both the original and the planned redraw before drawing. An aspect
+ * over 3:1 raises an {@link UploadRefusedError} naming the reason. Small photos
+ * are accepted when their aspect fits.
  * Rejects on a decode, 2D-context or encode failure; the caller must not fall
  * back to the original bytes.
  */
