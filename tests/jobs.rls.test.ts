@@ -174,13 +174,26 @@ async function setPath(id: string, patch: Record<string, unknown>): Promise<void
   if (data.length !== 1) throw new Error(`setPath: no cloud_paths row with id ${id} on this stack`);
 }
 
-/** Put Bread back as the one active path, with the given settings. */
+/** Sunburst as migration 20261205120000 seeds it: disabled, inactive, $0.21, 3/day, 30/month. */
+const SUNBURST_SEED = {
+  provider: "openai",
+  enabled: false,
+  is_active: false,
+  daily_cap: 3,
+  monthly_cap: 30,
+  daily_budget_usd: null,
+  monthly_budget_usd: null,
+  est_cost_usd: 0.21,
+} as const;
+
+/** Put Bread back as the one active path and Sunburst back to its seed, with the given settings. */
 async function applyPolicy(settings: Record<string, unknown>): Promise<void> {
   // Any other path loses the active flag first: the partial unique index allows one.
   const { error } = await withGatewayRetry(() =>
     supabaseAdmin.from("cloud_paths").update({ is_active: false }).neq("id", "bread").eq("is_active", true),
   );
   if (error) throw new Error(`applyPolicy: clearing other active paths: ${error.message}`);
+  await setPath("sunburst", SUNBURST_SEED);
   await setPath("bread", BREAD_BASELINE);
   await setSettings(settings);
 }
@@ -812,7 +825,7 @@ describe("read_cloud_usage (counted jobs and estimated USD)", () => {
 
   it("states the same three-clause predicate in admission, usage and the partial index", async () => {
     const rows = await privilegedQuery<{ site: string; def: string }>(
-      "select 'admit' as site, pg_get_functiondef('public.admit_cloud_job(uuid,uuid,text,double precision,double precision,text,integer)'::regprocedure) as def " +
+      "select 'admit' as site, pg_get_functiondef('public.admit_cloud_job(uuid,uuid,text,double precision,double precision,text,integer,boolean)'::regprocedure) as def " +
         "union all select 'usage', pg_get_functiondef('public.read_cloud_usage()'::regprocedure) " +
         "union all select 'index', pg_get_indexdef('public.jobs_billable_created_at_idx'::regclass)",
     );
@@ -1459,6 +1472,212 @@ describe("admit_cloud_job (FR-014 guarded admission, every level)", () => {
   });
 });
 
+/**
+ * The Sunburst path and the maintainer bypass of the DB pause (change
+ * `gpt-image-26-sunburst-delivery`, migration 20261205120000). The bypass is a
+ * flag on the one guarded write: it skips the DB `paused` check and nothing else.
+ * Who may send it is the handler's decision (`ADMIN_USER_IDS`), not the database's.
+ */
+describe("Sunburst path and the maintainer pause bypass (admit_cloud_job p_bypass_pause)", () => {
+  const created: TestUser[] = [];
+
+  afterEach(async () => {
+    for (const u of created) {
+      await deleteTestUser(u.id);
+    }
+    created.length = 0;
+  });
+
+  async function makeUser(prefix?: string): Promise<TestUser> {
+    const u = await createTestUser(prefix);
+    created.push(u);
+    return u;
+  }
+
+  /**
+   * The 8-key call. `bypassPause` is sent as given, `null` included, so the
+   * fail-closed handling of an explicit null is exercised. The 7-key `admit`
+   * helper above is the old caller's shape and stays as it is.
+   */
+  async function admitWithBypass(
+    userId: string,
+    bypassPause: boolean | null,
+    opts: { pathId?: string | null; envCap?: number } = {},
+  ): Promise<AdmitResult> {
+    const jobId = crypto.randomUUID();
+    const result = (await supabaseAdmin.rpc("admit_cloud_job", {
+      p_job_id: jobId,
+      p_user_id: userId,
+      p_source_path: `${userId}/${jobId}/source.jpg`,
+      p_gamma: null,
+      p_strength: null,
+      p_path_id: opts.pathId ?? null,
+      p_env_cap: opts.envCap ?? INT4_MAX,
+      p_bypass_pause: bypassPause,
+    })) as { data: string | null; error: { message: string } | null };
+    return { ...result, jobId };
+  }
+
+  /** Activate Sunburst through the panel's own guarded write, without path caps so earlier runs cannot decline it. */
+  async function activateSunburst(): Promise<void> {
+    const res = await supabaseAdmin.rpc("update_cloud_path", {
+      p_path_id: "sunburst",
+      p_admin: null,
+      p_enabled: true,
+      p_activate: true,
+      p_daily_cap: null,
+      p_monthly_cap: null,
+      p_daily_budget_usd: null,
+      p_monthly_budget_usd: null,
+      p_est_cost_usd: "0.2100",
+      p_expected_revision: await pathRevision("sunburst"),
+    });
+    expect(res).toMatchObject({ error: null, data: "updated" });
+  }
+
+  it("(a) accepts the openai provider and still rejects any other value", async () => {
+    const { data, error } = await supabaseAdmin.from("cloud_paths").select("provider").eq("id", "sunburst").single();
+    expect(error).toBeNull();
+    expect(data?.provider).toBe("openai");
+
+    const replicate = await supabaseAdmin.from("cloud_paths").update({ provider: "replicate" }).eq("id", "sunburst");
+    expect(replicate.error).toBeNull();
+    const openai = await supabaseAdmin.from("cloud_paths").update({ provider: "openai" }).eq("id", "sunburst");
+    expect(openai.error).toBeNull();
+
+    const bogus = await supabaseAdmin.from("cloud_paths").update({ provider: "anthropic" }).eq("id", "sunburst");
+    expect(bogus.error?.code).toBe("23514");
+  });
+
+  it("(b) seeds sunburst disabled and inactive at $0.21, 3/day, 30/month, and Bread stays the active path", async () => {
+    const { data, error } = await supabaseAdmin
+      .from("cloud_paths")
+      .select("id, label, provider, enabled, is_active, daily_cap, monthly_cap, est_cost_usd::text")
+      .in("id", ["bread", "sunburst"])
+      .order("id");
+    expect(error).toBeNull();
+    expect(data).toEqual([
+      expect.objectContaining({ id: "bread", provider: "replicate", enabled: true, is_active: true }),
+      {
+        id: "sunburst",
+        label: "GPT-Image-2.6 Sunburst (OpenAI)",
+        provider: "openai",
+        enabled: false,
+        is_active: false,
+        daily_cap: 3,
+        monthly_cap: 30,
+        est_cost_usd: "0.2100",
+      },
+    ]);
+  });
+
+  it("(c) with sunburst activated through update_cloud_path, admission snapshots its id and estimate", async () => {
+    const user = await makeUser("sunburst-admit");
+    await activateSunburst();
+
+    const { data, error, jobId } = await admit(supabaseAdmin, user.id, { pathId: "sunburst" });
+    expect(error).toBeNull();
+    expect(data).toBe("admitted");
+    const { data: row } = (await supabaseAdmin
+      .from("jobs")
+      .select("path_id, est_cost_usd::text")
+      .eq("id", jobId)
+      .single()) as { data: Record<string, unknown> | null };
+    expect(row).toEqual({ path_id: "sunburst", est_cost_usd: "0.2100" });
+  });
+
+  it("(d) a client that saw Bread gets no_path once Sunburst is active, and nothing is inserted", async () => {
+    const user = await makeUser("sunburst-stale-path");
+    await activateSunburst();
+
+    const stale = await admit(supabaseAdmin, user.id, { pathId: "bread" });
+    expect(stale).toMatchObject({ error: null, data: "no_path" });
+    expect(await jobExists(stale.jobId)).toBe(false);
+  });
+
+  it("(e) under the DB pause, no bypass (false or null) answers paused; true admits", async () => {
+    const user = await makeUser("bypass-pause");
+    await setSettings({ paused: true });
+
+    for (const flag of [false, null]) {
+      const declined = await admitWithBypass(user.id, flag);
+      expect(declined, String(flag)).toMatchObject({ error: null, data: "paused" });
+      expect(await jobExists(declined.jobId)).toBe(false);
+    }
+
+    const bypassed = await admitWithBypass(user.id, true);
+    expect(bypassed).toMatchObject({ error: null, data: "admitted" });
+    expect(await jobExists(bypassed.jobId)).toBe(true);
+  });
+
+  it("(f) the bypass does not skip a cap: a used-up daily cap still answers daily_cap", async () => {
+    const user = await makeUser("bypass-cap");
+    const { global } = await readUsage();
+    await setSettings({ paused: true, global_daily_cap: global.day.jobs });
+
+    const res = await admitWithBypass(user.id, true);
+    expect(res).toMatchObject({ error: null, data: "daily_cap" });
+    expect(await jobExists(res.jobId)).toBe(false);
+  });
+
+  it("(f2) the bypass does not skip the env kill-switch or a path mismatch", async () => {
+    const user = await makeUser("bypass-env");
+    await setSettings({ paused: true });
+
+    const env = await admitWithBypass(user.id, true, { envCap: 0 });
+    expect(env).toMatchObject({ error: null, data: "paused" });
+
+    const path = await admitWithBypass(user.id, true, { pathId: "sunburst" });
+    expect(path).toMatchObject({ error: null, data: "no_path" });
+    expect(await jobExists(path.jobId)).toBe(false);
+  });
+
+  it("(g) a missing settings row still answers paused with the bypass", async () => {
+    const user = await makeUser("bypass-no-settings");
+    await privilegedQuery("delete from public.cloud_settings");
+    try {
+      const res = await admitWithBypass(user.id, true, { envCap: 1_000 });
+      expect(res).toMatchObject({ error: null, data: "paused" });
+      expect(await jobExists(res.jobId)).toBe(false);
+    } finally {
+      await privilegedQuery(
+        "insert into public.cloud_settings (global_daily_cap, global_monthly_cap, paused) values (3, 90, true)",
+      );
+    }
+  });
+
+  it("(h) exactly one admit_cloud_job overload exists, and only service_role may execute it", async () => {
+    const rows = await privilegedQuery<{ signature: string; anon: boolean; authed: boolean; service: boolean }>(
+      "select p.oid::regprocedure::text as signature, " +
+        "has_function_privilege('anon', p.oid, 'EXECUTE') as anon, " +
+        "has_function_privilege('authenticated', p.oid, 'EXECUTE') as authed, " +
+        "has_function_privilege('service_role', p.oid, 'EXECUTE') as service " +
+        "from pg_proc p join pg_namespace n on n.oid = p.pronamespace " +
+        "where n.nspname = 'public' and p.proname = 'admit_cloud_job'",
+    );
+    expect(rows).toEqual([
+      {
+        signature: "admit_cloud_job(uuid,uuid,text,double precision,double precision,text,integer,boolean)",
+        anon: false,
+        authed: false,
+        service: true,
+      },
+    ]);
+  });
+
+  it("(i) a 7-key caller (the deployed Worker's shape) still admits, and is never bypassed", async () => {
+    const user = await makeUser("seven-key");
+
+    const open = await admit(supabaseAdmin, user.id);
+    expect(open).toMatchObject({ error: null, data: "admitted" });
+
+    await setSettings({ paused: true });
+    const paused = await admit(supabaseAdmin, user.id);
+    expect(paused).toMatchObject({ error: null, data: "paused" });
+    expect(await jobExists(paused.jobId)).toBe(false);
+  });
+});
+
 /** `update_cloud_path` arguments that restate Bread's baseline (a no-op edit). */
 function updateBreadArgs(revision = 0): Record<string, unknown> {
   return {
@@ -2074,7 +2293,7 @@ describe("owner admin panel on the live policy (cloud-admin handler + update_clo
     expect(state.paths.find((p) => p.id === "bread")?.provider).toBe("replicate");
     expect(state.paths.find((p) => p.id === TEMP)?.provider).toBe("replicate");
 
-    const { error } = await supabaseAdmin.from("cloud_paths").update({ provider: "openai" }).eq("id", TEMP);
+    const { error } = await supabaseAdmin.from("cloud_paths").update({ provider: "not-a-provider" }).eq("id", TEMP);
     expect(error?.code).toBe("23514");
     const after = await loadCloudAdminState(supabaseAdmin, undefined);
     expect(after.paths.find((p) => p.id === TEMP)?.provider).toBe("replicate");
