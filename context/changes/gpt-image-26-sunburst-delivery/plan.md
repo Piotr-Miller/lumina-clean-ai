@@ -624,7 +624,7 @@ Hosted checks:
 
 #### Manual
 
-- [ ] 1.4 The owner reads the migration header and confirms the bypass skips only the pause
+- [x] 1.4 The owner reads the migration header and confirms the bypass skips only the pause — accepted at 9634dcb08c68b9e80b6f6a7329d06faf3e46ede4
 
 ### Phase 2: Admission API — required `pathId` and the admin bypass
 
@@ -636,7 +636,7 @@ Hosted checks:
 
 #### Manual
 
-- [ ] 2.4 The owner confirms the admin bypass cannot be reached by a non-admin
+- [x] 2.4 The owner confirms the admin bypass cannot be reached by a non-admin — accepted at 9634dcb08c68b9e80b6f6a7329d06faf3e46ede4
 
 ### Phase 3: Edge — the `openai` provider
 
@@ -649,7 +649,7 @@ Hosted checks:
 
 #### Manual
 
-- [ ] 3.5 The owner compares the ported prompt and recipe with the study config
+- [x] 3.5 The owner compares the ported prompt and recipe with the study config — accepted at 9634dcb08c68b9e80b6f6a7329d06faf3e46ede4
 
 ### Phase 4: Enhance UI — path-aware Cloud
 
