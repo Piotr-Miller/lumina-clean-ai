@@ -54,8 +54,12 @@ export default defineConfig({
       name: "chromium",
       use: { ...devices["Desktop Chrome"], storageState: "playwright/.auth/user.json" },
       dependencies: ["setup"],
-      // The two cloud happy-path specs live in their own chained projects below.
-      testIgnore: ["**/north-star-cloud-result.spec.ts", "**/chroma-postpass-on.spec.ts"],
+      // The three cloud happy-path specs live in their own chained projects below.
+      testIgnore: [
+        "**/north-star-cloud-result.spec.ts",
+        "**/chroma-postpass-on.spec.ts",
+        "**/sunburst-generative-edit.spec.ts",
+      ],
     },
     // Both cloud happy-path specs boot the one-shot fixture server on the FIXED
     // port 8787 — the Edge Function's E2E_ALLOWED_OUTPUT_ORIGIN allowlist is read
@@ -73,6 +77,18 @@ export default defineConfig({
       use: { ...devices["Desktop Chrome"], storageState: "playwright/.auth/user.json" },
       dependencies: ["setup", "cloud-northstar"],
       testMatch: "**/chroma-postpass-on.spec.ts",
+    },
+    // The Sunburst spec switches the ACTIVE Cloud AI path, which the page reads
+    // per request: any spec rendering the enhance page meanwhile would get the
+    // Sunburst UI. It also holds port 8787 (its OpenAI stub). So it runs last,
+    // after the whole `chromium` project and the cloud chain (change
+    // `gpt-image-26-sunburst-delivery`, Phase 5). Dependencies run in full, so a
+    // single-spec run of it executes those projects too.
+    {
+      name: "cloud-sunburst",
+      use: { ...devices["Desktop Chrome"], storageState: "playwright/.auth/user.json" },
+      dependencies: ["setup", "chromium", "cloud-chroma"],
+      testMatch: "**/sunburst-generative-edit.spec.ts",
     },
   ],
 });

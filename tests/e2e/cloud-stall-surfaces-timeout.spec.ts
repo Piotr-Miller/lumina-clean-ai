@@ -27,8 +27,11 @@
  *     never observe the 30 s timeout — if it goes red with a slider/success
  *     state on screen, check the webhook wiring before suspecting the app.
  *
- * The admin (service-role) client is used ONLY for cleanup — every assertion
- * is on the rendered UI (the contract: admin never asserts).
+ * The admin (service-role) client is used for cleanup and for ONE guard on the
+ * environment: with the serve env's CLOUD_PIPELINE_ENABLED=true (change
+ * `gpt-image-26-sunburst-delivery`), the stalled job's `provider_called_at`
+ * must stay null — proof the no-op DB trigger, not luck, kept it queued. Every
+ * user-facing assertion is on the rendered UI.
  */
 import { test, expect } from "@playwright/test";
 import { readFileSync } from "node:fs";
@@ -149,5 +152,20 @@ test.describe("Risk #1 (stall half): a stuck cloud job surfaces a terminal failu
     await expect(page.getByRole("button", { name: "Start over" })).toBeVisible();
     // …and the spinner is gone — Risk #1's wording is literally "permanent spinner".
     await expect(page.getByText("Enhancing in the cloud…")).not.toBeVisible();
+
+    // The serve env now runs with CLOUD_PIPELINE_ENABLED=true (the Sunburst spec
+    // needs `/start`), which is safe only while the DB trigger stays a no-op.
+    // Nothing may have claimed THIS job for a provider: a set
+    // `provider_called_at` means something called `/start` on a Bread job and
+    // the stall above was not a stall (change `gpt-image-26-sunburst-delivery`,
+    // Phase 5). The one database read this spec asserts on.
+    const { data: row, error } = await adminClient()
+      .from("jobs")
+      .select("provider_called_at")
+      .eq("id", jobId)
+      .maybeSingle<{ provider_called_at: string | null }>();
+    expect(error, "reading the stalled job's row").toBeNull();
+    expect(row, "the stalled job's row still exists").not.toBeNull();
+    expect(row?.provider_called_at, "no provider call was ever claimed for the stalled job").toBeNull();
   });
 });
