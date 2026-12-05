@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { SupabaseClient } from "@supabase/supabase-js";
+import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { readActiveCloudPath } from "@/lib/services/cloud-path.service";
 
 /**
@@ -24,6 +24,12 @@ function stubClient(result: QueryResult | { thrown: Error }) {
     },
     eq(column: string, value: unknown) {
       calls.filters.push([column, value]);
+      return chain;
+    },
+    abortSignal() {
+      return chain;
+    },
+    retry() {
       return chain;
     },
     maybeSingle() {
@@ -77,5 +83,34 @@ describe("readActiveCloudPath", () => {
     const { client } = stubClient({ thrown: new Error("fetch failed") });
     await expect(readActiveCloudPath(client)).resolves.toBeNull();
     expect(error).toHaveBeenCalled();
+  });
+
+  it("aborts a stalled Supabase fetch and returns null without retrying", async () => {
+    const error = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    let aborted = false;
+    const fetch = vi.fn<typeof globalThis.fetch>((_url, init) => {
+      const signal = init?.signal;
+      if (!signal) return Promise.reject(new DOMException("Missing lookup abort signal", "AbortError"));
+      signal.throwIfAborted();
+      return new Promise((_resolve, reject) => {
+        signal.addEventListener(
+          "abort",
+          () => {
+            aborted = true;
+            reject(new DOMException("Active-path lookup timed out", "TimeoutError"));
+          },
+          { once: true },
+        );
+      });
+    });
+    const client = createClient("http://localhost:54321", "test-service-role-key", {
+      auth: { persistSession: false, autoRefreshToken: false },
+      global: { fetch },
+    });
+
+    await expect(readActiveCloudPath(client)).resolves.toBeNull();
+    expect(aborted).toBe(true);
+    expect(fetch).toHaveBeenCalledTimes(1);
+    expect(error).toHaveBeenCalledWith(expect.stringContaining("unavailable"));
   });
 });

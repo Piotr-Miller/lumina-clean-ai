@@ -151,26 +151,23 @@ describe("sunburstUploadPlan — parity with the Edge's requestSize", () => {
     }
   });
 
-  it("admits a photo just over 3.0 whose redraw lands on 3.0, because the Edge would admit that redraw", () => {
-    // 12001×4000 is 3.00025:1; its redraw is 6000×2000, exactly 3.0. Deciding on the
-    // ORIGINAL size would refuse a photo the Edge accepts.
-    const plan = sunburstUploadPlan(12_001, 4000);
-    expect(plan).toEqual({ kind: "redraw", size: { width: 6000, height: 2000 } });
-    expect("refused" in requestSize(6000, 2000)).toBe(false);
+  it("refuses an original just over 3:1 even if the redraw would fit, in both orientations", () => {
+    // At 12 MP, rounding would make the redraw exactly 3:1.
+    expect(sunburstUploadPlan(12_001, 4000)).toEqual({ kind: "refused", reason: "aspect" });
+    expect(sunburstUploadPlan(4000, 12_001)).toEqual({ kind: "refused", reason: "aspect" });
   });
 
-  it("decides on the REDRAWN size, so it refuses exactly what the Edge would refuse after the claim", () => {
+  it("produces a redraw the Edge accepts for every admissible original in the boundary cases", () => {
     for (const [w, h] of [
       [6000, 2000],
       [12_000, 4000],
       [12_003, 4001],
-      [9001, 3000],
-      [7000, 2333],
+      [9000, 3000],
+      [7000, 2334],
     ]) {
       const plan = sunburstUploadPlan(w, h);
-      const size = plan.kind === "redraw" ? plan.size : fitWithinPixels(w, h, SUNBURST_REDRAW_MAX_PIXELS);
-      const edge = requestSize(size.width, size.height);
-      expect(plan.kind === "refused", `${w}×${h}`).toBe("refused" in edge);
+      expect(plan.kind, `${w}×${h}`).toBe("redraw");
+      if (plan.kind === "redraw") expect("refused" in requestSize(plan.size.width, plan.size.height)).toBe(false);
     }
   });
 });

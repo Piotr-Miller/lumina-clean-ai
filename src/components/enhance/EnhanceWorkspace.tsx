@@ -550,10 +550,8 @@ export default function EnhanceWorkspace({
                     {isSunburst && (
                       <p className="max-w-[60ch] text-center text-xs text-(--lc-dim)">{STRINGS.generative.warning}</p>
                     )}
-                    {/* S-18: Cloud AI caps its output at 1536px on the long edge, so the paid
-                        engine can hand back a fraction of the pixels the free one does. Rendered
-                        OUTSIDE BeforeAfterSlider so no frozen accessible name moves, and only
-                        when the drop is real (a pass-through job and the Local path show nothing). */}
+                    {/* Compare with the original shown in the slider. Sunburst can resize that
+                        photo locally before uploading it. Keep the note outside the slider. */}
                     {sourceDims !== null &&
                       shouldDiscloseResolution({
                         sourceWidth: sourceDims.width,
@@ -567,6 +565,7 @@ export default function EnhanceWorkspace({
                             sourceDims.height,
                             cloudWidth,
                             cloudHeight,
+                            isSunburst,
                           )}
                         </p>
                       )}
