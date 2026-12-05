@@ -93,7 +93,10 @@ Order and commands: `context/foundation/production-config.md` §7 "Sunburst path
 | 4   | Merge; the `deploy` job succeeds for the merge commit                                                    | 2026-12-05 | PR #391 rebase-merged as `5ed76a0`; master CI run 47555780848 `success`, `deploy` job `success`                |
 | 5   | `/admin/cloud`: `sunburst` enabled and active; env `0` and DB `paused` kept                              | 2026-12-05 | Saved ≈19:03 UTC; panel showed `CLOUD_DAILY_CAP=0`, DB pause on, `sunburst` Active at 3/day, 30/month, $0.2100 |
 
-Cap changes during the pilot: none. The `sunburst` daily cap (3) was reached on 2026-12-05 after jobs 1–3.
+Cap changes during the pilot (owner decision 2026-12-05, to finish the pilot the same day): the `sunburst` daily cap (3) was reached on 2026-12-05 after jobs 1–3.
+
+- **Raise**, saved 20:37:57 UTC: global daily job cap 3 → 11 and `sunburst` daily cap 3 → 11. The global cap was also 3, so raising only the path cap would have admitted nothing. Monthly caps (global 90, `sunburst` 30) were unchanged. The DB pause and env `CLOUD_DAILY_CAP=0` stayed on, and `bread` was inactive, so only the maintainer could use the headroom.
+- **Restore**, saved 20:45:56 UTC, right after job 11: global daily 11 → 3, `sunburst` daily 11 → 3, read back from `cloud_settings` and `cloud_paths`, DB pause still on.
 
 ## Hosted checks
 
@@ -116,8 +119,16 @@ Every admitted Sunburst job, in order of admission. The usage columns come from 
 | 1   | 2026-12-05 19:08:25 | a9347252-12f6-4ce2-b16a-ef72f6a0b675 | P01                 | succeeded | —                                       | 26.0 s (log) | 2560×1440 | in 1644 (img 1508, txt 136) / out 1843 | 0.068714 | 1           | —                  |
 | 2   | 2026-12-05 19:10:42 | 020d561e-e287-4272-be40-54b32384928c | synthetic (check d) | failed    | start_failed (HTTP 401 invalid_api_key) | 0.5 s (log)  | 2192×1648 | none (unbilled)                        | —        | —           | no (check d)       |
 | 3   | 2026-12-05 19:32:05 | c1e19f3a-eb58-4d6f-88b8-2a1a6fc75384 | P02                 | succeeded | —                                       | 21.3 s (log) | 2336×1552 | in 840 (img 704, txt 136) / out 2161   | 0.071822 | 2           | —                  |
+| 4   | 2026-12-05 20:38:31 | d7ea38a6-cb15-4c41-9f7d-ebf57a095398 | P03                 | succeeded | —                                       | 23.2 s (log) | 1440×2560 | in 1644 (img 1508, txt 136) / out 1843 | 0.068714 | 3           | —                  |
+| 5   | 2026-12-05 20:39:31 | 18e409cc-582b-4b4c-b7ec-387cda6ec60f | P04                 | succeeded | —                                       | 29.7 s (log) | 2336×1568 | in 1640 (img 1504, txt 136) / out 2175 | 0.078642 | 4           | —                  |
+| 6   | 2026-12-05 20:40:30 | b84a0101-3a83-4d6a-a98d-f89b527edf28 | P05                 | succeeded | —                                       | 33.5 s (log) | 2192×1648 | in 1588 (img 1452, txt 136) / out 2425 | 0.085726 | 5           | —                  |
+| 7   | 2026-12-05 20:41:40 | e86af382-f717-434c-973d-e973ddcddd26 | P06                 | succeeded | —                                       | 29.1 s (log) | 1616×2256 | in 1654 (img 1518, txt 136) / out 2304 | 0.082624 | 6           | —                  |
+| 8   | 2026-12-05 20:42:30 | 38baf0c0-4f0d-4242-8c5e-66936c6eb2c9 | P07                 | succeeded | —                                       | 27.3 s (log) | 2336×1552 | in 1672 (img 1536, txt 136) / out 2161 | 0.078478 | 7           | —                  |
+| 9   | 2026-12-05 20:43:21 | aed435c7-2e65-4233-9aac-9db106f0838e | P08                 | succeeded | —                                       | 24.0 s (log) | 1648×2192 | in 1588 (img 1452, txt 136) / out 2425 | 0.085726 | 8           | —                  |
+| 10  | 2026-12-05 20:44:10 | 2219d5d6-5daa-455f-a544-ab36cd8d6ecb | P09                 | succeeded | —                                       | 28.9 s (log) | 1792×2048 | in 1612 (img 1476, txt 136) / out 2858 | 0.098908 | 9           | —                  |
+| 11  | 2026-12-05 20:45:02 | a328298c-fc53-4f83-88c3-87db5b995225 | P10                 | succeeded | —                                       | 29.2 s (log) | 2144×1696 | in 1632 (img 1496, txt 136) / out 2571 | 0.090458 | 10          | —                  |
 
-Failures counting toward the hold: 0 of 3.
+Failures counting toward the hold: **0 of 3** (11 admitted jobs: 10 delivered, 1 forced failure from check (d), which does not count). The failure hold was not reached.
 
 ## Ratings
 
@@ -132,7 +143,7 @@ One row per delivered output, 1–10.
 
 The `estUsd` of the 16:9 maximum-area output (check (e)) set against the seeded estimate of $0.2100, plus the maximum and mean `estUsd` across delivered outputs.
 
-So far (2 delivered): P01 at the maximum area $0.068714; maximum $0.071822 (P02); mean $0.070268. Every value is about a third of the $0.2100 snapshotted at admission, so the estimate is conservative.
+All 10 delivered outputs: P01 at the maximum area (2560×1440) $0.068714; maximum $0.098908 (P09, 1792×2048); mean $0.080981; total $0.809812. Every output is below half of the $0.2100 snapshotted at admission (the maximum is 47 % of it). The estimate is conservative and stays as seeded.
 
 ## Verdict
 
