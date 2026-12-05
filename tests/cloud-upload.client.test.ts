@@ -1,11 +1,15 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { STRINGS } from "@/lib/enhance-strings";
-import { submitCloudJob } from "@/lib/services/cloud-upload.client";
+import { prepareSunburstUpload, submitCloudJob } from "@/lib/services/cloud-upload.client";
+import { UploadRefusedError } from "@/lib/engines/redraw-bound";
 import { exifApp1, jfifApp0, jpegBytes, orientedJpegBytes, tiff, type Bytes } from "./helpers/jpeg-bytes";
 
 // The redraw needs a DOM canvas; under `node` the default preparation reaches this stub instead.
 const redrawUprightJpeg = vi.hoisted(() => vi.fn<(file: File) => Promise<File>>());
-vi.mock("@/lib/engines/canvas-helpers", () => ({ redrawUprightJpeg }));
+const redrawToSrgbJpeg = vi.hoisted(() =>
+  vi.fn<(file: File, opts: { maxPixels: number; quality: number }) => Promise<File>>(),
+);
+vi.mock("@/lib/engines/canvas-helpers", () => ({ redrawUprightJpeg, redrawToSrgbJpeg }));
 
 const ENDPOINT = "/api/enhance/cloud/create-job";
 
@@ -43,6 +47,7 @@ function putInit(fetchMock: ReturnType<typeof vi.fn>): RequestInit {
 
 beforeEach(() => {
   redrawUprightJpeg.mockReset();
+  redrawToSrgbJpeg.mockReset();
 });
 
 afterEach(() => {
@@ -381,4 +386,47 @@ describe("submitCloudJob preparation (before create-job)", () => {
       expect(warn).toHaveBeenCalledWith(expect.stringContaining("may come back rotated or mirrored"));
     },
   );
+});
+
+describe("the Sunburst path (change gpt-image-26-sunburst-delivery)", () => {
+  it("sends pathId and no Bread params when none are given", async () => {
+    const fetchMock = okFetch();
+    await submitCloudJob(jpeg(), { pathId: "sunburst", prepare: (f) => Promise.resolve(f) });
+    const [, postInit] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(JSON.parse(postInit.body as string)).toEqual({
+      fileExtension: "jpg",
+      mimeType: "image/jpeg",
+      pathId: "sunburst",
+    });
+  });
+
+  it("prepareSunburstUpload redraws every photo at the 12 MP bound and quality 0.95", async () => {
+    const redrawn = jpegFile(new Uint8Array([7, 7, 7]), "night.jpg");
+    redrawToSrgbJpeg.mockResolvedValue(redrawn);
+    const original = png();
+    await expect(prepareSunburstUpload(original)).resolves.toBe(redrawn);
+    expect(redrawToSrgbJpeg).toHaveBeenCalledWith(original, { maxPixels: 12_000_000, quality: 0.95 });
+  });
+
+  it("a refused photo shows the refusal's own copy, never calls create-job, and is not logged as a failure", async () => {
+    const fetchMock = okFetch();
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    const prepare = vi.fn().mockRejectedValue(new UploadRefusedError(STRINGS.uploadErrors.sunburstRefused.aspect));
+
+    await expect(submitCloudJob(jpeg(), { pathId: "sunburst", prepare })).rejects.toThrow(
+      STRINGS.uploadErrors.sunburstRefused.aspect,
+    );
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(warn).not.toHaveBeenCalled();
+  });
+
+  it("any other redraw failure keeps the generic preparation copy", async () => {
+    const fetchMock = okFetch();
+    vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    const prepare = vi.fn().mockRejectedValue(new Error("Canvas could not encode the image."));
+    await expect(submitCloudJob(jpeg(), { pathId: "sunburst", prepare })).rejects.toThrow(
+      STRINGS.uploadErrors.prepareFailed,
+    );
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
 });

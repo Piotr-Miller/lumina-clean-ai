@@ -11,7 +11,13 @@ import {
   GENERIC_FAILED_MESSAGE,
   PROVIDER_RATE_LIMITED_MESSAGE,
   RGBA_ALPHA_MESSAGE,
+  MODERATION_BLOCKED_MESSAGE,
+  PROVIDER_TIMEOUT_MESSAGE,
+  PROVIDER_BILLING_LIMIT_MESSAGE,
+  CLOUD_UNAVAILABLE_MESSAGE,
+  isCloudUnavailable,
 } from "@/components/hooks/cloud-job-decisions";
+import { STRINGS } from "@/lib/enhance-strings";
 
 // Bread's RGBA rejection as it lands in the row's `error_message` (serialized +
 // truncated to 300 chars). The torch signature sits at the front.
@@ -272,5 +278,64 @@ describe("shouldCancelInFlight", () => {
     expect(shouldCancelInFlight("idle", "job-1")).toBe(false);
     expect(shouldCancelInFlight("succeeded", "job-1")).toBe(false);
     expect(shouldCancelInFlight("failed", "job-1")).toBe(false);
+  });
+});
+
+describe("Sunburst failure codes (change gpt-image-26-sunburst-delivery)", () => {
+  // The provider writes a fixed app sentence as the row's message; the code decides the copy.
+  const APP_SENTENCE = "Cloud AI could not finish this photo (HTTP 400, moderation_blocked).";
+  function failedRow(errorCode: string | null, errorMessage: string | null = APP_SENTENCE) {
+    return deriveDisplayError({
+      phase: "failed",
+      status: "failed",
+      timedOut: false,
+      loadError: null,
+      errorMessage,
+      errorCode,
+    });
+  }
+
+  it("moderation_blocked → the safety-filter copy (round-2 text)", () => {
+    expect(failedRow("moderation_blocked")).toBe(MODERATION_BLOCKED_MESSAGE);
+    expect(MODERATION_BLOCKED_MESSAGE).toContain("safety filter");
+  });
+
+  it("provider_timeout → the existing timeout copy", () => {
+    expect(failedRow("provider_timeout")).toBe(PROVIDER_TIMEOUT_MESSAGE);
+    expect(PROVIDER_TIMEOUT_MESSAGE).toBe(TIMEOUT_MESSAGE);
+  });
+
+  it("provider_billing_limit → the temporarily-unavailable copy, never 'busy'", () => {
+    expect(failedRow("provider_billing_limit")).toBe(PROVIDER_BILLING_LIMIT_MESSAGE);
+    expect(PROVIDER_BILLING_LIMIT_MESSAGE).not.toBe(PROVIDER_RATE_LIMITED_MESSAGE);
+  });
+
+  it("provider_rate_limited keeps its busy copy", () => {
+    expect(failedRow("provider_rate_limited")).toBe(PROVIDER_RATE_LIMITED_MESSAGE);
+  });
+
+  it("the watchdog backstop: a failed row with error_code timeout shows the row's app-written timeout copy", () => {
+    expect(failedRow("timeout", STRINGS.cloudErrors.timeout)).toBe(TIMEOUT_MESSAGE);
+  });
+
+  it("an unknown code still falls back to the row's (app-written) message, then the generic", () => {
+    expect(failedRow("start_failed")).toBe(APP_SENTENCE);
+    expect(failedRow("start_failed", null)).toBe(GENERIC_FAILED_MESSAGE);
+  });
+
+  it("an inherited Object property name is not a known code", () => {
+    expect(failedRow("toString")).toBe(APP_SENTENCE);
+  });
+});
+
+describe("isCloudUnavailable", () => {
+  it("a null active path is unavailable, and its copy is the maintenance (cloud_paused) text", () => {
+    expect(isCloudUnavailable(null)).toBe(true);
+    expect(CLOUD_UNAVAILABLE_MESSAGE).toBe(STRINGS.uploadErrors.route.cloud_paused);
+  });
+
+  it("any active path is available", () => {
+    expect(isCloudUnavailable({ id: "bread" })).toBe(false);
+    expect(isCloudUnavailable({ id: "sunburst" })).toBe(false);
   });
 });

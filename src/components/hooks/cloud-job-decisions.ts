@@ -17,6 +17,21 @@ export const PROVIDER_RATE_LIMITED_MESSAGE = STRINGS.cloudErrors.providerRateLim
 // Alpha-PNG (RGBA) input rejected by Bread, which needs a 3-channel RGB tensor.
 // The reactive recovery (Convert to RGB and try again) is offered alongside.
 export const RGBA_ALPHA_MESSAGE = STRINGS.cloudErrors.rgbaAlpha;
+// Sunburst failure codes (change `gpt-image-26-sunburst-delivery`), written by
+// the Edge's `openai` provider. Its row `error_message` is a fixed app sentence
+// and never OpenAI's text, but each code still gets its own copy here.
+export const MODERATION_BLOCKED_MESSAGE = STRINGS.cloudErrors.moderationBlocked;
+export const PROVIDER_TIMEOUT_MESSAGE = STRINGS.cloudErrors.providerTimeout;
+export const PROVIDER_BILLING_LIMIT_MESSAGE = STRINGS.cloudErrors.providerBillingLimit;
+export const CLOUD_UNAVAILABLE_MESSAGE = STRINGS.cloudErrors.cloudUnavailable;
+
+/** Friendly copy per row-level `error_code`; any other code falls through to the row's message. */
+const ERROR_CODE_MESSAGES: Readonly<Record<string, string>> = {
+  provider_rate_limited: PROVIDER_RATE_LIMITED_MESSAGE,
+  moderation_blocked: MODERATION_BLOCKED_MESSAGE,
+  provider_timeout: PROVIDER_TIMEOUT_MESSAGE,
+  provider_billing_limit: PROVIDER_BILLING_LIMIT_MESSAGE,
+};
 
 // Stable, front-of-message anchor of Bread's RGBA rejection, e.g.
 // `Input size must have a shape of (*, 3, H, W). Got torch.Size([1, 4, 96, 96])`.
@@ -115,19 +130,32 @@ export interface CloudDisplayErrorInput {
  * authoritative message; the client `TIMEOUT_MESSAGE` only covers the gap before the
  * timeout route's write lands; a load failure falls back to its own message.
  *
- * On a row-level `failed`, a known `error_code` maps to friendly copy first (e.g. a
- * provider 429 → {@link PROVIDER_RATE_LIMITED_MESSAGE}); then the RGBA-signature
- * message map ({@link isRgbaAlphaError} → {@link RGBA_ALPHA_MESSAGE}); unknown
- * codes/messages fall back to the row's `error_message`, then the generic.
+ * On a row-level `failed`, a known `error_code` maps to friendly copy first (a
+ * provider 429 → {@link PROVIDER_RATE_LIMITED_MESSAGE}, and the Sunburst codes
+ * `moderation_blocked`, `provider_timeout`, `provider_billing_limit`); then the
+ * RGBA-signature message map ({@link isRgbaAlphaError} → {@link RGBA_ALPHA_MESSAGE});
+ * unknown codes/messages fall back to the row's `error_message`, then the generic.
+ * The fallback stays on Sunburst too: that row holds only app-written text (the
+ * watchdog's `timeout` copy, the provider's fixed sentences), never OpenAI's.
  */
 export function deriveDisplayError(input: CloudDisplayErrorInput): string | null {
   const { phase, status, timedOut, loadError, errorMessage, errorCode } = input;
   if (phase !== "failed") return null;
   if (status === "failed") {
-    if (errorCode === "provider_rate_limited") return PROVIDER_RATE_LIMITED_MESSAGE;
+    if (errorCode !== null && Object.hasOwn(ERROR_CODE_MESSAGES, errorCode)) return ERROR_CODE_MESSAGES[errorCode];
     if (isRgbaAlphaError(errorMessage)) return RGBA_ALPHA_MESSAGE;
     return errorMessage ?? GENERIC_FAILED_MESSAGE;
   }
   if (timedOut) return TIMEOUT_MESSAGE;
   return loadError ?? GENERIC_FAILED_MESSAGE;
+}
+
+/**
+ * Whether Cloud AI is unavailable on this page: no path was active and enabled
+ * when the page rendered, or the server could not read it. The workspace then
+ * shows {@link CLOUD_UNAVAILABLE_MESSAGE} in Cloud's Process area and never
+ * calls create-job (change `gpt-image-26-sunburst-delivery`, Definitions).
+ */
+export function isCloudUnavailable(activeCloudPath: { id: string } | null): activeCloudPath is null {
+  return activeCloudPath === null;
 }

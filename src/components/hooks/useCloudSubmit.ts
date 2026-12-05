@@ -1,8 +1,7 @@
 import { useCallback, useState } from "react";
 import { STRINGS } from "@/lib/enhance-strings";
 import { validateImageFile } from "@/lib/engines/image-helpers";
-import type { BreadParams } from "@/lib/engines/types";
-import { submitCloudJob } from "@/lib/services/cloud-upload.client";
+import { submitCloudJob, type SubmitCloudJobOptions } from "@/lib/services/cloud-upload.client";
 
 type CloudStatus = "idle" | "submitting" | "submitted" | "error";
 
@@ -11,22 +10,17 @@ export interface CloudSubmitState {
   error: string | null;
   /** The created job's id, captured on submit — drives the Realtime subscription (S-04). */
   jobId: string | null;
-  /** Submit the loaded file. Optional Bread params (S-12) ride the single create-job POST. */
-  submit: (params?: BreadParams) => Promise<void>;
+  /**
+   * Submit the loaded file on the path the page showed (`pathId`, required by
+   * create-job). Bread params (S-12) ride the single create-job POST; Sunburst
+   * sends none and passes its own `prepare` (the EXIF-free redraw).
+   */
+  submit: (options: SubmitCloudJobOptions) => Promise<void>;
   reset: () => void;
 }
 
 const NO_FILE_MESSAGE = STRINGS.cloudSubmitErrors.noFile;
 const GENERIC_FAILURE_MESSAGE = STRINGS.cloudSubmitErrors.genericFailure;
-
-/**
- * TEMPORARY (gpt-image-26-sunburst-delivery, Phase 2): create-job now requires
- * the path the page showed, but the page does not know the active path until
- * Phase 4 passes it in as the `activeCloudPath` prop. Until then every submit
- * names Bread, the only path active today, so nothing a user sees changes.
- * Phase 4 deletes this constant.
- */
-const PHASE_2_TEMPORARY_PATH_ID = "bread";
 
 /**
  * Orchestrates the cloud-submit flow for the currently loaded `file`. Forked
@@ -44,7 +38,7 @@ export function useCloudSubmit(file: File | null): CloudSubmitState {
   const [jobId, setJobId] = useState<string | null>(null);
 
   const submit = useCallback(
-    async (params?: BreadParams) => {
+    async (options: SubmitCloudJobOptions) => {
       if (!file) {
         setStatus("error");
         setError(NO_FILE_MESSAGE);
@@ -59,7 +53,7 @@ export function useCloudSubmit(file: File | null): CloudSubmitState {
       setStatus("submitting");
       setError(null);
       try {
-        const result = await submitCloudJob(file, { pathId: PHASE_2_TEMPORARY_PATH_ID, params });
+        const result = await submitCloudJob(file, options);
         setJobId(result.jobId);
         setStatus("submitted");
       } catch (err) {

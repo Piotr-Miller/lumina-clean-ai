@@ -106,6 +106,22 @@ export const STRINGS = {
     cloud: "Cloud AI",
   },
 
+  /**
+   * The Sunburst path (change `gpt-image-26-sunburst-delivery`): shown only while
+   * the active Cloud AI path is `sunburst`. NEW keys; no frozen locator moves.
+   */
+  generative: {
+    /** Beside the frozen "Cloud AI" button, never inside its accessible name. */
+    label: "Generative edit",
+    /** The per-photo consent checkbox's label. */
+    consent: "Send this photo to OpenAI for a generative edit. I'll be asked again for each new photo.",
+    /** Owner decision 2026-12-04, round 2 — verbatim. Shown before upload and beside Download. */
+    warning:
+      "Cloud AI may redraw faces, change or invent text, add or remove details, and shift colours. Compare with your original before downloading.",
+    /** Replaces the cold-boot hint on this path: there is no model boot to wait for. */
+    slowHint: "Cloud AI redraws the whole photo, so this can take up to a minute.",
+  },
+
   /** `ImageUploader.tsx`. */
   uploader: {
     ctaStrong: "Click to upload",
@@ -242,6 +258,16 @@ export const STRINGS = {
      * records/history, parallel to `timeout`.
      */
     canceled: "You canceled this job.",
+    /** Sunburst `moderation_blocked` — owner decision 2026-12-04, round 2, verbatim. Try again stays offered. */
+    moderationBlocked:
+      "The provider's safety filter blocked this result. It sometimes happens with ordinary photos. You can try again (it counts toward today's limit) or use the Local engine.",
+    /** Sunburst `provider_billing_limit`: every job fails until the owner raises the limit. */
+    providerBillingLimit: "Cloud AI is temporarily unavailable. Please use the Local engine.",
+    /** Sunburst `provider_timeout` (the 120 s abort): the same copy as the watchdog's timeout. */
+    providerTimeout: "Cloud processing took too long. Please try again.",
+    /** No active Cloud AI path (or the page could not read it): the `cloud_paused` body's text. */
+    cloudUnavailable:
+      "Cloud AI is temporarily unavailable due to maintenance. Please use the Local engine in the meantime.",
   },
 
   /** `cloud-upload.client.ts` — create-job route + signed-upload failures. */
@@ -268,6 +294,15 @@ export const STRINGS = {
     uploadFailed: "Upload failed. Please try again.",
     network: "Couldn't reach Cloud AI — check your connection and try again.",
     prepareFailed: "Couldn't prepare this photo for Cloud AI. Try a lower-resolution photo or a different browser.",
+    /**
+     * The Sunburst path's pre-admission refusal (`sunburstUploadPlan`), keyed by
+     * the shared size rule's reason. Nothing is uploaded and nothing counts.
+     */
+    sunburstRefused: {
+      aspect:
+        "This photo is too long and narrow for Cloud AI: its long side is more than 3 times its short side. Crop it, or use the Local engine.",
+      too_small: "This photo is too small for Cloud AI. Try a larger photo, or use the Local engine.",
+    },
   },
 
   /** `image-helpers.ts` — file validation (shared by Local + Cloud submit). */
@@ -277,3 +312,49 @@ export const STRINGS = {
     tooLarge: "This image is too large (max 25 MB). Try a smaller copy.",
   },
 } as const;
+
+/**
+ * Landing copy that depends on the active Cloud AI path (change
+ * `gpt-image-26-sunburst-delivery`, Phase 4). On Sunburst the night-photo-model,
+ * GPU-time, cold-boot and Convert-to-RGB wording is untrue, and the
+ * "deleted within 24 hours" claim is withheld until OpenAI's data retention is
+ * checked (owner decision 2026-12-04, round 2). Any other path, and `null`
+ * (no active path, or the read failed), renders the existing text unchanged.
+ */
+const SUNBURST_LANDING_OVERRIDES = {
+  cloudCardBody:
+    "Local brightens instantly in your browser — nothing is uploaded. Cloud AI sends the photo to OpenAI for a generative edit that can clean it up further, but may change details (free account required).",
+  faq: [
+    {
+      q: "Is my photo uploaded anywhere?",
+      a: "With the Local engine — never; everything happens in your browser. With Cloud AI your browser first redraws the photo as a plain JPEG, without location or camera data, then uploads it over an encrypted connection and sends it to OpenAI for a generative edit. You are asked before each photo is sent.",
+    },
+    {
+      q: "Why does Cloud AI need an account?",
+      a: "Every Cloud AI edit is paid for. A free account plus a shared daily limit keeps it free for everyone.",
+    },
+    {
+      q: "Which files can I upload?",
+      a: "JPG or PNG up to 25 MB. HEIC and RAW support is coming soon. For Cloud AI, photos larger than 12 megapixels are scaled down in your browser, and photos more than 3 times longer than they are wide can't be sent.",
+    },
+    {
+      q: "How long does a cloud photo take?",
+      a: "Usually under a minute. Cloud AI redraws the whole photo, so it takes longer than the Local engine, and the result is about 3.7 megapixels whatever the size of your upload.",
+    },
+  ],
+} as const;
+
+/** The How-it-works cards and FAQ items for the active Cloud AI path id (or `null`). */
+export function landingCopyFor(activeCloudPathId: string | null) {
+  const { howItWorks, faq } = STRINGS.landing;
+  if (activeCloudPathId !== "sunburst") {
+    return { cards: howItWorks.cards, faqItems: faq.items };
+  }
+  const [engines, ...restCards] = howItWorks.cards;
+  // The last base item (one photo at a time) holds on every path.
+  const queueItem = faq.items[faq.items.length - 1];
+  return {
+    cards: [{ ...engines, body: SUNBURST_LANDING_OVERRIDES.cloudCardBody }, ...restCards],
+    faqItems: [...SUNBURST_LANDING_OVERRIDES.faq, queueItem],
+  };
+}

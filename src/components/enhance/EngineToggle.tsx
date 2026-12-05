@@ -7,6 +7,12 @@ interface EngineToggleProps {
   engine: EngineId;
   onChange: (engine: EngineId) => void;
   disabled?: boolean;
+  /**
+   * A note shown beside the Cloud AI button — "Generative edit" on the Sunburst
+   * path. Rendered OUTSIDE the button, so the frozen "Cloud AI" accessible name
+   * (E2E locator contract) never changes.
+   */
+  cloudNote?: string;
 }
 
 /**
@@ -15,7 +21,7 @@ interface EngineToggleProps {
  * (the sign-up funnel; FR-006/FR-007). Selecting an engine only switches which
  * action UI shows — it never discards the loaded photo.
  */
-export function EngineToggle({ engine, onChange, disabled = false }: EngineToggleProps) {
+export function EngineToggle({ engine, onChange, disabled = false, cloudNote }: EngineToggleProps) {
   return (
     <div
       role="group"
@@ -54,6 +60,14 @@ export function EngineToggle({ engine, onChange, disabled = false }: EngineToggl
       >
         {STRINGS.engine.cloud}
       </Button>
+      {cloudNote && (
+        <span className="font-lc-mono flex items-center pr-3 pl-1 text-[10.5px] tracking-[0.08em] text-(--lc-dim) uppercase">
+          <span aria-hidden="true" className="pr-1.5">
+            ·
+          </span>
+          {cloudNote}
+        </span>
+      )}
     </div>
   );
 }

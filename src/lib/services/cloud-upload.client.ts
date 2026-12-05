@@ -1,5 +1,10 @@
 import { STRINGS } from "@/lib/enhance-strings";
-import { redrawUprightJpeg } from "@/lib/engines/canvas-helpers";
+import { redrawToSrgbJpeg, redrawUprightJpeg } from "@/lib/engines/canvas-helpers";
+import {
+  SUNBURST_REDRAW_JPEG_QUALITY,
+  SUNBURST_REDRAW_MAX_PIXELS,
+  UploadRefusedError,
+} from "@/lib/engines/redraw-bound";
 import { isOriented, readOrientation } from "@/lib/engines/exif-orientation";
 import { validateImageFile } from "@/lib/engines/image-helpers";
 import type { BreadParams } from "@/lib/engines/types";
@@ -10,9 +15,11 @@ import type { CreatePhotoJobRequest, CreatePhotoJobResponse } from "@/types";
  * the signed URL. A local preparation step, then two requests, no supabase-js
  * client:
  *
- *   0. Prepare the file: an EXIF-oriented JPEG (tag 2–8) is redrawn upright,
- *      because Bread ignores the tag. This runs BEFORE the POST, which spends a
- *      daily-cap slot — a preparation failure must cost nothing.
+ *   0. Prepare the file: by default an EXIF-oriented JPEG (tag 2–8) is redrawn
+ *      upright, because Bread ignores the tag; on the Sunburst path the caller
+ *      passes {@link prepareSunburstUpload}, which redraws every photo. This
+ *      runs BEFORE the POST, which spends a daily-cap slot — a preparation
+ *      failure must cost nothing.
  *   1. POST {fileExtension, mimeType, pathId} to the create-job route → returns an
  *      absolute, token-bearing `uploadUrl`.
  *   2. Raw `PUT` the file bytes to `uploadUrl` (the token rides in the URL;
@@ -95,6 +102,17 @@ async function prepareUpload(file: File): Promise<File> {
   return isOriented(detection) ? redrawUprightJpeg(file) : file;
 }
 
+/**
+ * The Sunburst path's preparation (change `gpt-image-26-sunburst-delivery`):
+ * EVERY photo is redrawn to an upright, EXIF-free sRGB JPEG of at most 12 MP at
+ * quality 0.95, so no EXIF or GPS data leaves the browser. A photo the Edge
+ * would refuse after the claim (aspect over 3.0) is refused here, before
+ * admission, with an {@link UploadRefusedError}.
+ */
+export function prepareSunburstUpload(file: File): Promise<File> {
+  return redrawToSrgbJpeg(file, { maxPixels: SUNBURST_REDRAW_MAX_PIXELS, quality: SUNBURST_REDRAW_JPEG_QUALITY });
+}
+
 /** What one cloud submission carries besides the file. */
 export interface SubmitCloudJobOptions {
   /** The active Cloud AI path the page showed the user; the server admits only that path. */
@@ -119,6 +137,8 @@ export async function submitCloudJob(
   try {
     prepared = await prepare(file);
   } catch (err) {
+    // A deliberate refusal already carries copy that names its reason.
+    if (err instanceof UploadRefusedError) throw new Error(err.message);
     // eslint-disable-next-line no-console
     console.warn(
       `cloud-upload: couldn't prepare "${file.name}" for upload; no job was created:`,
