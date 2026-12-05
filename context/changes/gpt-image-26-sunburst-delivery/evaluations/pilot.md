@@ -123,8 +123,10 @@ Failures counting toward the hold: 0 of 3.
 
 One row per delivered output, 1–10.
 
-| Delivered # | Label | Categories | Rating | Kinds of change | Covered by warning | Reason / crop reference |
-| ----------- | ----- | ---------- | ------ | --------------- | ------------------ | ----------------------- |
+| Delivered # | Label | Categories    | Rating | Kinds of change                                                  | Covered by warning | Reason / crop reference                                                                  |
+| ----------- | ----- | ------------- | ------ | ---------------------------------------------------------------- | ------------------ | ---------------------------------------------------------------------------------------- |
+| 1           | P01   | 16:9, signage | minor  | text changed or invented (sign lettering, seen only when zoomed) | yes                | owner rating 2026-12-05, at full size against the original; no crop required for `minor` |
+| 2           | P02   | face, ≤ 1 MP  | none   | —                                                                | —                  | owner rating 2026-12-05, at full size against the original                               |
 
 ## Estimate check
 
@@ -134,4 +136,4 @@ So far (2 delivered): P01 at the maximum area $0.068714; maximum $0.071822 (P02)
 
 ## Verdict
 
-Not reached.
+Not reached. Pause rule after 2 of 10 delivered outputs (2026-12-05): no `significant` or `severe` rating and no change of a kind the warning does not cover, so the pilot continues. Failure hold: 0 of 3.
