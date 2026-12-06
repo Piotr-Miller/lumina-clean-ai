@@ -1,10 +1,11 @@
 ---
 change_id: gpt-image-26-sunburst-delivery
 title: "Deliver GPT-Image-2.6 Sunburst as an opt-in Cloud AI beta path"
-status: impl_reviewed
+status: archived
+outcome: completed
 created: 2026-12-04
 updated: 2026-12-06
-archived_at: null
+archived_at: 2026-12-06T12:28:44Z
 ---
 
 ## Notes
