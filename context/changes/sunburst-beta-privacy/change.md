@@ -13,3 +13,4 @@ archived_at: null
 
 2026-12-06: owner decision — controller named on /privacy as "Piotr Miller, Poland"; plan.md Phase 2 prerequisite.
 2026-12-06: Sentry region read from the live bundle's DSN host (ingest.de.sentry.io → EU, Frankfurt); the owner confirms it in Sentry settings at 3.5.
+2026-12-06: owner decision — /privacy uses the owner's own wording; controller line "Piotr Miller, Poland" only (no address or NIP); transfers: SCCs in OpenAI's DPA (owner executes it before the beta), Cloudflare's DPF statement, no agreement with Replicate stated openly; Sentry free plan → error reports 30 days. plan.md Phase 3 Overview; production-config.md §9.

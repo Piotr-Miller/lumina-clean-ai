@@ -241,7 +241,7 @@ It names no data flow the code does not have.
 
 ### Overview
 
-Apply the migration, deploy, prove that a real reaper tick deletes old results, and confirm the owner's inputs and mailbox. After this the owner may lift the pauses (outside this plan).
+Apply the migration, deploy, prove that a real reaper tick deletes old results, and confirm the owner's inputs and mailbox. After this the owner may lift the pauses (outside this plan). **Prerequisite (owner decision 2026-12-06):** the owner executes OpenAI's DPA before the beta, because `/privacy` states that transfers to OpenAI rely on the standard contractual clauses in that agreement.
 
 ### Changes Required:
 
@@ -330,11 +330,11 @@ New function only; no table changes. Rollback: `drop function public.stale_resul
 
 #### Automated
 
-- [x] 2.1 Landing-copy tests pass with the new wording for both paths
-- [x] 2.2 Unit tests pass
-- [x] 2.3 Typecheck and lint pass
-- [x] 2.4 Format check passes
-- [x] 2.5 The build contains the page and the sitemap entry
+- [x] 2.1 Landing-copy tests pass with the new wording for both paths — f4b9e6d
+- [x] 2.2 Unit tests pass — f4b9e6d
+- [x] 2.3 Typecheck and lint pass — f4b9e6d
+- [x] 2.4 Format check passes — f4b9e6d
+- [x] 2.5 The build contains the page and the sitemap entry — f4b9e6d
 
 #### Manual
 
