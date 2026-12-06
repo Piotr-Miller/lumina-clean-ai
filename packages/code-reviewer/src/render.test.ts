@@ -103,6 +103,15 @@ describe("renderStickyComment", () => {
     expect(noisy).toContain("2 unknown finding reference(s)");
   });
 
+  it("warns that the review may be incomplete when malformed findings were dropped", () => {
+    expect(renderStickyComment(result())).not.toContain("malformed finding");
+    const salvaged = renderStickyComment(result({ malformedFindingsDropped: 1 }));
+    expect(salvaged).toContain("⚠️");
+    expect(salvaged).toContain(
+      "1 malformed finding(s) dropped from the finder's output — the review may be incomplete",
+    );
+  });
+
   it("links the run only when runUrl is provided", () => {
     const url = "https://github.com/acme/repo/actions/runs/1";
     expect(renderStickyComment(result(), { runUrl: url })).toContain(`[run](${url})`);

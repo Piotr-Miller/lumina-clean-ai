@@ -485,6 +485,12 @@ export interface PipelineInput {
    */
   onOutputRepair?: (detail: { reason: string }) => void;
   /**
+   * Fires when the finder's review survived only by dropping malformed
+   * findings (reviewer.ts onFindingsDropped). The count also lands in the
+   * result as `malformedFindingsDropped`, which the comment renders.
+   */
+  onFindingsDropped?: (detail: { dropped: number; kept: number; reasons: string[] }) => void;
+  /**
    * Observes each judge request as it completes: the upstream that served it,
    * where OpenRouter reported one, and how it ended. The CLI keeps the last
    * one so a judge `NoObjectGeneratedError` — which carries no provider of its
@@ -552,6 +558,9 @@ export async function runReviewPipeline(input: PipelineInput): Promise<PipelineR
   };
 
   const createFinder = input.deps?.createFinder ?? createReviewer;
+  // Set by the attempt that returned; a salvaged review is a returned one, so
+  // a retry never leaves a stale count behind (a throwing attempt sets none).
+  let malformedFindingsDropped = 0;
   const finder =
     input.deps?.finder ??
     createFinder({
@@ -564,6 +573,10 @@ export async function runReviewPipeline(input: PipelineInput): Promise<PipelineR
       maxSteps: input.source === undefined ? undefined : input.finderMaxSteps,
       onStepEnd: observeFinderStep,
       onOutputRepair: input.onOutputRepair,
+      onFindingsDropped: (detail) => {
+        malformedFindingsDropped = detail.dropped;
+        input.onFindingsDropped?.(detail);
+      },
     }).review;
   // Same accumulate-across-both-attempts contract as the finder's.
   const judgeTelemetry: JudgeTelemetry = { attempts: 0 };
@@ -639,6 +652,8 @@ export async function runReviewPipeline(input: PipelineInput): Promise<PipelineR
     // review.json stays byte-identical to what shipped before this feature.
     ...(plan === undefined ? {} : { planTruncated: plan.truncated }),
     droppedFindingIdRefs: judgeResult.droppedFindingIdRefs,
+    // Key absent when nothing was dropped, so a clean run's review.json is unchanged.
+    ...(malformedFindingsDropped > 0 ? { malformedFindingsDropped } : {}),
     models: { finder: models.reviewModel, judge: models.judgeModel },
     // Key absent (not undefined-valued) when nothing was observed, so
     // review.json and `in` checks stay clean for injected-finder runs.

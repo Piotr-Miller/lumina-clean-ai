@@ -1,6 +1,15 @@
 import { NoObjectGeneratedError, Output } from "ai";
 
-import { judgeOutputSchema, reviewResultSchema, type JudgeOutputWire, type ReviewResult } from "./schemas.js";
+import { z } from "zod";
+
+import {
+  findingSchema,
+  judgeOutputSchema,
+  reviewResultSchema,
+  type Finding,
+  type JudgeOutputWire,
+  type ReviewResult,
+} from "./schemas.js";
 
 // --- The finder's parser ---
 //
@@ -67,6 +76,65 @@ export function parseFinderOutput(text: string): FinderParseResult {
     return { ok: false, reason: capReason(`schema: ${issues.join("; ")}`) };
   }
   return { ok: true, result: result.data };
+}
+
+// --- Partial salvage (owner decision 2026-12-06) ---
+//
+// PR #403's finder answered with five findings and filled one `severity` with
+// a category word ("testing"); the strict parse rejected the whole review, the
+// one format repair repeated the mistake, and four schema-valid findings were
+// lost with the bad one. The owner approved keeping the valid ones.
+//
+// This does NOT revisit the `finder-serialization-outage` rule above: nothing
+// is mapped, renamed or filled in. A finding the model wrote invalidly is
+// DROPPED whole and counted, never corrected. The envelope stays strict (an
+// object with a string `summary` and an array `findings`), and when no finding
+// survives the review still fails — an empty list must never stand in for a
+// list the model did write.
+
+const salvageEnvelopeSchema = z.object({ summary: z.string(), findings: z.array(z.unknown()) });
+
+/** A review kept after dropping malformed findings, with what was dropped and why. */
+export interface FinderSalvage {
+  result: ReviewResult;
+  /** How many findings were dropped; always at least 1. */
+  dropped: number;
+  /** Per dropped finding, `findings.<i>.<field>: <zod message>` — schema paths only, never the rejected value. */
+  reasons: string[];
+}
+
+/**
+ * Last resort after the strict parse (and the one format repair) failed:
+ * keeps the schema-valid findings of an otherwise valid review. `undefined`
+ * when the text has no parseable object, the envelope is invalid, nothing was
+ * malformed (then the strict failure lies elsewhere), or no finding survives.
+ */
+export function salvageFinderOutput(text: string): FinderSalvage | undefined {
+  const json = extractJsonObject(text);
+  if (json === undefined) return undefined;
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(json);
+  } catch {
+    return undefined;
+  }
+  const envelope = salvageEnvelopeSchema.safeParse(parsed);
+  if (!envelope.success) return undefined;
+  const kept: Finding[] = [];
+  const reasons: string[] = [];
+  envelope.data.findings.forEach((raw, index) => {
+    const finding = findingSchema.safeParse(raw);
+    if (finding.success) {
+      kept.push(finding.data);
+      return;
+    }
+    const issues = finding.error.issues.map(
+      (issue) => `findings.${String(index)}.${issue.path.join(".") || "(item)"}: ${issue.message}`,
+    );
+    reasons.push(capReason(issues.join("; ")));
+  });
+  if (reasons.length === 0 || kept.length === 0) return undefined;
+  return { result: { summary: envelope.data.summary, findings: kept }, dropped: reasons.length, reasons };
 }
 
 export interface FinderOutputErrorDetails {

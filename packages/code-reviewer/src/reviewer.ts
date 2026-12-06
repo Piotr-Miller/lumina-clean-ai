@@ -4,7 +4,7 @@ import { z } from "zod";
 
 import { MAX_OUTPUT_TOKENS, resolveConfig, resolveFinderProviderRouting } from "./config.js";
 import { normalizeFindings } from "./findings.js";
-import { FinderOutputError, parseFinderOutput } from "./output-repair.js";
+import { FinderOutputError, parseFinderOutput, salvageFinderOutput } from "./output-repair.js";
 import {
   buildFinalizationInstructions,
   buildFinalizationPrompt,
@@ -68,6 +68,14 @@ export interface ReviewerOptions {
    * model-selection signal, not a steady state.
    */
   onOutputRepair?: (detail: { reason: string }) => void;
+  /**
+   * Fires when the review survived only by dropping malformed findings (see
+   * salvageFinderOutput): after the strict parse AND the one format repair
+   * failed. `dropped` findings were discarded whole, `kept` remain; `reasons`
+   * hold schema paths and messages, never the rejected text. Callers must
+   * surface it — a shortened review must never pass for a complete one.
+   */
+  onFindingsDropped?: (detail: { dropped: number; kept: number; reasons: string[] }) => void;
   /**
    * Observes the exact system and user text of the finalization request — the
    * one that has to produce the JSON — once the gathering transcript is built
@@ -228,7 +236,9 @@ function createReviewBudget(callOptions: ReviewCallOptions): { signal: AbortSign
  * and no `output` then writes the JSON, which parseFinderOutput validates
  * strictly. A failed parse gets at most one format repair; after that, or when
  * a repair could only guess (no `{` in the text, or a truncated answer), the
- * review throws FinderOutputError.
+ * review throws FinderOutputError — unless, after the repair, dropping the
+ * malformed findings leaves a valid review with at least one finding
+ * (salvageFinderOutput; reported through onFindingsDropped).
  */
 export function createReviewer(options: ReviewerOptions = {}) {
   const { apiKey, model } = resolveConfig({ apiKey: options.apiKey, model: options.model });
@@ -381,6 +391,19 @@ export function createReviewer(options: ReviewerOptions = {}) {
       );
       const reparsed = parseFinderOutput(repair.text);
       if (reparsed.ok) return finish(unit, reparsed.result);
+
+      // Last resort: keep the schema-valid findings and drop the malformed ones
+      // whole (owner decision 2026-12-06, output-repair.ts). The repaired text
+      // is preferred — it is the model's latest answer — then the original.
+      const salvage = salvageFinderOutput(repair.text) ?? salvageFinderOutput(final.text);
+      if (salvage !== undefined) {
+        options.onFindingsDropped?.({
+          dropped: salvage.dropped,
+          kept: salvage.result.findings.length,
+          reasons: salvage.reasons,
+        });
+        return finish(unit, salvage.result);
+      }
       throw new FinderOutputError({
         text: repair.text,
         ...(repair.provider === undefined ? {} : { provider: repair.provider }),

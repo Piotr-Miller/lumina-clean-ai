@@ -255,6 +255,12 @@ export interface PipelineResult {
    */
   planTruncated?: boolean;
   droppedFindingIdRefs: number;
+  /**
+   * Findings the finder wrote but the schema rejected, dropped whole so the
+   * rest of the review could stand (owner decision 2026-12-06; see
+   * salvageFinderOutput). Absent when none were dropped.
+   */
+  malformedFindingsDropped?: number;
   models: { finder: string; judge: string };
   /**
    * Present only when the pipeline constructed the real finder and observed

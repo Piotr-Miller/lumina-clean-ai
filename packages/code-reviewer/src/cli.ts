@@ -384,6 +384,11 @@ export async function runReviewCli(
       onOutputRepair: ({ reason }) => {
         io.logError(`finder format repair requested after strict-parse failure: ${reason}`);
       },
+      onFindingsDropped: ({ dropped, kept, reasons }) => {
+        io.logError(
+          `finder output salvaged: dropped ${String(dropped)} malformed finding(s), kept ${String(kept)}: ${reasons.join(" | ")}`,
+        );
+      },
       // Silent on purpose: it only remembers the judge's upstream, so a judge
       // parse failure can name its endpoint in the rejected-output line.
       onJudgeStep: (info) => {
