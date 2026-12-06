@@ -19,9 +19,15 @@ describe("privacy page", () => {
   it("names the controller, the contact address and every processor the code uses", () => {
     expect(PAGE).toContain("Piotr Miller");
     expect(PAGE).toContain('const CONTACT = "privacy@luminacleanai.com"');
-    for (const processor of ["Supabase", "Cloudflare", "OpenAI", "Replicate", "Resend", "Sentry"]) {
+    for (const processor of ["Supabase", "Cloudflare", "OpenAI", "Resend", "Sentry"]) {
       expect(PAGE, processor).toContain(processor);
     }
+  });
+
+  it("mentions Replicate only as switched off (owner decision 2026-12-06: no DPA, so no transfer)", () => {
+    const mentions = PAGE.match(/[^.]*Replicate[^.]*\./g) ?? [];
+    expect(mentions).toHaveLength(1);
+    expect(mentions[0]).toMatch(/switched off/);
   });
 
   it("states the retention the reaper enforces", () => {

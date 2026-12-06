@@ -101,21 +101,19 @@ const UPDATED = "6 December 2026";
             people. OpenAI does not use it to train its models. OpenAI may keep it for up to 30 days to monitor abuse,
             and longer if its automated checks flag the image for review.
           </li>
-          <li>
-            <strong>Replicate</strong>, when Cloud AI uses the Bread model. The uploaded photo is fetched as sent, which
-            can include its camera and location data. Replicate deletes inputs and outputs of these requests after one
-            hour.
-          </li>
           <li><strong>Resend</strong> (account e-mails), servers in the EU (Ireland).</li>
           <li><strong>Sentry</strong> (error reports), servers in the EU (Frankfurt).</li>
         </ul>
         <p>
-          OpenAI and Replicate are based in the United States, and Cloudflare runs a global network, so data sent to
-          them may be processed outside the European Economic Area. Transfers to OpenAI are protected by the European
-          Commission's standard contractual clauses in our data processing agreement with OpenAI. Cloudflare states that
-          it takes part in the EU–US Data Privacy Framework and uses the same standard contractual clauses. We have no
-          separate transfer agreement with Replicate, so a photo processed with the Bread model is sent to the United
-          States without one. Write to <a href={`mailto:${CONTACT}`}>{CONTACT}</a> if you would like a copy of these safeguards.
+          An earlier Cloud AI model, Bread on Replicate, is switched off and receives no photos. It will not be switched
+          back on before this notice is updated to cover it.
+        </p>
+        <p>
+          OpenAI is based in the United States, and Cloudflare runs a global network, so data sent to them may be
+          processed outside the European Economic Area. Transfers to OpenAI are protected by the European Commission's
+          standard contractual clauses in our data processing agreement with OpenAI. Transfers to Cloudflare are covered
+          by the EU–US Data Privacy Framework and standard contractual clauses in our agreement with Cloudflare. Write
+          to <a href={`mailto:${CONTACT}`}>{CONTACT}</a> if you would like a copy of these safeguards.
         </p>
 
         <h2>How long we keep it</h2>
@@ -133,7 +131,7 @@ const UPDATED = "6 December 2026";
             <strong>Error reports and server logs</strong>: error reports for 30 days at Sentry; server logs for up to 7
             days at Cloudflare.
           </li>
-          <li><strong>At OpenAI and Replicate</strong>: as described above.</li>
+          <li><strong>At OpenAI</strong>: as described above.</li>
         </ul>
 
         <h2>Cookies</h2>
