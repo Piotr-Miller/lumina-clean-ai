@@ -63,20 +63,28 @@ const ogImageUrl = Astro.site ? new URL(ogImage, Astro.site).href : ogImage;
   <body class="bg-cosmic">
     <Nav />
     {
-      missingConfigs.map((cfg) => (
-        <Banner variant="error">
-          <strong>Uwaga:</strong> {cfg.message}
-          {cfg.docsUrl && (
-            <>
-              {" "}
-              <a href={cfg.docsUrl} target="_blank" rel="noopener noreferrer">
-                {cfg.docsLabel ?? "Dokumentacja"}
-              </a>
-              .
-            </>
-          )}
-        </Banner>
-      ))
+      /* Runtime-config warning: only on-demand pages can see the Worker's secrets.
+        A prerendered page is rendered at build time, where the Cloudflare adapter
+        does not expose process env through astro:env secrets, so it would stamp a
+        false "not configured" banner into the static HTML (the guides and
+        /privacy did, 2026-12-06). */
+    }
+    {
+      !Astro.isPrerendered &&
+        missingConfigs.map((cfg) => (
+          <Banner variant="error">
+            <strong>Uwaga:</strong> {cfg.message}
+            {cfg.docsUrl && (
+              <>
+                {" "}
+                <a href={cfg.docsUrl} target="_blank" rel="noopener noreferrer">
+                  {cfg.docsLabel ?? "Dokumentacja"}
+                </a>
+                .
+              </>
+            )}
+          </Banner>
+        ))
     }
     <slot />
     <Footer />
