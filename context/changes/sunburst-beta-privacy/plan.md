@@ -338,10 +338,10 @@ New function only; no table changes. Rollback: `drop function public.stale_resul
 
 #### Manual
 
-- [ ] 2.6 The owner reads /privacy in the browser and confirms every statement matches what they know about the service
-- [ ] 2.7 The footer appears on the landing, guide, enhance and auth pages and links to /privacy
-- [ ] 2.8 The owner confirms the controller name on the page is exactly as supplied
-- [ ] 2.9 The owner reads the account-deletion procedure and agrees to follow it within 30 days of a request
+- [x] 2.6 The owner reads /privacy in the browser and confirms every statement matches what they know about the service — accepted at 0699536c7fa097de85955f317238f4813fe55c15
+- [x] 2.7 The footer appears on the landing, guide, enhance and auth pages and links to /privacy — accepted at 0699536c7fa097de85955f317238f4813fe55c15
+- [x] 2.8 The owner confirms the controller name on the page is exactly as supplied — accepted at 0699536c7fa097de85955f317238f4813fe55c15
+- [x] 2.9 The owner reads the account-deletion procedure and agrees to follow it within 30 days of a request — accepted at 0699536c7fa097de85955f317238f4813fe55c15
 
 ### Phase 3: Production rollout
 
