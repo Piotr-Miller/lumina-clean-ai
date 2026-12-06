@@ -1,10 +1,11 @@
 ---
 change_id: sunburst-beta-privacy
 title: "Privacy notice and 7-day result retention before the Sunburst beta"
-status: implementing
+status: archived
+outcome: completed
 created: 2026-12-06
 updated: 2026-12-06
-archived_at: null
+archived_at: 2026-12-06T17:54:13Z
 ---
 
 ## Notes
