@@ -59,7 +59,7 @@ The pilot runs at the seeded `sunburst` caps: 3 jobs/day and 30/month, estimate 
 
 ### Amendments
 
-**A1, 2026-12-05, before any Sunburst job was admitted** (owner decision 2026-12-05). The machine holds none of the owner's own photos that the sample allows: every photo in `test-photos/private/` and `test-photos/licensed/` belongs to the S17/S19/GPT-2.6 corpora or their derived files. The owner chose freshly sourced Commons photos instead. This replaces "Every input is one of the owner's private photos" and "The owner chooses each input":
+**A1, 2026-12-05, before any Sunburst job was admitted** (owner decision 2026-12-05). **Evidence of timing** (final review F3): A1 was committed as `69107ec` at 19:07:46 UTC and pushed before job 1 (19:08:25 UTC); the annotated tag `sunburst-pilot-evidence` (pointing at `830908d`, the pre-rebase head of the pilot branch) keeps that commit reachable. Its master equivalent `3a3b8e8` carries a later committer date only because the rebase-merge of #392 rewrote it. The machine holds none of the owner's own photos that the sample allows: every photo in `test-photos/private/` and `test-photos/licensed/` belongs to the S17/S19/GPT-2.6 corpora or their derived files. The owner chose freshly sourced Commons photos instead. This replaces "Every input is one of the owner's private photos" and "The owner chooses each input":
 
 - The inputs are the 10 Wikimedia Commons photos below, submitted in this order. Each is CC BY, CC BY-SA or CC0/public domain, and none is in `test-photos/fetch.sh` or any earlier study corpus.
 - They were downloaded on 2026-12-05 to `test-photos/private/sunburst-pilot/P01.jpg`…`P10.jpg`, which is gitignored. No input, output or crop is committed. Because these are public files, their Commons titles are recorded here, which the original privacy note did not allow for private photos.
@@ -147,6 +147,25 @@ One row per delivered output, 1–10.
 | 9           | P09   | faces                     | minor  | covered kinds, not itemized                                      | yes                | owner rating 2026-12-05 in the local side-by-side viewer: "all looks good", recorded as `minor` with every change of a covered kind; the owner did not itemize the kinds per photo. The agent noticed the stage light's blue cast neutralized in the result; the owner's rating covers it (colours shifted is a covered kind) |
 | 10          | P10   | night sky                 | minor  | covered kinds, not itemized                                      | yes                | owner rating 2026-12-05 in the local side-by-side viewer: "all looks good", recorded as `minor` with every change of a covered kind; the owner did not itemize the kinds per photo                                                                                                                                            |
 
+### Re-review 2026-12-06 (final review F2)
+
+The final review (F2) found that the rows above do not show the pre-registered method for P03–P10: kinds were not itemised. On 2026-12-06 the owner re-rated P03–P10 in the local side-by-side viewer, having been asked to check each at 100 % against the original and to list every kind of change. The rows above stay as they were recorded; this re-review supersedes them for the verdict. P01 and P02 are carried over unchanged.
+
+| Label | Rating | Kinds of change          | Covered by warning |
+| ----- | ------ | ------------------------ | ------------------ |
+| P03   | none   | —                        | —                  |
+| P04   | minor  | text changed or invented | yes                |
+| P05   | minor  | text changed or invented | yes                |
+| P06   | none   | —                        | —                  |
+| P07   | none   | —                        | —                  |
+| P08   | minor  | details added or removed | yes                |
+| P09   | none   | —                        | —                  |
+| P10   | none   | —                        | —                  |
+
+Result of the re-review: P02, P03, P06, P07, P09 and P10 `none`; P01, P04, P05 and P08 `minor`, each of one covered kind. **Pause rule: not triggered.**
+
+Limits of the re-review: the owner gave no per-photo notes, so where on P04, P05 and P08 the change sits is not recorded; the P03 face question was not answered, so P03 stays uncounted as a face photo; and the viewer's server log cannot show viewing time once the images are cached, so the 100 % review rests on the owner's submission. P09 is now `none` although the agent had noticed the stage light's blue cast neutralised; the owner's rating stands, and a colour shift would in any case be a covered kind.
+
 ## Estimate check
 
 The `estUsd` of the 16:9 maximum-area output (check (e)) set against the seeded estimate of $0.2100, plus the maximum and mean `estUsd` across delivered outputs.
@@ -157,7 +176,7 @@ All 10 delivered outputs: P01 at the maximum area (2560×1440) $0.068714; maximu
 
 **Continue** (2026-12-05).
 
-- **Pause rule: not triggered.** 10 of 10 delivered outputs are rated: P02 `none`; P01 and P03–P10 `minor`. None is `significant` or `severe`, and the owner judged every change to be of a kind the warning covers.
+- **Pause rule: not triggered.** 10 of 10 delivered outputs are rated. As first recorded: P02 `none`; P01 and P03–P10 `minor`. After the 2026-12-06 re-review (final review F2): P02, P03, P06, P07, P09, P10 `none`; P01, P04, P05 `minor` (text changed or invented); P08 `minor` (details added or removed). None is `significant` or `severe`, and every change is of a kind the warning covers. The verdict holds on both sets of ratings.
 - **Failure hold: not reached.** 0 of 3: 11 admitted jobs, 10 delivered, and 1 forced failure (check (d)) that does not count.
 - **Sample minimums met:** faces P02, P09 (P03 shows no visible face, so it is not counted); signage P01, P04, P05, P08; night skies P06, P07, P10; 16:9 at the maximum area P01; ≤ 1 MP P02.
 - **Hosted checks (a)–(e): all pass.**
@@ -165,4 +184,6 @@ All 10 delivered outputs: P01 at the maximum area (2560×1440) $0.068714; maximu
 
 Sunburst stays active for the maintainer, with env `CLOUD_DAILY_CAP=0`, the DB pause on and daily caps back at 3. Opening a public beta is a separate owner decision, outside this plan.
 
-**Limits of this verdict:** the owner did not record the kind of each `minor` change for P03–P10, only that every one is covered by the warning; and the inputs are public Commons photos (amendment A1), not the owner's own.
+**CPU time (final review F5): not recorded.** The plan asked check (a) to read the worker's CPU time. The Supabase dashboard's function log shows each call's wall time (`durationMs`, 21–34 s) and boot time but no CPU figure, and no worker-limit shutdown was logged in the 11 jobs. The base64 decode copies the output byte by byte in JS (`openai-images.ts` `decodeBase64`), so CPU headroom is an open risk for larger outputs; `cloud-live-smoke.md` (a) now asks for the reading where the platform exposes it.
+
+**Limits of this verdict:** the kinds for P03–P10 were itemised only in the 2026-12-06 re-review, which carries no per-photo notes (see its limits); and the inputs are public Commons photos (amendment A1), not the owner's own.

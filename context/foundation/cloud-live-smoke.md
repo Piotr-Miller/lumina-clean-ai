@@ -136,7 +136,10 @@ only. Run these against production, as a maintainer in `ADMIN_USER_IDS`, with
 
 - **(a) Hosted `waitUntil` completes.** A maintainer job gets 202 from `/start`
   and reaches `succeeded`; the Edge log shows the background task finishing
-  and the provider's usage line (request size, tokens, cost).
+  and the provider's usage line (request size, tokens, cost). Record the
+  worker's CPU time for the largest output if the platform exposes it (the
+  2 s per-worker CPU limit; the base64 decode runs a JS byte loop); if it
+  does not, say so in the record. The 2026-12-05 pilot could not read it.
 - **(b) The result opens in the app** as the owner: the slider renders without a
   refresh, with the original visible and the altered-content warning beside
   Download.
