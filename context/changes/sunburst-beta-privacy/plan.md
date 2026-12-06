@@ -241,7 +241,7 @@ It names no data flow the code does not have.
 
 ### Overview
 
-Apply the migration, deploy, prove that a real reaper tick deletes old results, and confirm the owner's inputs and mailbox. After this the owner may lift the pauses (outside this plan). **Prerequisite (owner decision 2026-12-06):** the owner executes OpenAI's DPA before the beta, because `/privacy` states that transfers to OpenAI rely on the standard contractual clauses in that agreement. Also (owner decision 2026-12-06, after an external review): the owner accepts Cloudflare's customer DPA, and unticks `enabled` for the `bread` path in `/admin/cloud`, because `/privacy` says Bread is switched off.
+Apply the migration, deploy, prove that a real reaper tick deletes old results, and confirm the owner's inputs and mailbox. After this the owner may lift the pauses (outside this plan). **Prerequisite (owner decision 2026-12-06):** OpenAI's and Cloudflare's DPAs already apply through their terms (OpenAI's is incorporated into its Services Agreement; Cloudflare's into its Self-Serve Subscription Agreement), so no signing blocks the beta; signing OpenAI's form is recommended (owner decision 2026-12-06, superseding the earlier signing prerequisite). Also (owner decision 2026-12-06, after an external review): the owner unticks `enabled` for the `bread` path in `/admin/cloud`, because `/privacy` says Bread is switched off.
 
 ### Changes Required:
 
@@ -313,46 +313,46 @@ New function only; no table changes. Rollback: `drop function public.stale_resul
 
 #### Automated
 
-- [x] 1.1 Migration applies on the local stack — b854116
-- [x] 1.2 Reaper integration cases pass — b854116
-- [x] 1.3 Unit tests pass — b854116
-- [x] 1.4 Typecheck passes — b854116
-- [x] 1.5 Lint passes — b854116
-- [ ] 1.6 Edge Function checks pass
-- [x] 1.7 Deliberate break — b854116
-- [x] 1.8 Scoped mutation run on Risk #5 code — b854116
+- [x] 1.1 Migration applies on the local stack — 645b203
+- [x] 1.2 Reaper integration cases pass — 645b203
+- [x] 1.3 Unit tests pass — 645b203
+- [x] 1.4 Typecheck passes — 645b203
+- [x] 1.5 Lint passes — 645b203
+- [x] 1.6 Edge Function checks pass — 645b203
+- [x] 1.7 Deliberate break — 645b203
+- [x] 1.8 Scoped mutation run on Risk #5 code — 645b203
 
 #### Manual
 
-- [x] 1.9 The owner reads the migration and agrees that results older than 167 h, including every existing production result, will be deleted on the first tick — accepted at b8541163a6e6da7964404c0753d657458cf57572
+- [x] 1.9 The owner reads the migration and agrees that results older than 167 h, including every existing production result, will be deleted on the first tick — accepted at 645b203cae121e9be60d97c23926d9704b2b8f8f
 
 ### Phase 2: Privacy notice, footer and retention copy
 
 #### Automated
 
-- [x] 2.1 Landing-copy tests pass with the new wording for both paths — f4b9e6d
-- [x] 2.2 Unit tests pass — f4b9e6d
-- [x] 2.3 Typecheck and lint pass — f4b9e6d
-- [x] 2.4 Format check passes — f4b9e6d
-- [x] 2.5 The build contains the page and the sitemap entry — f4b9e6d
+- [x] 2.1 Landing-copy tests pass with the new wording for both paths — a5b5a13
+- [x] 2.2 Unit tests pass — a5b5a13
+- [x] 2.3 Typecheck and lint pass — a5b5a13
+- [x] 2.4 Format check passes — a5b5a13
+- [x] 2.5 The build contains the page and the sitemap entry — a5b5a13
 
 #### Manual
 
-- [x] 2.6 The owner reads /privacy in the browser and confirms every statement matches what they know about the service — accepted at 0699536c7fa097de85955f317238f4813fe55c15
-- [x] 2.7 The footer appears on the landing, guide, enhance and auth pages and links to /privacy — accepted at 0699536c7fa097de85955f317238f4813fe55c15
-- [x] 2.8 The owner confirms the controller name on the page is exactly as supplied — accepted at 0699536c7fa097de85955f317238f4813fe55c15
-- [x] 2.9 The owner reads the account-deletion procedure and agrees to follow it within 30 days of a request — accepted at 0699536c7fa097de85955f317238f4813fe55c15
+- [x] 2.6 The owner reads /privacy in the browser and confirms every statement matches what they know about the service — accepted at 30ad0c3aab4c44fe5949955de70e96ab56c22b5b
+- [x] 2.7 The footer appears on the landing, guide, enhance and auth pages and links to /privacy — accepted at 30ad0c3aab4c44fe5949955de70e96ab56c22b5b
+- [x] 2.8 The owner confirms the controller name on the page is exactly as supplied — accepted at 30ad0c3aab4c44fe5949955de70e96ab56c22b5b
+- [x] 2.9 The owner reads the account-deletion procedure and agrees to follow it within 30 days of a request — accepted at 30ad0c3aab4c44fe5949955de70e96ab56c22b5b
 
 ### Phase 3: Production rollout
 
 #### Automated
 
-- [ ] 3.1 Migration applied to production
-- [ ] 3.2 Deploy succeeded on master after the merge
-- [ ] 3.3 Production has no result object older than 7 days after the next tick
+- [x] 3.1 Migration applied to production — 9500002
+- [x] 3.2 Deploy succeeded on master after the merge — 9500002
+- [x] 3.3 Production has no result object older than 7 days after the next tick — 9500002
 
 #### Manual
 
 - [ ] 3.4 The owner opens https://luminacleanai.com/privacy and the footer link on the live site
-- [ ] 3.5 The owner confirms that the Sentry region on the page matches Sentry settings
-- [ ] 3.6 An e-mail sent to privacy@luminacleanai.com reaches the owner
+- [x] 3.5 The owner confirms that the Sentry region on the page matches Sentry settings — accepted at 95000020b7c89a205bfd3deb7ab923e1b5d22b40
+- [x] 3.6 An e-mail sent to privacy@luminacleanai.com reaches the owner — accepted at 95000020b7c89a205bfd3deb7ab923e1b5d22b40
