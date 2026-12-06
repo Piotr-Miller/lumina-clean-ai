@@ -406,6 +406,12 @@ The privacy notice (`/privacy`, `src/pages/privacy.astro`) names the controller 
 4. Check: `select count(*) from public.jobs where user_id = '<uuid>';` returns 0, and the bucket has no `<uuid>/` folder.
 5. Reply to the requester that the account is deleted, and record only the date and "account deleted" in your own notes (no e-mail address here: this repository is public).
 
+**What the notice claims about transfers, and what keeps it true:**
+
+- OpenAI: "standard contractual clauses in our data processing agreement with OpenAI". **The owner must execute OpenAI's DPA** (the "Execute Data Processing Agreement" form at https://openai.com/policies/data-processing-addendum/) before the beta opens; until then the sentence is not yet true.
+- Replicate: the notice says there is **no** transfer agreement for Bread. Before switching the active path back to `bread`, either obtain one and update `/privacy`, or accept that statement as published.
+- Sentry: "error reports for 30 days" holds on the free Developer plan. Changing the Sentry plan changes the period: update `/privacy`.
+
 A copy-of-data request is answered from the same tables: the user's `auth.users` e-mail and creation date, and their `jobs` rows.
 
 ## Credential inventory (names + location, NEVER values)

@@ -1,11 +1,12 @@
 ---
 import Layout from "@/layouts/Layout.astro";
 
-// Privacy notice (change `sunburst-beta-privacy`). Prerendered inside the SSR
-// app, like the guides (the `prerender = false` hard rule is for API routes
-// only), so the sitemap picks it up. Every statement here describes a data flow
-// the code actually has — see context/changes/sunburst-beta-privacy/plan.md
-// § Current State Analysis. When a flow changes, change this page in the same PR.
+// Privacy notice (change `sunburst-beta-privacy`; wording by the owner,
+// 2026-12-06). Prerendered inside the SSR app, like the guides (the
+// `prerender = false` hard rule is for API routes only), so the sitemap picks
+// it up. Every statement here describes a data flow the code actually has — see
+// context/changes/sunburst-beta-privacy/plan.md § Current State Analysis. When a
+// flow changes, change this page in the same PR.
 export const prerender = true;
 
 const CONTACT = "privacy@luminacleanai.com";
@@ -35,7 +36,8 @@ const UPDATED = "6 December 2026";
         <h2>Who is responsible</h2>
         <p>
           LuminaClean AI is run by Piotr Miller, Poland, who is responsible for your personal data (the controller).
-          Write to <a href={`mailto:${CONTACT}`}>{CONTACT}</a> with any question or request about your data.
+          Write to
+          <a href={`mailto:${CONTACT}`}>{CONTACT}</a> with any question or request about your data.
         </p>
 
         <h2>The short version</h2>
@@ -43,7 +45,8 @@ const UPDATED = "6 December 2026";
           <li>The <strong>Local engine</strong> works entirely in your browser. Nothing is uploaded.</li>
           <li>
             <strong>Cloud AI</strong> needs a free account. The photo you send is uploaded and processed by an outside AI
-            service. The uploaded photo is deleted within 24 hours and the result within 7 days.
+            service. We delete the uploaded photo from our storage within 24 hours and the result within 7 days. The AI service
+            may keep its own copy for longer; see "Where your data goes".
           </li>
           <li>There are no ads, no analytics and no tracking cookies.</li>
           <li>You can ask for your account and everything linked to it to be deleted at any time.</li>
@@ -66,16 +69,24 @@ const UPDATED = "6 December 2026";
             service and to enforce its daily and monthly limits.
           </li>
           <li>
-            <strong>Error reports and server logs</strong>: technical details when something goes wrong. E-mail
-            addresses, IP addresses, cookies and access tokens are removed before an error report is sent, but a report
-            can contain your account's internal ID. We use them to find and fix faults.
+            <strong>Error reports and server logs</strong>: technical details when something goes wrong or when you load
+            the site, including your IP address in server logs. E-mail addresses, IP addresses, cookies and access
+            tokens are removed before an error report is sent, but a report can contain your account's internal ID. We
+            use them to find and fix faults.
           </li>
         </ul>
         <p>
-          We process this data to provide the service you sign up for, and, for error reports and logs, in our
-          legitimate interest in keeping it secure and working. Before each photo is sent to a generative AI model you
-          are asked to agree, and you can decline.
+          We process your account data, photos and job records because that is necessary to provide the service you sign
+          up for (Art. 6(1)(b) GDPR). We process error reports and server logs in our legitimate interest in keeping the
+          service secure and working (Art. 6(1)(f) GDPR). Before each photo is sent to a generative AI model we show you
+          where it will go and ask you to confirm; if you decline, nothing is sent.
         </p>
+        <p>
+          You do not have to give us any data, but without an e-mail address and password you cannot create an account,
+          and without an account you cannot use Cloud AI. The Local engine works without one. We do not use your data
+          for automated decisions that have legal or similarly significant effects on you.
+        </p>
+        <p>If a photo shows other people, please make sure you are entitled to upload it.</p>
 
         <h2>Where your data goes</h2>
         <ul>
@@ -85,9 +96,10 @@ const UPDATED = "6 December 2026";
           <li><strong>Cloudflare</strong> (hosting the website), a global network.</li>
           <li>
             <strong>OpenAI</strong>, when Cloud AI uses the GPT-Image model. Your browser first redraws the photo as a
-            plain JPEG without location or camera data, then the photo is sent to OpenAI with fixed edit settings and
-            nothing that identifies you. OpenAI does not use it to train its models. OpenAI may keep it for up to 30
-            days to monitor abuse, and longer if its automated checks flag the image for review.
+            plain JPEG without location or camera data, then the photo is sent to OpenAI with fixed edit settings. We do
+            not send your e-mail address, account ID or IP address with it. The photo itself may still show you or other
+            people. OpenAI does not use it to train its models. OpenAI may keep it for up to 30 days to monitor abuse,
+            and longer if its automated checks flag the image for review.
           </li>
           <li>
             <strong>Replicate</strong>, when Cloud AI uses the Bread model. The uploaded photo is fetched as sent, which
@@ -98,18 +110,28 @@ const UPDATED = "6 December 2026";
           <li><strong>Sentry</strong> (error reports), servers in the EU (Frankfurt).</li>
         </ul>
         <p>
-          OpenAI and Replicate are based in the United States, and data sent to them may be processed outside the
-          European Economic Area.
+          OpenAI and Replicate are based in the United States, and Cloudflare runs a global network, so data sent to
+          them may be processed outside the European Economic Area. Transfers to OpenAI are protected by the European
+          Commission's standard contractual clauses in our data processing agreement with OpenAI. Cloudflare states that
+          it takes part in the EU–US Data Privacy Framework and uses the same standard contractual clauses. We have no
+          separate transfer agreement with Replicate, so a photo processed with the Bread model is sent to the United
+          States without one. Write to <a href={`mailto:${CONTACT}`}>{CONTACT}</a> if you would like a copy of these safeguards.
         </p>
 
         <h2>How long we keep it</h2>
         <ul>
-          <li><strong>The photo you upload</strong>: deleted within 24 hours, usually as soon as the edit finishes.</li>
-          <li><strong>The enhanced result</strong>: deleted within 7 days. Download it if you want to keep it.</li>
+          <li>
+            <strong>The photo you upload</strong>: deleted from our storage within 24 hours, usually as soon as the edit
+            finishes.
+          </li>
+          <li>
+            <strong>The enhanced result</strong>: deleted from our storage within 7 days. Download it if you want to
+            keep it.
+          </li>
           <li><strong>Your account and job records</strong>: until you ask us to delete your account.</li>
           <li>
-            <strong>Error reports and server logs</strong>: for the limited period set by Sentry and Cloudflare
-            (Cloudflare keeps server logs for up to 7 days).
+            <strong>Error reports and server logs</strong>: error reports for 30 days at Sentry; server logs for up to 7
+            days at Cloudflare.
           </li>
           <li><strong>At OpenAI and Replicate</strong>: as described above.</li>
         </ul>
