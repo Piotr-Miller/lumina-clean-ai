@@ -241,7 +241,7 @@ It names no data flow the code does not have.
 
 ### Overview
 
-Apply the migration, deploy, prove that a real reaper tick deletes old results, and confirm the owner's inputs and mailbox. After this the owner may lift the pauses (outside this plan). **Prerequisite (owner decision 2026-12-06):** the owner executes OpenAI's DPA before the beta, because `/privacy` states that transfers to OpenAI rely on the standard contractual clauses in that agreement.
+Apply the migration, deploy, prove that a real reaper tick deletes old results, and confirm the owner's inputs and mailbox. After this the owner may lift the pauses (outside this plan). **Prerequisite (owner decision 2026-12-06):** the owner executes OpenAI's DPA before the beta, because `/privacy` states that transfers to OpenAI rely on the standard contractual clauses in that agreement. Also (owner decision 2026-12-06, after an external review): the owner accepts Cloudflare's customer DPA, and unticks `enabled` for the `bread` path in `/admin/cloud`, because `/privacy` says Bread is switched off.
 
 ### Changes Required:
 
