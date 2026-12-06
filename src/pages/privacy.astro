@@ -3,12 +3,13 @@ import Layout from "@/layouts/Layout.astro";
 import "@/styles/article.css";
 
 // Privacy notice (change `sunburst-beta-privacy`; wording by the owner,
-// 2026-12-06). Prerendered inside the SSR app, like the guides (the
-// `prerender = false` hard rule is for API routes only), so the sitemap picks
-// it up. Every statement here describes a data flow the code actually has — see
-// context/changes/sunburst-beta-privacy/plan.md § Current State Analysis. When a
-// flow changes, change this page in the same PR.
-export const prerender = true;
+// 2026-12-06). Rendered on demand so the shared Nav sees the visitor's session
+// (prerendered, it was built signed out and always showed "Sign in / Sign up");
+// astro.config.mjs adds it to the sitemap. Every statement here describes a
+// data flow the code actually has — see
+// context/archive/2026-12-06-sunburst-beta-privacy/plan.md § Current State
+// Analysis. When a flow changes, change this page in the same PR.
+export const prerender = false;
 
 const CONTACT = "privacy@luminacleanai.com";
 const UPDATED = "6 December 2026";

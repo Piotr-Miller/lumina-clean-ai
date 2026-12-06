@@ -1,28 +1,20 @@
 ---
 import Layout from "@/layouts/Layout.astro";
 import "@/styles/article.css";
-import type { CollectionEntry } from "astro:content";
-import { getCollection, render } from "astro:content";
+import { getEntry, render } from "astro:content";
 
-// Prerendered inside the SSR app (the `prerender = false` hard rule is for API
-// routes only). Each guide markdown file becomes one static /guides/<slug> page;
-// the slug is the filename (glob loader `entry.id`). These slugs are the link
-// targets for the Phase 3 landing teasers and the Phase 5 sitemap entries.
-export const prerender = true;
+// Rendered on demand, like every other page, so the shared Nav sees the
+// visitor's session (a prerendered guide was built once, signed out, and showed
+// "Sign in / Sign up" to signed-in users too). Each guide markdown file is one
+// /guides/<slug> page; the slug is the filename (glob loader `entry.id`). The
+// sitemap lists them from astro.config.mjs, since on-demand routes are not
+// enumerated automatically.
+export const prerender = false;
 
-export async function getStaticPaths() {
-  const guides = await getCollection("guides");
-  return guides.map((entry) => ({
-    params: { slug: entry.id },
-    props: { entry },
-  }));
+const entry = Astro.params.slug ? await getEntry("guides", Astro.params.slug) : undefined;
+if (!entry) {
+  return new Response("Not found", { status: 404, headers: { "Content-Type": "text/plain; charset=utf-8" } });
 }
-
-interface Props {
-  entry: CollectionEntry<"guides">;
-}
-
-const { entry } = Astro.props;
 const { Content } = await render(entry);
 const { title, description, readingMinutes, publishedAt, cover, coverAlt, credits } = entry.data;
 
