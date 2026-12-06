@@ -42,6 +42,24 @@ export function isAdmin(userId: string | null | undefined, admins: AdminIds): bo
   return admins.ids.has(userId.toLowerCase());
 }
 
+export interface AdminLink {
+  href: string;
+  label: string;
+}
+
+/** Every page of the admin surface, in the order the dashboard lists them. */
+const ADMIN_LINKS: readonly AdminLink[] = [{ href: "/admin/cloud", label: "Cloud AI admin" }];
+
+/**
+ * The admin links a page may show this user: all of them for an admin, none
+ * for anyone else (signed out, a non-admin, or no ADMIN_USER_IDS at all). The
+ * routes stay guarded on their own; this only decides what a page reveals, so a
+ * non-admin never learns the admin surface exists.
+ */
+export function adminLinksFor(userId: string | null | undefined, admins: AdminIds): readonly AdminLink[] {
+  return isAdmin(userId, admins) ? ADMIN_LINKS : [];
+}
+
 /**
  * Whether a pathname belongs to the admin surface: `/admin`, `/api/admin` and
  * anything below them. A plain prefix match would also catch `/administrator`.

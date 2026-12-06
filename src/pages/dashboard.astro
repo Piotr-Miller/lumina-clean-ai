@@ -1,7 +1,16 @@
 ---
 import Layout from "@/layouts/Layout.astro";
+import { ADMIN_USER_IDS } from "astro:env/server";
+import { adminLinksFor, parseAdminIds } from "@/lib/admin-access";
 
 const { user } = Astro.locals;
+// Admins get a shortcut to the admin pages; everyone else sees no trace of them.
+// The admin routes keep their own 404 gate — this only decides what is shown.
+const adminLinks = adminLinksFor(user?.id, parseAdminIds(ADMIN_USER_IDS));
+if (adminLinks.length > 0) {
+  // The page now differs per user: never let a shared cache hand it to someone else.
+  Astro.response.headers.set("Cache-Control", "no-store");
+}
 ---
 
 <Layout title="Dashboard">
@@ -14,6 +23,21 @@ const { user } = Astro.locals;
         Welcome, <span class="font-semibold text-white">{user?.email}</span>
       </p>
       <p class="mt-2 text-sm text-blue-100/50">This page is only for authenticated users.</p>
+      {
+        adminLinks.length > 0 && (
+          <nav aria-label="Admin" class="mt-6 border-t border-white/10 pt-4">
+            <ul class="space-y-1">
+              {adminLinks.map((link) => (
+                <li>
+                  <a href={link.href} class="text-sm font-semibold text-blue-200 underline-offset-4 hover:underline">
+                    {link.label}
+                  </a>
+                </li>
+              ))}
+            </ul>
+          </nav>
+        )
+      }
     </div>
   </div>
 </Layout>

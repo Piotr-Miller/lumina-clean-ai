@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { adminConfigWarnings, adminNotFound, isAdmin, isAdminRoute, parseAdminIds } from "@/lib/admin-access";
+import {
+  adminConfigWarnings,
+  adminLinksFor,
+  adminNotFound,
+  isAdmin,
+  isAdminRoute,
+  parseAdminIds,
+} from "@/lib/admin-access";
 
 /**
  * The owner panel's identity gate (change `cloud-ai-paths-admin`): a signed-in
@@ -94,5 +101,33 @@ describe("isAdminRoute + adminNotFound", () => {
     const page = adminNotFound("/admin/cloud");
     expect(page.status).toBe(404);
     expect(await page.text()).not.toMatch(/admin/i);
+  });
+});
+
+describe("adminLinksFor", () => {
+  it("gives an admin the link to the Cloud AI panel", () => {
+    expect(adminLinksFor(A, parseAdminIds(A))).toEqual([{ href: "/admin/cloud", label: "Cloud AI admin" }]);
+  });
+
+  it("matches the admin uuid case-insensitively", () => {
+    expect(adminLinksFor(A.toUpperCase(), parseAdminIds(A))).toHaveLength(1);
+  });
+
+  it("shows a signed-in non-admin nothing", () => {
+    expect(adminLinksFor(B, parseAdminIds(A))).toEqual([]);
+  });
+
+  it("shows a signed-out visitor nothing", () => {
+    expect(adminLinksFor(undefined, parseAdminIds(A))).toEqual([]);
+    expect(adminLinksFor(null, parseAdminIds(A))).toEqual([]);
+  });
+
+  it("shows nobody anything when ADMIN_USER_IDS is unset or malformed", () => {
+    expect(adminLinksFor(A, parseAdminIds(undefined))).toEqual([]);
+    expect(adminLinksFor("not-a-uuid", parseAdminIds("not-a-uuid"))).toEqual([]);
+  });
+
+  it("links only to routes the admin gate guards", () => {
+    for (const link of adminLinksFor(A, parseAdminIds(A))) expect(isAdminRoute(link.href)).toBe(true);
   });
 });
