@@ -4,6 +4,7 @@ import { STRINGS } from "@/lib/enhance-strings";
 import { cancelCloudJob } from "@/lib/services/cloud-cancel.client";
 import { prepareSunburstUpload, type SubmitCloudJobOptions } from "@/lib/services/cloud-upload.client";
 import type { ActiveCloudPath } from "@/types";
+import { convertResubmitPathId, isGenerativeEditPath } from "@/lib/cloud-path-mode";
 import type { BreadParams, EngineId, LocalParams, LumaStats } from "@/lib/engines/types";
 import { PARAM_RANGES, recommendParams } from "@/lib/engines/auto-params";
 import { sampleImageLuma } from "@/lib/engines/auto-params.client";
@@ -125,7 +126,9 @@ export default function EnhanceWorkspace({
   // Sunburst path (change `gpt-image-26-sunburst-delivery`). Consent is per
   // photo: it must be ticked before the first submit of the current photo,
   // holds for Try again on that photo, and clears on a new photo or Start over.
-  const isSunburst = activeCloudPath?.id === "sunburst";
+  // Gated on the provider, not the path id (final review F4): any `openai` path
+  // gets the label, the consent, the EXIF-free redraw and the aspect refusal.
+  const isSunburst = isGenerativeEditPath(activeCloudPath);
   const cloudUnavailable = isCloudUnavailable(activeCloudPath);
   const [sunburstConsent, setSunburstConsent] = useState(false);
   const hideParameterPanel = engine === "cloud" && isSunburst;
@@ -198,9 +201,10 @@ export default function EnhanceWorkspace({
     cloudSubmitRef.current = cloudSubmit.submit;
     breadParamsRef.current = breadParams;
   });
-  // Bread only: the Convert-to-RGB recovery answers Bread's RGBA rejection, and
-  // the Sunburst redraw flattens alpha before upload, so this never fires there.
-  const activePathIdRef = useRef(activeCloudPath?.id ?? null);
+  // Bread only: the Convert-to-RGB recovery answers Bread's RGBA rejection and
+  // re-submits with no consent check or redraw, so it is refused on a generative
+  // path (final review F4); the Sunburst redraw already flattens alpha anyway.
+  const activePathIdRef = useRef(convertResubmitPathId(activeCloudPath));
   useEffect(() => {
     if (!pendingResubmitRef.current || !sourceFile) return;
     pendingResubmitRef.current = false;
@@ -575,7 +579,7 @@ export default function EnhanceWorkspace({
                     {/* RGBA recovery: flatten alpha → RGB JPEG and re-submit (Phase 2). Bread
                         only: it keys off Bread's torch error text, which a Sunburst row never
                         holds, and the Sunburst redraw already flattened alpha. */}
-                    {cloudIsRgbaError && (
+                    {cloudIsRgbaError && !isSunburst && (
                       <Button
                         type="button"
                         variant="beam"

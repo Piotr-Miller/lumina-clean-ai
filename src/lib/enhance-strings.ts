@@ -15,6 +15,9 @@
  * loading). Internal Error messages that never reach the UI (e.g. "Image
  * failed to decode.") deliberately stay at their throw sites.
  */
+
+import { isGenerativeEditPath } from "@/lib/cloud-path-mode";
+import type { ActiveCloudPath } from "@/types";
 export const STRINGS = {
   /** `src/pages/index.astro` — page shell. */
   page: {
@@ -344,10 +347,14 @@ const SUNBURST_LANDING_OVERRIDES = {
   ],
 } as const;
 
-/** The How-it-works cards and FAQ items for the active Cloud AI path id (or `null`). */
-export function landingCopyFor(activeCloudPathId: string | null) {
+/**
+ * The How-it-works cards and FAQ items for the active Cloud AI path (or `null`).
+ * Keyed on the provider, like the workspace (final review F4): any generative
+ * path gets the Sunburst wording, which names OpenAI.
+ */
+export function landingCopyFor(activeCloudPath: Pick<ActiveCloudPath, "provider"> | null) {
   const { howItWorks, faq } = STRINGS.landing;
-  if (activeCloudPathId !== "sunburst") {
+  if (!isGenerativeEditPath(activeCloudPath)) {
     return { cards: howItWorks.cards, faqItems: faq.items };
   }
   const [engines, ...restCards] = howItWorks.cards;

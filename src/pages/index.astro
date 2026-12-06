@@ -68,7 +68,7 @@ const chromaEnabled =
 // `landing.guides.order` so the cards don't reshuffle with the loader.
 const { landing } = STRINGS;
 // How-it-works and FAQ wording follow the active path (Sunburst names OpenAI).
-const { cards: howItWorksCards, faqItems } = landingCopyFor(activeCloudPath?.id ?? null);
+const { cards: howItWorksCards, faqItems } = landingCopyFor(activeCloudPath);
 const guides = await getCollection("guides");
 const guideById = new Map(guides.map((g) => [g.id, g]));
 const teasers = landing.guides.order.flatMap((slug) => {
