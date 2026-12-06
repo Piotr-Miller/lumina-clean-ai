@@ -6,13 +6,26 @@ import sitemap from "@astrojs/sitemap";
 import tailwindcss from "@tailwindcss/vite";
 import cloudflare from "@astrojs/cloudflare";
 import sentry from "@sentry/astro";
+import { readdirSync } from "node:fs";
+
+const SITE = "https://luminacleanai.com";
+
+// Every indexable page is rendered on demand (so the Nav sees the session), and
+// @astrojs/sitemap only enumerates prerendered routes, so list them here. Guide
+// slugs mirror the `guides` collection's glob loader: one non-underscore .md
+// file in src/content/guides per /guides/<slug>/ page.
+const guideSlugs = readdirSync("./src/content/guides")
+  .filter((file) => file.endsWith(".md") && !file.startsWith("_"))
+  .map((file) => file.slice(0, -".md".length))
+  .sort();
+const sitemapPages = [`${SITE}/`, `${SITE}/privacy/`, ...guideSlugs.map((slug) => `${SITE}/guides/${slug}/`)];
 
 // https://astro.build/config
 export default defineConfig({
   output: "server",
   // Canonical production origin. Revives @astrojs/sitemap (which no-ops without
   // `site`) and is the base for Layout's canonical + absolute OG image URLs.
-  site: "https://luminacleanai.com",
+  site: SITE,
   // @sentry/astro wires the client SDK (sentry.client.config.ts) + source-map
   // generation + upload. Server capture is the custom workerd entry point
   // (sentry.server.config.ts via wrangler `main`), NOT this integration.
@@ -25,12 +38,11 @@ export default defineConfig({
   // context/changes/sentry-prod-sourcemaps).
   integrations: [
     react(),
-    // The SSR landing `/` is added via customPages; prerendered guides enter
-    // automatically. `filter` drops chrome/transactional routes that route
-    // enumeration also picks up (auth flow + the auth-gated dashboard) — a public
-    // sitemap should list only indexable content: `/` + the three guides.
+    // All indexable pages are on demand, so they come from `sitemapPages`
+    // above. `filter` stays as a guard: a public sitemap lists only `/`,
+    // `/privacy/` and the guides, never the auth flow, dashboard or admin.
     sitemap({
-      customPages: ["https://luminacleanai.com/"],
+      customPages: sitemapPages,
       filter: (page) => !/\/(auth|dashboard|admin)(\/|$)/.test(page),
     }),
     sentry({
