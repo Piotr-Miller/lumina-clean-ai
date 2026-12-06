@@ -509,7 +509,8 @@ async function handleCallback(req: Request): Promise<Response> {
   }
 }
 
-// Scheduled retention reaper (Risk #5). Invoked by the pg_cron tick with the same
+// Scheduled retention reaper (Risk #5, plus the 7-day result window of change
+// `sunburst-beta-privacy`). Invoked by the pg_cron tick with the same
 // shared DB-webhook bearer as /start; runs the owner-agnostic source sweep under
 // the service role and returns only a count (never the swept paths). Best-effort:
 // the service fn never throws, so a partial fault still acks with what it managed.
@@ -527,8 +528,8 @@ async function handleReap(req: Request): Promise<Response> {
   }
 
   const admin = buildAdminClient();
-  const { flipped, deleted } = await sweepAbandonedSourcesGlobally(admin);
-  return jsonResponse(200, { swept: flipped + deleted });
+  const { flipped, deleted, resultsDeleted } = await sweepAbandonedSourcesGlobally(admin);
+  return jsonResponse(200, { swept: flipped + deleted, resultsDeleted });
 }
 
 // User-initiated hard-cancel (change `cloud-job-cancel`). The Astro cancel route

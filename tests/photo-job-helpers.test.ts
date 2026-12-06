@@ -10,6 +10,7 @@ import {
   markJobSucceeded,
   markPendingJobFailedForOwner,
   recordJobPrediction,
+  setObservabilityWarnCapture,
   sweepAbandonedSourcesGlobally,
   sweepStalePendingJobsForOwner,
 } from "@/lib/services/photo-job.service";
@@ -494,6 +495,7 @@ describe("sweepAbandonedSourcesGlobally", () => {
   function makeReaperAdmin(opts: {
     flipResult?: { data?: unknown; error?: unknown };
     rpcResult?: { data?: unknown; error?: unknown };
+    resultRpcResult?: { data?: unknown; error?: unknown };
     removeResult?: { error?: unknown };
   }) {
     const calls = {
@@ -503,6 +505,7 @@ describe("sweepAbandonedSourcesGlobally", () => {
       lt: undefined as [string, unknown] | undefined,
       rpcName: undefined as unknown,
       rpcParams: undefined as Record<string, unknown> | undefined,
+      resultRpcParams: undefined as Record<string, unknown> | undefined,
     };
     const removed: string[][] = [];
     const builder: Record<string, unknown> = {
@@ -526,7 +529,12 @@ describe("sweepAbandonedSourcesGlobally", () => {
     };
     const admin = {
       from: () => builder,
+      // Pass 2 calls `stale_source_object_paths`, pass 3 `stale_result_object_paths`.
       rpc: (name: string, params: Record<string, unknown>) => {
+        if (name === "stale_result_object_paths") {
+          calls.resultRpcParams = params;
+          return Promise.resolve(opts.resultRpcResult ?? { data: [], error: null });
+        }
         calls.rpcName = name;
         calls.rpcParams = params;
         return Promise.resolve(opts.rpcResult ?? { data: [], error: null });
@@ -554,7 +562,7 @@ describe("sweepAbandonedSourcesGlobally", () => {
     });
 
     const result = await sweepAbandonedSourcesGlobally(admin);
-    expect(result).toEqual({ flipped: 2, deleted: 2 });
+    expect(result).toEqual({ flipped: 2, deleted: 2, resultsDeleted: 0 });
 
     // Pass 1 — global (NO user_id filter), status- + age-guarded flip → abandoned.
     const payload = calls.updatePayload as Record<string, unknown>;
@@ -577,7 +585,7 @@ describe("sweepAbandonedSourcesGlobally", () => {
       rpcResult: { data: [], error: null },
     });
     const result = await sweepAbandonedSourcesGlobally(admin);
-    expect(result).toEqual({ flipped: 0, deleted: 0 });
+    expect(result).toEqual({ flipped: 0, deleted: 0, resultsDeleted: 0 });
     expect(removed).toEqual([]);
   });
 
@@ -589,6 +597,8 @@ describe("sweepAbandonedSourcesGlobally", () => {
     const before = Date.now();
     await sweepAbandonedSourcesGlobally(admin, { retentionMs: 5000, staleMs: 2000, max: 7 });
     expect(calls.rpcParams).toEqual({ older_than_seconds: 5, max_rows: 7 });
+    // Pass 3 keeps its own default window (167h) — never the source window.
+    expect(calls.resultRpcParams).toEqual({ older_than_seconds: 601_200, max_rows: 7 });
 
     // The flip threshold must be `now - staleMs` (the PAST), never the future — a
     // `Date.now() - staleMs` → `+`/`*`/`/` regression would reap live in-flight
@@ -606,7 +616,7 @@ describe("sweepAbandonedSourcesGlobally", () => {
     });
     const result = await sweepAbandonedSourcesGlobally(admin);
     // Flip failed → 0 flipped, but the NFR-critical delete pass still reaped.
-    expect(result).toEqual({ flipped: 0, deleted: 1 });
+    expect(result).toEqual({ flipped: 0, deleted: 1, resultsDeleted: 0 });
     expect(removed).toEqual([["u-1/j-1/source.jpg"]]);
     expect(warn).toHaveBeenCalled();
   });
@@ -618,7 +628,7 @@ describe("sweepAbandonedSourcesGlobally", () => {
       rpcResult: { data: null, error: { message: "rpc down" } },
     });
     const result = await sweepAbandonedSourcesGlobally(admin);
-    expect(result).toEqual({ flipped: 1, deleted: 0 });
+    expect(result).toEqual({ flipped: 1, deleted: 0, resultsDeleted: 0 });
     expect(removed).toEqual([]);
   });
 
@@ -630,7 +640,7 @@ describe("sweepAbandonedSourcesGlobally", () => {
       removeResult: { error: { message: "storage gone" } },
     });
     const result = await sweepAbandonedSourcesGlobally(admin);
-    expect(result).toEqual({ flipped: 0, deleted: 0 });
+    expect(result).toEqual({ flipped: 0, deleted: 0, resultsDeleted: 0 });
   });
 
   it("warns (no silent cap) when the stale source set hits the max bound", async () => {
@@ -643,6 +653,78 @@ describe("sweepAbandonedSourcesGlobally", () => {
     const result = await sweepAbandonedSourcesGlobally(admin, { max: 2 });
     expect(result.deleted).toBe(2);
     expect(warn).toHaveBeenCalledWith(expect.stringMatching(/hit the 2-object cap/));
+  });
+
+  // Pass 3 — result retention (change `sunburst-beta-privacy`).
+  it("batch-deletes the stale result paths in a separate remove and counts them", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    const { admin, removed } = makeReaperAdmin({
+      flipResult: { data: [], error: null },
+      rpcResult: { data: [{ name: "u-1/j-1/source.jpg" }], error: null },
+      resultRpcResult: { data: [{ name: "u-1/j-0/result.a1.png" }, { name: "u-2/j-5/result.b2.jpg" }], error: null },
+    });
+    const result = await sweepAbandonedSourcesGlobally(admin);
+    expect(result).toEqual({ flipped: 0, deleted: 1, resultsDeleted: 2 });
+    expect(removed).toEqual([["u-1/j-1/source.jpg"], ["u-1/j-0/result.a1.png", "u-2/j-5/result.b2.jpg"]]);
+    // Below the cap there is nothing to warn about — a warning on every tick
+    // would train the reader to ignore the real one.
+    expect(warn).not.toHaveBeenCalledWith(expect.stringMatching(/cap on results/));
+  });
+
+  it("passes resultRetentionMs through to the result RPC", async () => {
+    const { admin, calls } = makeReaperAdmin({ flipResult: { data: [], error: null } });
+    await sweepAbandonedSourcesGlobally(admin, { resultRetentionMs: 9000, max: 3 });
+    expect(calls.resultRpcParams).toEqual({ older_than_seconds: 9, max_rows: 3 });
+  });
+
+  it("a failed result pass warns AND captures the broken 7-day promise, never throws, and keeps the other counts", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    const capture = vi.fn();
+    setObservabilityWarnCapture(capture);
+    try {
+      const { admin } = makeReaperAdmin({
+        flipResult: { data: [{ id: "j-1" }], error: null },
+        rpcResult: { data: [{ name: "u-1/j-1/source.jpg" }], error: null },
+        resultRpcResult: { data: null, error: { message: "rpc missing" } },
+      });
+      const result = await sweepAbandonedSourcesGlobally(admin);
+      expect(result).toEqual({ flipped: 1, deleted: 1, resultsDeleted: 0 });
+      expect(warn).toHaveBeenCalledWith(
+        expect.stringMatching(/result images past 7 days were NOT deleted: rpc missing/),
+      );
+      expect(capture).toHaveBeenCalledWith(expect.stringMatching(/result images past 7 days were NOT deleted/));
+    } finally {
+      setObservabilityWarnCapture(() => undefined);
+    }
+  });
+
+  it("reports resultsDeleted:0 and captures when the result batch remove errors", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    const capture = vi.fn();
+    setObservabilityWarnCapture(capture);
+    try {
+      const { admin } = makeReaperAdmin({
+        flipResult: { data: [], error: null },
+        resultRpcResult: { data: [{ name: "u-1/j-0/result.a1.png" }], error: null },
+        removeResult: { error: { message: "storage gone" } },
+      });
+      const result = await sweepAbandonedSourcesGlobally(admin);
+      expect(result.resultsDeleted).toBe(0);
+      expect(capture).toHaveBeenCalledWith(expect.stringMatching(/batch delete failed: storage gone/));
+    } finally {
+      setObservabilityWarnCapture(() => undefined);
+    }
+  });
+
+  it("warns (no silent cap) when the stale result set hits the max bound", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    const { admin } = makeReaperAdmin({
+      flipResult: { data: [], error: null },
+      resultRpcResult: { data: [{ name: "u/a/result.x.png" }, { name: "u/b/result.y.png" }], error: null },
+    });
+    const result = await sweepAbandonedSourcesGlobally(admin, { max: 2 });
+    expect(result.resultsDeleted).toBe(2);
+    expect(warn).toHaveBeenCalledWith(expect.stringMatching(/hit the 2-object cap on results/));
   });
 });
 
