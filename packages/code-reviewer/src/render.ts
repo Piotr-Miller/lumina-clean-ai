@@ -257,6 +257,10 @@ export function renderStickyComment(result: PipelineResult, options: { runUrl?: 
     notes.push("plan truncated at 80,000 chars — the implementation review covers the truncated portion");
   if (result.droppedFindingIdRefs > 0)
     notes.push(`${String(result.droppedFindingIdRefs)} unknown finding reference(s) dropped from scores`);
+  if (result.malformedFindingsDropped !== undefined && result.malformedFindingsDropped > 0)
+    notes.push(
+      `${String(result.malformedFindingsDropped)} malformed finding(s) dropped from the finder's output — the review may be incomplete`,
+    );
   if (notes.length > 0) lines.push("", `⚠️ ${notes.join("; ")}.`);
 
   lines.push(

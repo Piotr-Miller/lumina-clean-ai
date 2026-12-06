@@ -1,7 +1,13 @@
 import { NoObjectGeneratedError } from "ai";
 import { describe, expect, it } from "vitest";
 
-import { extractJsonObject, FinderOutputError, parseFinderOutput, repairParsedJudgeOutput } from "./output-repair.js";
+import {
+  extractJsonObject,
+  FinderOutputError,
+  parseFinderOutput,
+  repairParsedJudgeOutput,
+  salvageFinderOutput,
+} from "./output-repair.js";
 import { isRetryableError } from "./retry.js";
 import { CRITERIA } from "./scorecard.js";
 
@@ -119,6 +125,54 @@ describe("parseFinderOutput", () => {
   it("caps a long reason", () => {
     const many = Array.from({ length: 50 }, () => ({ ...CANONICAL_FINDING, severity: "bad" }));
     expect(reasonOf(JSON.stringify({ summary: "s", findings: many })).length).toBeLessThanOrEqual(301);
+  });
+});
+
+describe("salvageFinderOutput", () => {
+  const finding = (over: Record<string, unknown> = {}) => ({
+    file: "src/x.ts",
+    severity: "minor",
+    category: "correctness",
+    description: "d",
+    suggestion: "s",
+    ...over,
+  });
+  const text = (body: unknown) => `Here is the review:\n\`\`\`json\n${JSON.stringify(body)}\n\`\`\``;
+
+  it("drops a finding with an invalid severity whole and keeps the rest unchanged", () => {
+    const kept = finding({ description: "kept" });
+    const salvage = salvageFinderOutput(text({ summary: "s", findings: [kept, finding({ severity: "testing" })] }));
+    expect(salvage).toEqual({
+      result: { summary: "s", findings: [kept] },
+      dropped: 1,
+      reasons: [expect.stringMatching(/^findings\.1\.severity: Invalid option/u) as unknown],
+    });
+  });
+
+  it("never names the rejected value in a reason", () => {
+    const salvage = salvageFinderOutput(text({ summary: "s", findings: [finding(), finding({ severity: "SECRET" })] }));
+    expect(salvage?.reasons.join("")).not.toContain("SECRET");
+  });
+
+  it("counts a non-object entry as one dropped finding", () => {
+    const salvage = salvageFinderOutput(text({ summary: "s", findings: [finding(), "oops"] }));
+    expect(salvage?.dropped).toBe(1);
+    expect(salvage?.reasons[0]).toMatch(/^findings\.1\.\(item\): /u);
+  });
+
+  it("returns undefined when nothing was malformed, so it never masks another failure", () => {
+    expect(salvageFinderOutput(text({ summary: "s", findings: [finding()] }))).toBeUndefined();
+  });
+
+  it("returns undefined when no finding survives", () => {
+    expect(salvageFinderOutput(text({ summary: "s", findings: [finding({ severity: "testing" })] }))).toBeUndefined();
+  });
+
+  it("returns undefined for an invalid envelope, invalid JSON or no object", () => {
+    expect(salvageFinderOutput(text({ findings: [finding(), finding({ severity: "x" })] }))).toBeUndefined();
+    expect(salvageFinderOutput(text({ summary: "s", findings: "none" }))).toBeUndefined();
+    expect(salvageFinderOutput('{"summary": "s", "findings": [}')).toBeUndefined();
+    expect(salvageFinderOutput("No issues found.")).toBeUndefined();
   });
 });
 

@@ -345,6 +345,67 @@ describe("format repair: at most one, then FinderOutputError (owner condition 3)
   });
 });
 
+describe("partial salvage after the repair (owner decision 2026-12-06)", () => {
+  const finding = (over: Record<string, unknown> = {}) => ({
+    file: "src/x.ts",
+    startLine: 1,
+    severity: "minor",
+    category: "correctness",
+    description: "d",
+    suggestion: "s",
+    ...over,
+  });
+  const review = (findings: unknown[]) => JSON.stringify({ summary: "two issues", findings });
+  const run = async (responses: StubCompletion[]) => {
+    const stub = openRouterStub(responses);
+    const onFindingsDropped = vi.fn();
+    const reviewer = createReviewer({ apiKey: "test-key", fetch: stub.fetch, onFindingsDropped });
+    const outcome = await reviewer.review(UNIT).then(
+      (result) => ({ result, error: undefined }),
+      (error: unknown) => ({ result: undefined, error }),
+    );
+    return { ...outcome, bodies: stub.bodies, onFindingsDropped };
+  };
+
+  it("keeps the valid findings when the repair repeats a bad severity, and reports the drop", async () => {
+    // The PR #403 shape: a category word in `severity`, twice.
+    const bad = review([finding({ description: "kept" }), finding({ severity: "testing" })]);
+    const { result, error, bodies, onFindingsDropped } = await run([answer(bad), answer(bad)]);
+    expect(error).toBeUndefined();
+    expect(result?.summary).toBe("two issues");
+    expect(result?.findings.map((f) => f.description)).toEqual(["kept"]);
+    expect(bodies).toHaveLength(2);
+    expect(onFindingsDropped).toHaveBeenCalledTimes(1);
+    expect(onFindingsDropped).toHaveBeenCalledWith({
+      dropped: 1,
+      kept: 1,
+      reasons: [expect.stringMatching(/^findings\.1\.severity: /u) as unknown],
+    });
+  });
+
+  it("never salvages before the one repair has been tried", async () => {
+    const bad = review([finding(), finding({ severity: "testing" })]);
+    const { result, onFindingsDropped, bodies } = await run([answer(bad), answer(VALID_REVIEW_TEXT)]);
+    expect(result).toEqual({ summary: "looks fine", findings: [] });
+    expect(bodies).toHaveLength(2);
+    expect(onFindingsDropped).not.toHaveBeenCalled();
+  });
+
+  it("still fails when every finding is malformed — an empty list never replaces a written one", async () => {
+    const bad = review([finding({ severity: "testing" })]);
+    const { error, onFindingsDropped } = await run([answer(bad), answer(bad)]);
+    expect(error).toBeInstanceOf(FinderOutputError);
+    expect(onFindingsDropped).not.toHaveBeenCalled();
+  });
+
+  it("still fails when the envelope itself is invalid", async () => {
+    const bad = JSON.stringify({ findings: [finding(), finding({ severity: "testing" })] });
+    const { error, onFindingsDropped } = await run([answer(bad), answer(bad)]);
+    expect(error).toBeInstanceOf(FinderOutputError);
+    expect(onFindingsDropped).not.toHaveBeenCalled();
+  });
+});
+
 describe("one budget for the whole review (fake clock)", () => {
   afterEach(() => {
     vi.useRealTimers();
