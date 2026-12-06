@@ -2428,7 +2428,11 @@ describe("sweepAbandonedSourcesGlobally (Risk #5 retention reaper, real storage)
     expect(await sourceExists(user.id, jobId)).toBe(true);
 
     // retentionMs:0 → every existing source is past-window; staleMs far past → no flip.
-    const result = await sweepAbandonedSourcesGlobally(supabaseAdmin, { retentionMs: 0, staleMs: ONE_YEAR_MS });
+    const result = await sweepAbandonedSourcesGlobally(supabaseAdmin, {
+      retentionMs: 0,
+      staleMs: ONE_YEAR_MS,
+      resultRetentionMs: ONE_YEAR_MS,
+    });
 
     expect(await sourceExists(user.id, jobId)).toBe(false);
     expect(result.deleted).toBeGreaterThanOrEqual(1);
@@ -2439,7 +2443,11 @@ describe("sweepAbandonedSourcesGlobally (Risk #5 retention reaper, real storage)
     const { jobId } = await uploadSource(user.id);
 
     // 1-year retention → a seconds-old source is NOT yet an orphan; flip disabled.
-    await sweepAbandonedSourcesGlobally(supabaseAdmin, { retentionMs: ONE_YEAR_MS, staleMs: ONE_YEAR_MS });
+    await sweepAbandonedSourcesGlobally(supabaseAdmin, {
+      retentionMs: ONE_YEAR_MS,
+      staleMs: ONE_YEAR_MS,
+      resultRetentionMs: ONE_YEAR_MS,
+    });
 
     expect(await sourceExists(user.id, jobId)).toBe(true);
   });
@@ -2480,6 +2488,7 @@ describe("sweepAbandonedSourcesGlobally (Risk #5 retention reaper, real storage)
     const result = await sweepAbandonedSourcesGlobally(supabaseAdmin, {
       staleMs: 60 * 60 * 1000,
       retentionMs: ONE_YEAR_MS,
+      resultRetentionMs: ONE_YEAR_MS,
     });
     expect(result.flipped).toBeGreaterThanOrEqual(1);
 
@@ -2497,6 +2506,67 @@ describe("sweepAbandonedSourcesGlobally (Risk #5 retention reaper, real storage)
     // direction: a `-`→`+` regression would reap every live job).
     const { data: fresh } = await supabaseAdmin.from("jobs").select("status").eq("id", freshJobId).single();
     expect(fresh?.status).toBe("processing");
+  });
+
+  // Result retention (change `sunburst-beta-privacy`): pass 3 deletes `result.*`
+  // objects past the window, status-agnostic, and never touches `source.*`.
+  async function uploadResult(userId: string, jobId: string): Promise<string> {
+    const path = `${userId}/${jobId}/result.a1.jpg`;
+    const { error } = await supabaseAdmin.storage
+      .from(PHOTOS_BUCKET)
+      .upload(path, tinyJpegPayload(), { contentType: "image/jpeg", upsert: true });
+    expect(error).toBeNull();
+    return path;
+  }
+
+  async function objectExists(userId: string, jobId: string, name: string): Promise<boolean> {
+    const { data } = await supabaseAdmin.storage.from(PHOTOS_BUCKET).list(`${userId}/${jobId}`);
+    return data?.some((f) => f.name === name) ?? false;
+  }
+
+  it("deletes a result object past the result window (resultRetentionMs:0), other passes disabled", async () => {
+    const user = await makeUser("reap-res-del");
+    const { jobId } = await uploadSource(user.id);
+    await uploadResult(user.id, jobId);
+
+    const result = await sweepAbandonedSourcesGlobally(supabaseAdmin, {
+      retentionMs: ONE_YEAR_MS,
+      staleMs: ONE_YEAR_MS,
+      resultRetentionMs: 0,
+    });
+
+    expect(await objectExists(user.id, jobId, "result.a1.jpg")).toBe(false);
+    expect(result.resultsDeleted).toBeGreaterThanOrEqual(1);
+    // The result pass never touches the job's source object.
+    expect(await sourceExists(user.id, jobId)).toBe(true);
+  });
+
+  it("leaves a fresh result object in place when resultRetentionMs exceeds its age", async () => {
+    const user = await makeUser("reap-res-keep");
+    const { jobId } = await uploadSource(user.id);
+    await uploadResult(user.id, jobId);
+
+    await sweepAbandonedSourcesGlobally(supabaseAdmin, {
+      retentionMs: ONE_YEAR_MS,
+      staleMs: ONE_YEAR_MS,
+      resultRetentionMs: ONE_YEAR_MS,
+    });
+
+    expect(await objectExists(user.id, jobId, "result.a1.jpg")).toBe(true);
+  });
+
+  it("deletes a stale result even when its job row is gone (status-agnostic)", async () => {
+    const user = await makeUser("reap-res-orphan");
+    const orphanJobId = crypto.randomUUID();
+    await uploadResult(user.id, orphanJobId);
+
+    await sweepAbandonedSourcesGlobally(supabaseAdmin, {
+      retentionMs: ONE_YEAR_MS,
+      staleMs: ONE_YEAR_MS,
+      resultRetentionMs: 0,
+    });
+
+    expect(await objectExists(user.id, orphanJobId, "result.a1.jpg")).toBe(false);
   });
 });
 

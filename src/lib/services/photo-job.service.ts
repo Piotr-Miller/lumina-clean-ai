@@ -31,6 +31,11 @@ const SWEEP_MAX = 100;
 // with the hourly cron so worst-case object age (run interval + threshold) stays
 // within the ≤24h retention NFR (Risk #5).
 const ABANDONED_SOURCE_RETENTION_MS = 82_800_000; // 23h
+// Scheduled-reaper result-retention window (change `sunburst-beta-privacy`,
+// owner decision 2026-12-06: result images are deleted 7 days after they are
+// made). 167h pairs with the hourly cron so worst-case object age stays within
+// the 7 days the privacy notice promises — the same rule as the 23h source window.
+const RESULT_RETENTION_MS = 601_200_000; // 167h
 
 // Observability seam (Phase 3 of sentry-integration). This module is imported by
 // BOTH runtimes — the workerd app (@sentry/cloudflare) and the Deno Edge Function
@@ -504,11 +509,16 @@ export async function sweepStalePendingJobsForOwner(
  *     come from the `stale_source_object_paths` RPC (a SECURITY DEFINER read of
  *     `storage.objects` — PostgREST doesn't expose the `storage` schema and SQL
  *     cannot delete the object).
+ *  3. **Result retention.** Delete EVERY `result.*` object older than
+ *     `resultRetentionMs` (default 167h, so ≤ 7 days with the hourly tick) via
+ *     the Storage API, status-agnostic, from the `stale_result_object_paths`
+ *     RPC. Never touches `source.*` objects (pass 2 owns those).
  *
  * Each pass is isolated in its own try/catch and the function NEVER throws — a
  * reaper fault must not surface anywhere user-facing. Bounded by `max` with no
  * silent cap (warns when the stale source set hits the bound; the remainder
- * drains on the next run). Returns the `{ flipped, deleted }` counts.
+ * drains on the next run). Returns the `{ flipped, deleted, resultsDeleted }`
+ * counts.
  *
  * `admin` must be a service-role client (bypasses RLS; the RPC is granted to
  * `service_role` only). Thresholds are overridable via `opts` (used by tests to
@@ -516,14 +526,16 @@ export async function sweepStalePendingJobsForOwner(
  */
 export async function sweepAbandonedSourcesGlobally(
   admin: SupabaseClient,
-  opts?: { staleMs?: number; retentionMs?: number; max?: number },
-): Promise<{ flipped: number; deleted: number }> {
+  opts?: { staleMs?: number; retentionMs?: number; resultRetentionMs?: number; max?: number },
+): Promise<{ flipped: number; deleted: number; resultsDeleted: number }> {
   const staleMs = opts?.staleMs ?? STALE_PENDING_JOB_MS;
   const retentionMs = opts?.retentionMs ?? ABANDONED_SOURCE_RETENTION_MS;
+  const resultRetentionMs = opts?.resultRetentionMs ?? RESULT_RETENTION_MS;
   const max = opts?.max ?? SWEEP_MAX;
 
   let flipped = 0;
   let deleted = 0;
+  let resultsDeleted = 0;
 
   // Pass 1 — flip stale non-terminal rows (SQL only; pass 2 owns deletes).
   try {
@@ -582,7 +594,39 @@ export async function sweepAbandonedSourcesGlobally(
     captureWarning(msg);
   }
 
-  return { flipped, deleted };
+  // Pass 3 — delete result images past the 7-day window (status-agnostic).
+  // A failure here means the privacy notice's 7-day promise is NOT being kept,
+  // so it warns AND captures with that consequence.
+  try {
+    const { data: paths, error: rpcError } = (await admin.rpc("stale_result_object_paths", {
+      older_than_seconds: Math.floor(resultRetentionMs / 1000),
+      max_rows: max,
+    })) as { data: { name: string }[] | null; error: { message: string } | null };
+    if (rpcError) {
+      throw new Error(rpcError.message);
+    }
+    const names = (paths ?? []).map((r) => r.name).filter(Boolean);
+    if (names.length > 0) {
+      const { error: removeError } = await admin.storage.from(PHOTOS_BUCKET).remove(names);
+      if (removeError) {
+        throw new Error(`batch delete failed: ${removeError.message}`);
+      }
+      resultsDeleted = names.length;
+    }
+    if (names.length >= max) {
+      // eslint-disable-next-line no-console
+      console.warn(
+        `sweepAbandonedSourcesGlobally: hit the ${max}-object cap on results — more stale results may remain and will drain next run.`,
+      );
+    }
+  } catch (err) {
+    const msg = `sweepAbandonedSourcesGlobally: result-retention pass failed — result images past 7 days were NOT deleted: ${err instanceof Error ? err.message : String(err)}`;
+    // eslint-disable-next-line no-console
+    console.warn(msg);
+    captureWarning(msg);
+  }
+
+  return { flipped, deleted, resultsDeleted };
 }
 
 /**
