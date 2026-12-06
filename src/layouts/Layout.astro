@@ -2,6 +2,7 @@
 import "../styles/global.css";
 import Banner from "@/components/Banner.astro";
 import Nav from "@/components/Nav.astro";
+import Footer from "@/components/Footer.astro";
 import { missingConfigs } from "@/lib/config-status";
 
 interface Props {
@@ -78,6 +79,7 @@ const ogImageUrl = Astro.site ? new URL(ogImage, Astro.site).href : ogImage;
       ))
     }
     <slot />
+    <Footer />
   </body>
 </html>
 

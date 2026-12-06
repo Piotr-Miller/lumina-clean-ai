@@ -493,7 +493,8 @@ export async function sweepStalePendingJobsForOwner(
 
 /**
  * Cross-user, scheduled retention reaper — the owner-agnostic backstop for the
- * ≤24h source-retention NFR (Risk #5). Runs two independent best-effort passes:
+ * ≤24h source-retention NFR (Risk #5), plus the 7-day result window. Runs three
+ * independent best-effort passes:
  *
  *  1. **Row-flip (SQL only).** Flip every non-terminal (`queued`/`processing`)
  *     job older than `staleMs` → `failed` (`error_code: "abandoned"`) in one

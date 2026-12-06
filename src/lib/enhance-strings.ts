@@ -63,7 +63,7 @@ export const STRINGS = {
       items: [
         {
           q: "Is my photo uploaded anywhere?",
-          a: "With the Local engine — never; everything happens in your browser. With Cloud AI the photo is uploaded over an encrypted connection, processed, and the source file is automatically deleted within 24 hours.",
+          a: "With the Local engine — never; everything happens in your browser. With Cloud AI the photo is uploaded over an encrypted connection and processed; the uploaded photo is automatically deleted within 24 hours and the result within 7 days. Details are in the privacy notice at /privacy.",
         },
         {
           q: "Why does Cloud AI need an account?",
@@ -319,9 +319,10 @@ export const STRINGS = {
 /**
  * Landing copy that depends on the active Cloud AI path (change
  * `gpt-image-26-sunburst-delivery`, Phase 4). On Sunburst the night-photo-model,
- * GPU-time, cold-boot and Convert-to-RGB wording is untrue, and the
- * "deleted within 24 hours" claim is withheld until OpenAI's data retention is
- * checked (owner decision 2026-12-04, round 2). Any other path, and `null`
+ * GPU-time, cold-boot and Convert-to-RGB wording is untrue. The retention
+ * answer names OpenAI's own retention (up to 30 days for abuse monitoring, per
+ * its API data controls, checked 2026-12-06 — change `sunburst-beta-privacy`,
+ * which replaced the 2026-12-04 decision to withhold it). Any other path, and `null`
  * (no active path, or the read failed), renders the existing text unchanged.
  */
 const SUNBURST_LANDING_OVERRIDES = {
@@ -330,7 +331,7 @@ const SUNBURST_LANDING_OVERRIDES = {
   faq: [
     {
       q: "Is my photo uploaded anywhere?",
-      a: "With the Local engine — never; everything happens in your browser. With Cloud AI your browser first redraws the photo as a plain JPEG, without location or camera data, then uploads it over an encrypted connection and sends it to OpenAI for a generative edit. You are asked before each photo is sent.",
+      a: "With the Local engine — never; everything happens in your browser. With Cloud AI your browser first redraws the photo as a plain JPEG, without location or camera data, then uploads it over an encrypted connection and sends it to OpenAI for a generative edit. You are asked before each photo is sent. Your uploaded photo is deleted within 24 hours and the result within 7 days; OpenAI does not train on it and may keep it for up to 30 days to monitor abuse. Details are in the privacy notice at /privacy.",
     },
     {
       q: "Why does Cloud AI need an account?",
