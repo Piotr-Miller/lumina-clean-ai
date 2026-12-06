@@ -386,6 +386,28 @@ allowed models; organization Billing → auto-reload off.
 
 ---
 
+## 9. Privacy requests and account deletion (change `sunburst-beta-privacy`)
+
+The privacy notice (`/privacy`, `src/pages/privacy.astro`) names the controller (Piotr Miller, Poland) and the contact `privacy@luminacleanai.com`, and promises an answer **within 30 days**. There is no self-service deletion: the owner deletes an account by hand.
+
+**Retention the notice promises** (each enforced in code; keep them in step):
+
+| Data                  | Promise                     | Enforced by                                                                        |
+| --------------------- | --------------------------- | ---------------------------------------------------------------------------------- |
+| Uploaded source photo | within 24 h                 | inline delete on every terminal state + reaper pass 2 (`source.*` older than 23 h) |
+| Result image          | within 7 days               | reaper pass 3 (`result.*` older than 167 h, RPC `stale_result_object_paths`)       |
+| Account, `jobs` rows  | until deletion is requested | this procedure                                                                     |
+
+**Deleting an account on request** (only from the account's own e-mail address):
+
+1. In the Supabase dashboard (project `luminaclean-prod`) → Authentication → Users, find the user by e-mail and copy their UUID.
+2. Storage → `photos` bucket: delete the folder named with that UUID (every `source.*` and `result.*` under it). Do this **first**: deleting the auth user does not delete Storage objects.
+3. Authentication → Users: delete the user. The `jobs` rows go with it (`on delete cascade`).
+4. Check: `select count(*) from public.jobs where user_id = '<uuid>';` returns 0, and the bucket has no `<uuid>/` folder.
+5. Reply to the requester that the account is deleted, and record only the date and "account deleted" in your own notes (no e-mail address here: this repository is public).
+
+A copy-of-data request is answered from the same tables: the user's `auth.users` e-mail and creation date, and their `jobs` rows.
+
 ## Credential inventory (names + location, NEVER values)
 
 | Credential                                           | Where it lives                                                          | Notes                                                  |

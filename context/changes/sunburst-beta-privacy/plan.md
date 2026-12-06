@@ -313,28 +313,28 @@ New function only; no table changes. Rollback: `drop function public.stale_resul
 
 #### Automated
 
-- [x] 1.1 Migration applies on the local stack
-- [x] 1.2 Reaper integration cases pass
-- [x] 1.3 Unit tests pass
-- [x] 1.4 Typecheck passes
-- [x] 1.5 Lint passes
+- [x] 1.1 Migration applies on the local stack — b854116
+- [x] 1.2 Reaper integration cases pass — b854116
+- [x] 1.3 Unit tests pass — b854116
+- [x] 1.4 Typecheck passes — b854116
+- [x] 1.5 Lint passes — b854116
 - [ ] 1.6 Edge Function checks pass
-- [x] 1.7 Deliberate break
-- [x] 1.8 Scoped mutation run on Risk #5 code
+- [x] 1.7 Deliberate break — b854116
+- [x] 1.8 Scoped mutation run on Risk #5 code — b854116
 
 #### Manual
 
-- [ ] 1.9 The owner reads the migration and agrees that results older than 167 h, including every existing production result, will be deleted on the first tick
+- [x] 1.9 The owner reads the migration and agrees that results older than 167 h, including every existing production result, will be deleted on the first tick — accepted at b8541163a6e6da7964404c0753d657458cf57572
 
 ### Phase 2: Privacy notice, footer and retention copy
 
 #### Automated
 
-- [ ] 2.1 Landing-copy tests pass with the new wording for both paths
-- [ ] 2.2 Unit tests pass
-- [ ] 2.3 Typecheck and lint pass
-- [ ] 2.4 Format check passes
-- [ ] 2.5 The build contains the page and the sitemap entry
+- [x] 2.1 Landing-copy tests pass with the new wording for both paths
+- [x] 2.2 Unit tests pass
+- [x] 2.3 Typecheck and lint pass
+- [x] 2.4 Format check passes
+- [x] 2.5 The build contains the page and the sitemap entry
 
 #### Manual
 

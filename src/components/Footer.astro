@@ -1,0 +1,15 @@
+---
+// Site-wide footer (change `sunburst-beta-privacy`): the privacy notice and its
+// contact address, reachable from every page that uses Layout.astro.
+const CONTACT = "privacy@luminacleanai.com";
+---
+
+<footer class="border-t border-white/8 bg-(--lc-void) px-4 py-6 text-(--lc-dim)">
+  <nav
+    aria-label="Legal"
+    class="font-lc-mono mx-auto flex max-w-[72rem] flex-wrap items-center gap-x-6 gap-y-2 text-[11px] tracking-[0.14em] uppercase"
+  >
+    <a href="/privacy/" class="transition-colors hover:text-(--lc-ink)">Privacy</a>
+    <a href={`mailto:${CONTACT}`} class="normal-case transition-colors hover:text-(--lc-ink)">{CONTACT}</a>
+  </nav>
+</footer>
