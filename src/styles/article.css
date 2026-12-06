@@ -1,0 +1,108 @@
+/* Long-form article styles, shared by the guides (/guides/<slug>) and the
+   privacy notice (/privacy). Imported only by those pages, so Astro bundles it
+   into their CSS alone. It was a scoped <style> in guides/[slug].astro until
+   /privacy reused the class names without the styles (2026-12-06). */
+
+/* Fraunces 600 — editorial serif for article headings only. The kit's UI
+   stays Archivo (display) + system-sans (body); this weight subset (from the
+   enhance-ui-refresh design kit) is fetched only on the pages that import
+   this file and render serif headings. @font-face is global by nature; the family name is scoped
+   to `.lc-article` usage below. */
+@font-face {
+  font-family: "Fraunces";
+  src: url("/fonts/fraunces-600.woff2") format("woff2");
+  font-weight: 600;
+  font-style: normal;
+  font-display: swap;
+}
+
+.lc-article {
+  font-family: ui-sans-serif, system-ui, "Segoe UI", sans-serif;
+}
+.lc-h1 {
+  font-family: "Fraunces", Georgia, serif;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  line-height: 1.12;
+}
+
+/* Rendered markdown body. `<Content />` HTML is emitted at runtime and does
+   not carry Astro's scope attribute, so descendants are targeted via
+   `` under the scoped `.lc-body` wrapper. */
+.lc-body h2 {
+  font-family: "Fraunces", Georgia, serif;
+  font-weight: 600;
+  font-size: 1.5rem;
+  line-height: 1.2;
+  letter-spacing: -0.01em;
+  margin-top: 2.4rem;
+  color: var(--lc-ink);
+}
+.lc-body h3 {
+  font-family: "Fraunces", Georgia, serif;
+  font-weight: 600;
+  font-size: 1.2rem;
+  line-height: 1.25;
+  margin-top: 1.8rem;
+  color: var(--lc-ink);
+}
+.lc-body p {
+  color: var(--lc-dim);
+  font-size: 15px;
+  line-height: 1.7;
+  margin-top: 1.1rem;
+}
+.lc-body ul,
+.lc-body ol {
+  color: var(--lc-dim);
+  font-size: 15px;
+  line-height: 1.7;
+  margin-top: 1.1rem;
+  padding-left: 1.4rem;
+}
+.lc-body li {
+  margin-top: 0.4rem;
+}
+.lc-body li::marker {
+  color: var(--lc-faint);
+}
+.lc-body strong {
+  color: var(--lc-ink);
+  font-weight: 600;
+}
+.lc-body a {
+  color: var(--lc-ink);
+  text-decoration: underline;
+  text-decoration-color: rgba(255, 255, 255, 0.25);
+  text-underline-offset: 2px;
+}
+.lc-body blockquote {
+  margin-top: 1.4rem;
+  padding-left: 1rem;
+  border-left: 2px solid var(--lc-hairline);
+  color: var(--lc-dim);
+  font-style: italic;
+}
+.lc-body figure {
+  margin-top: 1.8rem;
+}
+.lc-body img {
+  width: 100%;
+  height: auto;
+  border-radius: var(--lc-radius);
+}
+.lc-body figcaption {
+  margin-top: 0.6rem;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--lc-faint);
+}
+/* Before / after side-by-side pair */
+.lc-body .lc-ba {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+.lc-body .lc-ba img {
+  margin: 0;
+}
