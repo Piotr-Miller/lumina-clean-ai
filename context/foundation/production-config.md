@@ -390,6 +390,8 @@ allowed models; organization Billing → auto-reload off.
 
 The privacy notice (`/privacy`, `src/pages/privacy.astro`) names the controller (Piotr Miller, Poland) and the contact `privacy@luminacleanai.com`, and promises an answer **within 30 days**. There is no self-service deletion: the owner deletes an account by hand.
 
+**The contact address** is a Cloudflare Email Routing rule, not a mailbox (set up 2026-12-06): zone `luminacleanai.com` → Email Routing → Routing rules, `privacy@luminacleanai.com` → _Send to an email_ → the owner's verified personal inbox; the catch-all stays disabled (Drop). DNS added by Cloudflare at the apex: MX `route1/2/3.mx.cloudflare.net`, SPF `v=spf1 include:_spf.mx.cloudflare.net ~all`, DKIM `cf2024-1._domainkey`. It does not touch Resend, which sends from `send.luminacleanai.com` with `resend._domainkey`. A test message from an outside account arrived on 2026-12-06. If the rule is ever deleted, the address the notice publishes silently bounces — check it before changing Email Routing.
+
 **Retention the notice promises** (each enforced in code; keep them in step):
 
 | Data                  | Promise                     | Enforced by                                                                        |
@@ -397,6 +399,8 @@ The privacy notice (`/privacy`, `src/pages/privacy.astro`) names the controller 
 | Uploaded source photo | within 24 h                 | inline delete on every terminal state + reaper pass 2 (`source.*` older than 23 h) |
 | Result image          | within 7 days               | reaper pass 3 (`result.*` older than 167 h, RPC `stale_result_object_paths`)       |
 | Account, `jobs` rows  | until deletion is requested | this procedure                                                                     |
+
+**Rollout (2026-12-06):** migration `20261206120000_reaper_stale_result_paths` applied to prod at 15:23 UTC (dry run first); PR #397 merged as `9500002` and deployed (run 47667254641). Before the first tick: 32 result objects, 22 older than 7 days (oldest 2026-06-08). After the 16:00 UTC tick: 10 result objects, **0 older than 7 days**. `/privacy` returns 200 on luminacleanai.com with the footer link. `bread` set `enabled = false` by the owner in `/admin/cloud` (checked in `cloud_paths`), so the notice's "Bread is switched off" holds.
 
 **Deleting an account on request** (only from the account's own e-mail address):
 
@@ -408,9 +412,9 @@ The privacy notice (`/privacy`, `src/pages/privacy.astro`) names the controller 
 
 **What the notice claims about transfers, and what keeps it true:**
 
-- OpenAI: "standard contractual clauses in our data processing agreement with OpenAI". **The owner must execute OpenAI's DPA** (the "Execute Data Processing Agreement" form at https://openai.com/policies/data-processing-addendum/) before the beta opens; until then the sentence is not yet true.
+- OpenAI: "standard contractual clauses in our data processing agreement with OpenAI". OpenAI's DPA "supplements, and is incorporated into, the OpenAI Services Agreement" and is accepted by using the services, so it already covers this account. Signing it through the "Execute Data Processing Agreement" form (https://openai.com/policies/data-processing-addendum/) is **recommended, not required** (owner decision 2026-12-06): it gives a signed copy to send when a user asks for the safeguards.
 - Replicate: **Bread stays off.** There is no data processing agreement or transfer mechanism with Replicate (its published terms show none), so the notice says Bread is switched off and receives no photos, and promises it will not be switched on before the notice covers it. The owner unticks `enabled` for `bread` in `/admin/cloud`. Re-enabling needs, in order: a signed Replicate DPA with a transfer mechanism, EXIF stripping on the Bread upload path, a statement on whether Replicate trains on inputs, and an updated `/privacy`.
-- Cloudflare: "covered by the EU–US Data Privacy Framework and standard contractual clauses in our agreement with Cloudflare". **The owner must accept Cloudflare's customer DPA** (https://www.cloudflare.com/cloudflare-customer-dpa/) before the beta opens.
+- Cloudflare: "covered by the EU–US Data Privacy Framework and standard contractual clauses in our agreement with Cloudflare". Cloudflare's customer DPA is "incorporated by reference into our Self-Serve Subscription Agreement" with "no action required" (https://www.cloudflare.com/trust-hub/gdpr/), so it already applies.
 - Sentry: "error reports for 30 days" holds on the free Developer plan. Changing the Sentry plan changes the period: update `/privacy`.
 
 A copy-of-data request is answered from the same tables: the user's `auth.users` e-mail and creation date, and their `jobs` rows.
