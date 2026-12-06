@@ -341,7 +341,7 @@ New function only; no table changes. Rollback: `drop function public.stale_resul
 - [x] 2.6 The owner reads /privacy in the browser and confirms every statement matches what they know about the service — accepted at 30ad0c3aab4c44fe5949955de70e96ab56c22b5b
 - [x] 2.7 The footer appears on the landing, guide, enhance and auth pages and links to /privacy — accepted at 30ad0c3aab4c44fe5949955de70e96ab56c22b5b
 - [x] 2.8 The owner confirms the controller name on the page is exactly as supplied — accepted at 30ad0c3aab4c44fe5949955de70e96ab56c22b5b
-- [x] 2.9 The owner reads the account-deletion procedure and agrees to follow it within 30 days of a request — accepted at 30ad0c3aab4c44fe5949955de70e96ab56c22b5b
+- [x] 2.9 The owner reads the account-deletion procedure and agrees to follow it within 30 days of a request — accepted at 3247e79c67827e97eb18bc0dbed0d0d8b1fd7946
 
 ### Phase 3: Production rollout
 
@@ -353,6 +353,6 @@ New function only; no table changes. Rollback: `drop function public.stale_resul
 
 #### Manual
 
-- [ ] 3.4 The owner opens https://luminacleanai.com/privacy and the footer link on the live site
+- [x] 3.4 The owner opens https://luminacleanai.com/privacy and the footer link on the live site — accepted at 3247e79c67827e97eb18bc0dbed0d0d8b1fd7946
 - [x] 3.5 The owner confirms that the Sentry region on the page matches Sentry settings — accepted at 95000020b7c89a205bfd3deb7ab923e1b5d22b40
-- [x] 3.6 An e-mail sent to privacy@luminacleanai.com reaches the owner — accepted at 95000020b7c89a205bfd3deb7ab923e1b5d22b40
+- [x] 3.6 An e-mail sent to privacy@luminacleanai.com reaches the owner — accepted at 3247e79c67827e97eb18bc0dbed0d0d8b1fd7946
