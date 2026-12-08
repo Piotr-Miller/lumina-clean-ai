@@ -6,6 +6,8 @@ outcome: abandoned
 created: 2026-12-06
 updated: 2026-12-08
 archived_at: 2026-12-08T21:47:08Z
+archive_commit: 85861c3
+sync: none
 ---
 
 ## Notes
