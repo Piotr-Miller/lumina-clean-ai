@@ -1,10 +1,11 @@
 ---
 change_id: replicate-instructir-smoke
 title: "One-photo smoke test of InstructIR on Replicate as a possible Bread successor"
-status: new
+status: archived
+outcome: abandoned
 created: 2026-12-06
-updated: 2026-12-06
-archived_at: null
+updated: 2026-12-08
+archived_at: 2026-12-08T21:47:08Z
 ---
 
 ## Notes
