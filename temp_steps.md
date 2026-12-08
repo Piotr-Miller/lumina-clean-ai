@@ -1,45 +1,31 @@
-# Kolejne kroki (stan na 2026-11-25)
+# Kolejne kroki (stan na 2026-12-08)
 
-Produkcja: master `a0193b0`, CI zielone. Cloud AI nadal wstrzymany (`CLOUD_DAILY_CAP=0` od 2026-10-28).
-`gpt-image-26-wider` zmergowane (#373) i zarchiwizowane 2026-11-25, werdykt FAIL (krok 6).
+Produkcja: master `29a8702`, CI zielone. **Cloud AI otwarty od 2026-12-06** jako publiczna beta Sunburst
+(GPT-Image-2.6 przez OpenAI): env `CLOUD_DAILY_CAP` nieustawiony, pauza w bazie wyłączona, Bread wyłączony,
+Sunburst ograniczony do 3 zadań dziennie i 30 miesięcznie w `/admin/cloud`.
 
-## Teraz: decyzja o Cloud AI po S-20
+## Teraz
 
-S-20 `cloud-classical-denoise` ([#347](https://github.com/Piotr-Miller/lumina-clean-ai/issues/347), zamknięte)
-zarchiwizowane 2026-11-15 → `context/archive/2026-11-03-cloud-classical-denoise/`: krok 1 **FAIL** po 1a (NLM) i 1b (falkowy BayesShrink). Werdykty:
-[`step1-gate.md`](context/archive/2026-11-03-cloud-classical-denoise/evaluations/step1-gate.md) i
-[`step1b/gate.md`](context/archive/2026-11-03-cloud-classical-denoise/evaluations/step1b/gate.md). Oba odszumiacze wygrywają na tych samych 3–4 zdjęciach,
-remisują na 4 i gubią słabe gwiazdy na S17-03 — wąskim gardłem nie jest wybór odszumiacza.
+1. **`cloud-error-message-leak`** (status `new`): od otwarcia bety użytkownik naprawdę widzi surowy tekst
+   błędu (`Signal timed out.`, HTML strony 502), także z nowej ścieżki OpenAI. Następny krok:
+   `/rune-plan cloud-error-message-leak`; w planie: czy `start_failed` dostaje osobny komunikat.
 
-Następne kroki, po kolei:
+## Zrobione 2026-11-25 – 2026-12-08
 
-1. **Zrobione 2026-11-17 — faza 1** (`9d47635`, poprawki z przeglądu Codex `1a8ae56`): vendor-facts,
-   config `scripts/gpt26/configs/gpt26-low.json` (sha256 `bda91bfb…`, bramka w środku), seria
-   `scripts/gpt26/series/screen.json` (6 slotów × $0,20), checker. Akceptacje 1.4 i 1.5 potwierdzone
-   (notatki w `change.md`; wiersze Progress wpisuje się po merge'u, przy SHA z mastera).
-2. **Zrobione 2026-11-17 — faza 2** (`d69ec55` + `f6cef55`): `scripts/gpt26/run.py` (runner, własny ledger
-   `test-photos/private/gpt26/`), `state.py` (rekoncyliacja), hooki w `scripts/s19/run-candidate.py`
-   (zgodne wstecz), `regression.py` + `evaluations/regression-baseline.md`. 61 testów OK; S-19 85 testów OK
-   przed hookami (`1a8ae56`) i po (`d69ec55`); dry run: 6 slotów, $1,20 ≤ $1,50, wejścia zweryfikowane.
-3. **Zrobione 2026-11-20 — akceptacja 2.4** (dry run na Fedorze: 6 slotów, $1,20 ≤ $1,50; notka w
-   `change.md`, wiersz Progress po merge'u).
-4. **Zrobione 2026-11-20 — przegląd fazy 2 przez Codex** (NEEDS ATTENTION, 3 ostrzeżenia): F1 (NaN w
-   limicie/koszcie), F2 (bindingi w rekoncyliacji), F3 (etykiety zakończenia bez dowodu) poprawione w
-   `b8d1bae`; regresja S-19 na `b8d1bae` 85 testów OK (`bc18d5a`). **Wymóg dla fazy 3 (F2):** builder i
-   bramka podają rekoncyliacji tożsamości z checkoutu, nigdy z sidecara.
-5. **Zrobione 2026-11-21 — fazy 3–5 `gpt-image-26-screen`** (builder, viewer, bramka; płatny przebieg $0,48;
-   ocena, werdykt **PASS** 4 z 6; archiwum `context/archive/2026-11-05-gpt-image-26-screen/`, dowody pod
-   tagiem `gpt26-screen-evidence`).
-6. **Zrobione 2026-11-21 – 2026-11-25 — `gpt-image-26-wider`** (gałąź `chore/gpt-image-26-wider`): frame
-   wykazał, że PASS wąskiego testu opierał się na etykietach „drobna” sprzecznych z uzasadnieniami. Plan
-   zakotwiczył skalę („istotna” = widoczna na całym kadrze bez powiększenia) i dodał porównanie parami.
-   Płatny przebieg: 16 z 16 slotów, $1,48 z $3,50. Ślepa ocena 16 par → werdykt **FAIL**: 7 z 16 par
-   co najmniej remis (wymagane 8), Local wierniejszy w pozostałych 9; żadna strona GPT nie „istotna”.
-   Werdykt: [`verdict.md`](context/archive/2026-11-21-gpt-image-26-wider/evaluations/verdict.md), tag
-   `gpt26-wider-evidence` na origin. **Decyzja właściciela 2026-11-25:** GPT-Image-2.6 Sunburst idzie na
-   produkcję mimo FAIL (werdykt bez zmian; `change.md` § Outcome). Wdrożenie to osobna zmiana
-   (`/rune-new`); do tego czasu Cloud nadal wstrzymany. PR #373 zmergowany (`42446ef`), 5.3 potwierdzone przy tagu po merge'u, akceptacje
-   zapisane; zarchiwizowane 2026-11-25 (`context/archive/2026-11-21-gpt-image-26-wider/`).
+- **`gpt-image-26-wider`**: werdykt **FAIL** (7 z 16 par co najmniej remis, wymagane 8;
+  [`verdict.md`](context/archive/2026-11-21-gpt-image-26-wider/evaluations/verdict.md)). Decyzja właściciela
+  2026-11-25: Sunburst idzie na produkcję mimo FAIL. #373, archiwum 2026-11-25.
+- **`cloud-ai-paths-admin`**: limity Cloud AI w bazie (globalne i per ścieżka, dzień i miesiąc, liczba i
+  USD), panel `/admin/cloud` dla `ADMIN_USER_IDS`.
+- **`cloud-ai-provider-seam`**: rejestr dostawców i wspólny rdzeń start/completion w Edge Function.
+- **`gpt-image-26-sunburst-delivery`**: druga ścieżka Cloud (`sunburst`, dostawca `openai`), zgoda per
+  zdjęcie, ostrzeżenie o zmienionej treści; pilot 10 wyników na produkcji, werdykt „continue”.
+- **`sunburst-beta-privacy`**: strona `/privacy`, usuwanie wyników po 7 dniach; beta otwarta 2026-12-06.
+- **`finder-novita-gone`**: finder code-reviewera przekierowany na venice, deepinfra, z-ai.
+- **`replicate-instructir-smoke`**: 2026-12-08 dwie predykcje `mv-lab/instructir` na S17-04 (4032 × 3024)
+  padły z E1001 po ~22 s pracy, bez wyniku, koszt ~$0,01. Zarchiwizowane jako `abandoned`
+  (`context/archive/2026-12-06-replicate-instructir-smoke/`). Na Replicate nie ma udokumentowanego
+  następcy Bread; produkcję przez Replicate i tak blokuje brak DPA.
 
 Holdout `s17-v2` (12 zdjęć walidacyjnych) nadal nieotwarty. 21 płatnych wyników GPT/NAFNet z S-19 leży
 w `test-photos/private/s19/`. Narzędzia `scripts/s20/` mają na sztywno starą ścieżkę `context/changes/…`
@@ -53,7 +39,7 @@ w `test-photos/private/s19/`. Narzędzia `scripts/s20/` mają na sztywno starą 
   siły odszumiania do wyboru. Nowe fakty (Box, limity, koszt) i drugi kandydat — strażnik zmienionej
   treści dla wdrożenia GPT — zapisane w `context/changes/local-jev-gate/change.md`.
 - **`local-engine-ceiling`** (#188) i druga połowa S-18 (rozdzielczość wyniku Cloud): zależą teraz od
-  decyzji produktowej o Cloud (krok 2 wyżej).
+  decyzji produktowej o Cloud (Sunburst jest na produkcji od 2026-12-06).
 
 ## CI — co obserwować
 
@@ -72,18 +58,8 @@ w `test-photos/private/s19/`. Narzędzia `scripts/s20/` mają na sztywno starą 
 
 ## Kolejka
 
-- **`gpt-image-26-screen`** ([#359](https://github.com/Piotr-Miller/lumina-clean-ai/issues/359)): fazy 1–5
-  zrobione, werdykt **PASS** (`context/archive/2026-11-05-gpt-image-26-screen/evaluations/verdict.md`). Zarchiwizowane 2026-11-21
-  (`context/archive/2026-11-05-gpt-image-26-screen/`, #359 zamknięte); szerszy test to krok 6 w „Teraz”.
-
-- **`gpt-image-26-wider`**: fazy 1–5 zrobione, werdykt **FAIL** (7 z 16 par co najmniej remis, wymagane 8;
-  [`verdict.md`](context/archive/2026-11-21-gpt-image-26-wider/evaluations/verdict.md)). Zmergowane (#373) i
-  zarchiwizowane 2026-11-25. Decyzja właściciela
-  2026-11-25: GPT na produkcję mimo FAIL → nowa zmiana wdrożeniowa przez `/rune-new`.
-
-- **`cloud-error-message-leak`** (status `new`): użytkownik widzi surowy tekst błędu (`Signal timed out.`,
-  HTML strony 502 od Replicate). Analiza w `context/changes/cloud-error-message-leak/change.md`.
-  Następny krok: `/rune-plan cloud-error-message-leak`; w planie: czy `start_failed` dostaje osobny komunikat.
+- **`developer-feedback`** (#182), **`premium-max-tier`** (#61), **`premium-retinexformer-enhancement`**:
+  status `new`, bez terminu.
 - **Opcjonalnie:** `/rune-lesson` z regułą o wyborze zdjęć do akceptacji spoza holdoutu.
 
 ## Zrobione 2026-11-03 – 2026-11-04
