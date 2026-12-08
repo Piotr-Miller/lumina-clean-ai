@@ -56,3 +56,28 @@ it.
 
 Model inputs follow the test-photograph rule in `AGENTS.md`; any output image kept as evidence
 follows the evidence-image rule (a CC BY-SA derivative stays CC BY-SA, with its README entry).
+
+### Result (2026-12-08): both runs failed, no output
+
+The owner asked to run the test on 2026-12-08 and to retry once, unchanged, after the first
+failure. Both predictions used model version `e98baeb9…d3a3` (2024-02-01). The input was the
+licensed S17-04 at its public GitHub raw URL (sha256 `c0022a81…`, byte-identical to
+`test-photos/licensed/04-phone-whitehouse-iphone13pro.jpg`, 4032 × 3024). The prompt was "Brighten
+this night photo and remove the noise."
+
+| Prediction                   | Queue + cold boot | Ran before failing | Result                                                             |
+| ---------------------------- | ----------------- | ------------------ | ------------------------------------------------------------------ |
+| `h04sm6179srgc0d2ax6r8n4gq4` | 85 s              | 22 s               | `failed`: "Director: unexpected error handling prediction (E1001)" |
+| `8rvasa1vydrg80d2axhvp76ham` | 271 s             | 23 s               | the same error                                                     |
+
+- **Output size, predict time:** none; Replicate returned no output and no `metrics`.
+- **Cost:** about $0.01 in total (about 45 s of T4 time at $0.000225/s). This is an estimate; the
+  billed amount is on the owner's Replicate dashboard.
+- **Owner's look:** none possible.
+- **Likely cause (not proven):** the same failure after the same run time, twice, points to a
+  deterministic limit rather than a transient fault. The most likely one is GPU memory on a T4 at
+  12 MP. Replicate's error does not say.
+
+**Reading against the stop rule:** the model did not process a full-size phone photo at all. Making
+it work would mean downscaling the input, which the stop rule already treats as a stop ("output much
+smaller than the input"). The retry budget is spent. Recommended outcome: archive as `abandoned`.
