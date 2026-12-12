@@ -17,7 +17,10 @@ const STRADDLING = "x".repeat(292) + " jane.doe@example.com " + "y".repeat(86);
 function recordingDeps() {
   const order: string[] = [];
   const warns: string[] = [];
-  const captured: { message: string; context: Parameters<PredictionFailedDeps["captureMessage"]>[1] }[] = [];
+  const captured: {
+    message: string;
+    context: Parameters<PredictionFailedDeps["captureMessage"]>[1];
+  }[] = [];
   const failed: unknown[] = [];
   const deps: PredictionFailedDeps = {
     warn: (message) => {
@@ -59,6 +62,8 @@ Deno.test(
     const { context } = r.captured[0];
     assertEquals(context.level, "warning");
     assertEquals(context.tags.route, "enhance.callback");
+    assertEquals(context.fingerprint, ["enhance.callback", "prediction_failed", "replicate_failed"]);
+    assert(r.captured[0].message.includes("job-1"), r.captured[0].message);
     assertEquals(context.extra.jobId, "job-1");
     const detail = context.extra.detail as string;
     assert(detail.includes("[email]"), detail);
@@ -127,4 +132,34 @@ Deno.test("a structured error has its sensitive keys redacted before it is seria
   assert(r.warns[0].includes(detail), r.warns[0]);
   assert(!r.warns[0].includes("opaque"), r.warns[0]);
   assertEquals(r.failed, [{ jobId: "job-4", errorCode: "replicate_failed" }]);
+});
+
+Deno.test("an error string that is serialized JSON has its sensitive keys redacted too", async () => {
+  const r = recordingDeps();
+  await handlePredictionFailed(r.deps, {
+    jobId: "job-5",
+    outcome: {
+      errorCode: "replicate_failed",
+      detail: JSON.stringify({
+        message: "upstream refused",
+        authorization: "opaque-credential",
+        items: [{ token: "opaque-2" }],
+      }),
+    },
+  });
+  const detail = r.captured[0].context.extra.detail as string;
+  assert(detail.includes("upstream refused"), detail);
+  assert(!detail.includes("opaque"), detail);
+  assert(detail.includes("[redacted]"), detail);
+  assert(r.warns[0].includes(detail), r.warns[0]);
+  assert(!r.warns[0].includes("opaque"), r.warns[0]);
+});
+
+Deno.test("an error string that is not a JSON object or array is kept as text", async () => {
+  const r = recordingDeps();
+  await handlePredictionFailed(r.deps, {
+    jobId: "job-6",
+    outcome: { errorCode: "replicate_failed", detail: "42" },
+  });
+  assertEquals(r.captured[0].context.extra.detail, "42");
 });

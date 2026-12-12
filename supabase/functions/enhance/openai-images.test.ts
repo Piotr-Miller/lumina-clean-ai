@@ -16,6 +16,7 @@ import {
   estimateUsd,
   failureMessage,
   MAX_B64_JSON_CHARS,
+  MAX_OPENAI_DETAIL_CHARS,
   MAX_RESULT_BYTES,
   OPENAI_DEFAULT_BASE_URL,
   openAiDetail,
@@ -343,6 +344,35 @@ Deno.test("the log detail is one bounded line even when code and type are long o
   assert(d.length <= 320, String(d.length));
   assert(!d.includes(key), d);
   assert(openAiDetail(500, null, `upstream echoed ${key}`).includes("[redacted-token]"));
+});
+
+Deno.test("a raw error text that is JSON has its sensitive keys redacted in the log detail", () => {
+  const d = openAiDetail(502, null, JSON.stringify({ detail: "gateway", authorization: "opaque-credential" }));
+  assert(d.includes("gateway"), d);
+  assert(!d.includes("opaque"), d);
+  assert(d.includes("[redacted]"), d);
+});
+
+Deno.test("a token that crosses a field cap is redacted, not clipped into the log detail", () => {
+  const key = "sk-proj-" + "A".repeat(40);
+  // The key starts 9 characters before each cap, so clipping first would keep
+  // a prefix too short for the scrubber to recognise.
+  const message = "m".repeat(MAX_OPENAI_DETAIL_CHARS - 10) + " " + key;
+  const code = "c".repeat(54) + " " + key;
+  const d = openAiDetail(429, { error: { code, type: "t", message } }, "");
+  assert(!d.includes("sk-proj"), d);
+  const raw = openAiDetail(502, null, "r".repeat(MAX_OPENAI_DETAIL_CHARS - 10) + " " + key);
+  assert(!raw.includes("sk-proj"), raw);
+});
+
+Deno.test("JSON in error.code or error.type has its sensitive keys redacted in the log detail", () => {
+  const json = JSON.stringify({ authorization: "opaque-credential" });
+  for (const fieldName of ["code", "type"] as const) {
+    const error = { code: "c", type: "t", message: "m", [fieldName]: json };
+    const d = openAiDetail(400, { error }, "");
+    assert(!d.includes("opaque"), `${fieldName}: ${d}`);
+    assert(d.includes("[redacted]"), `${fieldName}: ${d}`);
+  }
 });
 
 // --- cost and base URL ------------------------------------------------------

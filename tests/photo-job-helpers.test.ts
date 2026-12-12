@@ -356,6 +356,10 @@ describe("markPendingJobFailedForOwner", () => {
 });
 
 describe("sweepStalePendingJobsForOwner", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
   /**
    * Sweep-specific admin stub: the helper runs a SELECT chain
    * (`.select().eq().in().lt().order().limit()`) then a separate UPDATE chain
@@ -513,6 +517,35 @@ describe("sweepStalePendingJobsForOwner", () => {
     await expect(sweepStalePendingJobsForOwner(admin, "u-1")).resolves.toBe(0);
     expect(removed).toEqual([]);
   });
+
+  // A failed flip leaves the jobs pending; the warning is the operator's only
+  // record of why, so it must name the sweep, the owner and the cause (full impl
+  // review F4).
+  // The rows already flipped, so a failed delete leaves sources past their
+  // window until the global reaper; the warning is the immediate signal
+  // (re-review F7).
+  it("returns the flipped count and warns with the cause when the batch delete errors", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    const { admin, removed } = makeSweepAdmin({
+      selectResult: { data: [{ id: "j-1", source_path: "u-1/j-1/source.jpg" }], error: null },
+      updateResult: { data: [{ source_path: "u-1/j-1/source.jpg" }], error: null },
+      removeResult: { error: { message: "storage gone" } },
+    });
+    await expect(sweepStalePendingJobsForOwner(admin, "u-1")).resolves.toBe(1);
+    expect(removed).toEqual([["u-1/j-1/source.jpg"]]);
+    expect(warn).toHaveBeenCalledWith("sweepStalePendingJobsForOwner: source batch delete failed: storage gone");
+  });
+
+  it("never throws, deletes nothing and warns with the cause when the flip errors", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    const { admin, removed } = makeSweepAdmin({
+      selectResult: { data: [{ id: "j-1", source_path: "u-1/j-1/source.jpg" }], error: null },
+      updateResult: { data: null, error: { message: "flip denied" } },
+    });
+    await expect(sweepStalePendingJobsForOwner(admin, "u-1")).resolves.toBe(0);
+    expect(removed).toEqual([]);
+    expect(warn).toHaveBeenCalledWith("sweepStalePendingJobsForOwner: sweep failed for user u-1: flip denied");
+  });
 });
 
 describe("sweepAbandonedSourcesGlobally", () => {
@@ -650,7 +683,8 @@ describe("sweepAbandonedSourcesGlobally", () => {
     // Flip failed → 0 flipped, but the NFR-critical delete pass still reaped.
     expect(result).toEqual({ flipped: 0, deleted: 1, resultsDeleted: 0 });
     expect(removed).toEqual([["u-1/j-1/source.jpg"]]);
-    expect(warn).toHaveBeenCalled();
+    // The stalled rows' only diagnostic: it must carry the pass and the cause (full impl review F4).
+    expect(warn).toHaveBeenCalledWith("sweepAbandonedSourcesGlobally: row-flip pass failed: flip boom");
   });
 
   it("never throws and reports deleted:0 when the RPC errors", async () => {
@@ -664,8 +698,8 @@ describe("sweepAbandonedSourcesGlobally", () => {
     expect(removed).toEqual([]);
   });
 
-  it("reports deleted:0 and never throws when the batched remove errors", async () => {
-    vi.spyOn(console, "warn").mockImplementation(() => undefined);
+  it("reports deleted:0, never throws and warns with the cause when the batched remove errors", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
     const { admin } = makeReaperAdmin({
       flipResult: { data: [], error: null },
       rpcResult: { data: [{ name: "u-1/j-1/source.jpg" }], error: null },
@@ -673,6 +707,7 @@ describe("sweepAbandonedSourcesGlobally", () => {
     });
     const result = await sweepAbandonedSourcesGlobally(admin);
     expect(result).toEqual({ flipped: 0, deleted: 0, resultsDeleted: 0 });
+    expect(warn).toHaveBeenCalledWith("sweepAbandonedSourcesGlobally: source batch delete failed: storage gone");
   });
 
   it("warns (no silent cap) when the stale source set hits the max bound", async () => {

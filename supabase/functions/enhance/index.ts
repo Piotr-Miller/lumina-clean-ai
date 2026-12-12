@@ -53,6 +53,7 @@ import { MAX_RESULT_BYTES } from "./openai-images.ts";
 import { type CompleteDeps, completeJobWithResult } from "./complete.ts";
 import { type ProviderDeps, PROVIDERS, resolveProvider } from "./providers.ts";
 import { scrubSentryEvent } from "./sentry-scrub.ts";
+import { withJobAwareDedupe } from "./sentry-integrations.ts";
 import { signSourceWithRetry } from "./source-sign.ts";
 import { readJobWithProvider, runStart } from "./start-core.ts";
 
@@ -78,6 +79,9 @@ Sentry.init({
   initialScope: { tags: { runtime: "edge" } },
   beforeSend: (event) => scrubSentryEvent(event),
   beforeSendTransaction: (event) => scrubSentryEvent(event),
+  // Dedupe would drop a second job's same-shaped failure; job events bypass it
+  // (./sentry-integrations.ts).
+  integrations: withJobAwareDedupe,
 });
 
 // Wire the shared job-service swallow sites (bestEffortRemove, the sweeps) to

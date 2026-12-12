@@ -12,10 +12,16 @@
  * before the write, so a write that throws cannot lose it. A structured provider
  * error first has its sensitive keys redacted (`scrubRedactDeep`) and is only
  * then serialized, so an opaque value under `authorization` or `token` never
- * reaches either sink as text the string filters cannot recognise.
+ * reaches either sink as text the string filters cannot recognise; a string that
+ * is itself serialized JSON gets the same key redaction (full impl review F2).
+ *
+ * The Sentry message names the job, so two jobs failing the same way are two
+ * distinct events, and a fingerprint of route + code keeps them in one issue
+ * (full impl review F1; `./sentry-integrations.ts` lets job events past Dedupe).
  */
 import type { JobErrorCode } from "@/types";
 import type { PredictionFailureCode } from "../../../src/lib/services/replicate-webhook.ts";
+import { keyRedactedJson } from "./redact-json.ts";
 import { scrubRedactDeep, scrubRedactString } from "./sentry-scrub.ts";
 
 /** Compile-time proof that a prediction's failure codes are `JobErrorCode`s. */
@@ -28,7 +34,12 @@ export interface PredictionFailedDeps {
   /** `Sentry.captureMessage`. */
   captureMessage(
     message: string,
-    context: { level: "warning"; tags: Record<string, string>; extra: Record<string, unknown> },
+    context: {
+      level: "warning";
+      tags: Record<string, string>;
+      fingerprint: string[];
+      extra: Record<string, unknown>;
+    },
   ): void;
   /** `Sentry.flush`: the isolate may be frozen right after the response. */
   flush(): Promise<void>;
@@ -44,7 +55,7 @@ export interface PredictionFailedInput {
 
 /** Key-redact a structured error, then serialize it; the string filters run after. */
 function detailText(detail: string | object): string {
-  if (typeof detail === "string") return detail;
+  if (typeof detail === "string") return keyRedactedJson(detail);
   try {
     return JSON.stringify(scrubRedactDeep(detail));
   } catch {
@@ -57,9 +68,10 @@ export async function handlePredictionFailed(deps: PredictionFailedDeps, input: 
   const { jobId, outcome } = input;
   const detail = scrubRedactString(detailText(outcome.detail));
   deps.warn(`enhance/callback: prediction for job ${jobId} failed (${outcome.errorCode}): ${detail}`);
-  deps.captureMessage(`enhance/callback: prediction failed (${outcome.errorCode})`, {
+  deps.captureMessage(`enhance/callback: prediction for job ${jobId} failed (${outcome.errorCode})`, {
     level: "warning",
     tags: { route: "enhance.callback" },
+    fingerprint: ["enhance.callback", "prediction_failed", outcome.errorCode],
     extra: { jobId, detail },
   });
   await deps.flush();
