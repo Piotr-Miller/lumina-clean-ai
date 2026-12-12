@@ -123,3 +123,11 @@ constant bounds both prediction-create and output-fetch although they scale with
 claim. Since `cloud-ai-provider-seam` (2026-12-04) the claim sets `provider_called_at`, so a `start_failed` after it
 counts toward the caps; see `research.md` § Summary. The page's `start_failed` copy makes no claim either way
 (plan.md § Definitions, "`start_failed` copy").
+
+2026-12-12: conductor phase 2 re-review: now (outsideScope), round 1; 146 lines from the reviewed state
+
+2026-12-12: send intent triage:wait resolved delivered by the owner
+
+2026-12-12: conductor phase 2 re-review: now (outsideScope), round 2; 52 lines from the reviewed state
+
+2026-12-12: conductor phase 2 re-review: none (nothingFixed), round 3; 0 lines from the reviewed state

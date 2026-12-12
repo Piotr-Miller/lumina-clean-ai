@@ -145,14 +145,16 @@ export type PredictionFailureCode = "replicate_failed" | "input_has_alpha";
 
 /**
  * Terminal action the `/callback` route should take for a completion payload.
- * A failure carries its code and, separately, the prediction's whole error text
- * as `detail` — neither redacted nor clipped here — for the caller to redact and
- * route to the Edge log and Sentry. The row never receives `detail` (change
+ * A failure carries its code and, separately, the prediction's whole error as
+ * `detail` — neither redacted nor clipped here — for the caller to redact and
+ * route to the Edge log and Sentry. A structured provider error stays an object,
+ * so the caller can redact sensitive keys before serializing it; a text error
+ * stays its text. The row never receives `detail` (change
  * `cloud-error-message-leak`).
  */
 export type PredictionOutcome =
   | { kind: "succeeded"; outputUrl: string }
-  | { kind: "failed"; errorCode: PredictionFailureCode; detail: string }
+  | { kind: "failed"; errorCode: PredictionFailureCode; detail: string | object }
   | { kind: "ignore" };
 
 /**
@@ -205,11 +207,12 @@ export function mapPredictionToOutcome(payload: ReplicatePredictionPayload): Pre
     }
     case "failed":
     case "canceled": {
-      const detail = errorText(payload.error);
+      // Classify on the whole serialized error; hand on a structured error as-is.
+      const text = errorText(payload.error);
       return {
         kind: "failed",
-        errorCode: detail.includes(TORCH_THREE_CHANNEL_SIGNATURE) ? "input_has_alpha" : "replicate_failed",
-        detail,
+        errorCode: text.includes(TORCH_THREE_CHANNEL_SIGNATURE) ? "input_has_alpha" : "replicate_failed",
+        detail: payload.error !== null && typeof payload.error === "object" ? payload.error : text,
       };
     }
     default:

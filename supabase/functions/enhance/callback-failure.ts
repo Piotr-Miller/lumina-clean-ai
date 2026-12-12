@@ -9,11 +9,14 @@
  * is sent first: redacted over the WHOLE text and then bounded
  * (`scrubRedactString` — clipping first could cut a secret in half and leave a
  * fragment the redaction no longer recognises), logged, captured, and flushed
- * before the write, so a write that throws cannot lose it.
+ * before the write, so a write that throws cannot lose it. A structured provider
+ * error first has its sensitive keys redacted (`scrubRedactDeep`) and is only
+ * then serialized, so an opaque value under `authorization` or `token` never
+ * reaches either sink as text the string filters cannot recognise.
  */
 import type { JobErrorCode } from "@/types";
 import type { PredictionFailureCode } from "../../../src/lib/services/replicate-webhook.ts";
-import { scrubRedactString } from "./sentry-scrub.ts";
+import { scrubRedactDeep, scrubRedactString } from "./sentry-scrub.ts";
 
 /** Compile-time proof that a prediction's failure codes are `JobErrorCode`s. */
 type IsJobErrorCode<T extends JobErrorCode> = T;
@@ -36,13 +39,23 @@ export interface PredictionFailedDeps {
 export interface PredictionFailedInput {
   jobId: string;
   /** The failed variant of `mapPredictionToOutcome`'s result. */
-  outcome: { errorCode: PredictionJobErrorCode; detail: string };
+  outcome: { errorCode: PredictionJobErrorCode; detail: string | object };
+}
+
+/** Key-redact a structured error, then serialize it; the string filters run after. */
+function detailText(detail: string | object): string {
+  if (typeof detail === "string") return detail;
+  try {
+    return JSON.stringify(scrubRedactDeep(detail));
+  } catch {
+    return "unserializable error";
+  }
 }
 
 /** Log and capture the redacted detail, flush, then write the code. A failing write propagates. */
 export async function handlePredictionFailed(deps: PredictionFailedDeps, input: PredictionFailedInput): Promise<void> {
   const { jobId, outcome } = input;
-  const detail = scrubRedactString(outcome.detail);
+  const detail = scrubRedactString(detailText(outcome.detail));
   deps.warn(`enhance/callback: prediction for job ${jobId} failed (${outcome.errorCode}): ${detail}`);
   deps.captureMessage(`enhance/callback: prediction failed (${outcome.errorCode})`, {
     level: "warning",

@@ -259,6 +259,22 @@ Deno.test(
   },
 );
 
+Deno.test("a JSON Replicate error has its sensitive keys redacted before it reaches Sentry", async () => {
+  const h = harness({ provider: "replicate" });
+  const body = JSON.stringify({
+    detail: "invalid input",
+    authorization: "opaque-credential",
+    meta: { api_token: "opaque-2", api_key: "opaque-3" },
+  });
+  withReplicate(h, replicateFetch(() => new Response(body, { status: 422 })).fetchImpl);
+  await runStart(JOB_ID, h.deps);
+  assertCodeOnly(h.calls.failed[0]);
+  const msg = sentryText(h);
+  assert(msg.includes("invalid input"), msg);
+  assert(!msg.includes("opaque"), msg);
+  assert(msg.includes("[redacted]"), msg);
+});
+
 // 2b — the two leaks observed in production, reproduced through the real provider.
 Deno.test(
   "a fetch timeout goes to Sentry; the row gets start_failed and no text (real Replicate provider)",
