@@ -193,6 +193,23 @@ function withReplicate(h: ReturnType<typeof harness>, fetchImpl: typeof fetch, t
   h.deps.providerDeps.env = (name) => (name === "REPLICATE_API_TOKEN" ? (token ?? undefined) : undefined);
 }
 
+/**
+ * Everything this run handed Sentry: each captured exception's message and each
+ * captured message. Diagnostic detail goes here, never to the row (change
+ * `cloud-error-message-leak`).
+ */
+function sentryText(h: ReturnType<typeof harness>): string {
+  return [
+    ...h.calls.exceptions.map((e) => (e.err instanceof Error ? e.err.message : String(e.err))),
+    ...h.calls.messages,
+  ].join("\n");
+}
+
+/** A failure write carries the code and the guard, and no text: the row's sentence is chosen by the code. */
+function assertCodeOnly(cmd: MarkJobFailedCommand) {
+  assertEquals(Object.keys(cmd).sort(), ["errorCode", "fromStatus", "jobId"], JSON.stringify(cmd));
+}
+
 // --- async --------------------------------------------------------------
 
 Deno.test("async success records the id and returns 200 (real Replicate provider)", async () => {
@@ -222,21 +239,63 @@ Deno.test("async 429 is classified provider_rate_limited, after the claim, and s
   assertEquals(h.row.status, "failed");
 });
 
-Deno.test("a Replicate error echoing the signed source URL reaches the row redacted", async () => {
-  const h = harness({ provider: "replicate" });
-  const f = replicateFetch(
-    () =>
-      new Response("bad input https://signed.example/source.jpg?token=SECRET-SIGNED-TOKEN-123 r8_abcdefghijk", {
-        status: 422,
-      }),
-  );
-  withReplicate(h, f.fetchImpl);
-  await runStart(JOB_ID, h.deps);
-  const msg = h.calls.failed[0].errorMessage;
-  assert(msg.includes("Replicate predictions.create failed (422)"), msg);
-  assert(!msg.includes("SECRET-SIGNED-TOKEN") && !msg.includes("r8_abcdefghijk"), msg);
-  assert(msg.includes("[redacted]"), msg);
-});
+Deno.test(
+  "a Replicate error echoing the signed source URL reaches Sentry redacted, and the row not at all",
+  async () => {
+    const h = harness({ provider: "replicate" });
+    const f = replicateFetch(
+      () =>
+        new Response("bad input https://signed.example/source.jpg?token=SECRET-SIGNED-TOKEN-123 r8_abcdefghijk", {
+          status: 422,
+        }),
+    );
+    withReplicate(h, f.fetchImpl);
+    await runStart(JOB_ID, h.deps);
+    assertCodeOnly(h.calls.failed[0]);
+    const msg = sentryText(h);
+    assert(msg.includes("Replicate predictions.create failed (422)"), msg);
+    assert(!msg.includes("SECRET-SIGNED-TOKEN") && !msg.includes("r8_abcdefghijk"), msg);
+    assert(msg.includes("[redacted]"), msg);
+  },
+);
+
+// 2b — the two leaks observed in production, reproduced through the real provider.
+Deno.test(
+  "a fetch timeout goes to Sentry; the row gets start_failed and no text (real Replicate provider)",
+  async () => {
+    const h = harness({ provider: "replicate" });
+    const fetchImpl = (() => Promise.reject(new DOMException("Signal timed out.", "TimeoutError"))) as typeof fetch;
+    withReplicate(h, fetchImpl);
+    const res = await runStart(JOB_ID, h.deps);
+    assertEquals(res.status, 500);
+    assertEquals(h.calls.failed.length, 1);
+    assertCodeOnly(h.calls.failed[0]);
+    assertEquals(h.calls.failed[0].errorCode, "start_failed");
+    assertEquals(h.calls.failed[0].fromStatus, "processing");
+    assert(
+      h.calls.exceptions.some(
+        (e) => e.operation === "start.provider" && (e.err as Error).message === "Signal timed out.",
+      ),
+      sentryText(h),
+    );
+  },
+);
+
+Deno.test(
+  "a 502 HTML page goes to Sentry; the row gets start_failed and no text (real Replicate provider)",
+  async () => {
+    const h = harness({ provider: "replicate" });
+    const page = "<html><head><title>502 Bad Gateway</title></head><body><h1>502 Bad Gateway</h1></body></html>";
+    withReplicate(h, replicateFetch(() => new Response(page, { status: 502 })).fetchImpl);
+    const res = await runStart(JOB_ID, h.deps);
+    assertEquals(res.status, 500);
+    assertEquals(h.calls.failed.length, 1);
+    assertCodeOnly(h.calls.failed[0]);
+    assertEquals(h.calls.failed[0].errorCode, "start_failed");
+    const detail = sentryText(h);
+    assert(detail.includes("(502)") && detail.includes("Bad Gateway"), detail);
+  },
+);
 
 Deno.test("a missing Replicate token fails in prepare, before the claim, and releases the slot", async () => {
   const h = harness({ provider: "replicate" });
@@ -328,10 +387,10 @@ Deno.test("a sync provider error marks the job failed and still counts, because 
   await h.calls.tasks[0];
   assert(h.row.marker);
   assertEquals(h.row.status, "failed");
-  assertEquals(h.calls.failed, [
-    { jobId: JOB_ID, errorCode: "start_failed", errorMessage: "model exploded", fromStatus: "processing" },
-  ]);
-  assert(h.calls.exceptions.some((e) => e.operation === "start.provider"));
+  assertEquals(h.calls.failed, [{ jobId: JOB_ID, errorCode: "start_failed", fromStatus: "processing" }]);
+  assert(
+    h.calls.exceptions.some((e) => e.operation === "start.provider" && (e.err as Error).message === "model exploded"),
+  );
   assert(h.calls.flushes >= 1, "the task flushes Sentry before it ends");
 });
 
@@ -439,7 +498,7 @@ Deno.test("a read error is handled like a timeout", async () => {
   assertEquals(h.calls.failed[0].fromStatus, "queued");
 });
 
-Deno.test("an unknown provider fails with a message naming it", async () => {
+Deno.test("an unknown provider fails with a Sentry message naming it", async () => {
   const h = harness({ provider: "openai", registry: {} });
   const res = await runStart(JOB_ID, h.deps);
   assertEquals(res.status, 500);
@@ -447,8 +506,11 @@ Deno.test("an unknown provider fails with a message naming it", async () => {
   const failure = h.calls.failed[0];
   assertEquals(failure.fromStatus, "queued");
   assertEquals(failure.errorCode, "start_failed");
-  assert(failure.errorMessage.includes("'openai'"), failure.errorMessage);
-  assert(h.calls.messages.some((m) => m.includes("'openai'")));
+  assertCodeOnly(failure);
+  assert(
+    h.calls.messages.some((m) => m.includes("'openai'")),
+    sentryText(h),
+  );
   assertEquals(h.calls.claims, 0);
 });
 
@@ -462,7 +524,11 @@ Deno.test(
       assertEquals(res.status, 500, id);
       assertEquals(h.calls.claims, 0, `${id} must not be claimed`);
       await h.calls.tasks[0];
-      assert(h.calls.failed[0].errorMessage.includes(`'${id}'`), id);
+      assertCodeOnly(h.calls.failed[0]);
+      assert(
+        h.calls.messages.some((m) => m.includes(`'${id}'`)),
+        id,
+      );
     }
   },
 );
@@ -579,14 +645,14 @@ function usageLine(h: ReturnType<typeof harness>) {
   return lines[0];
 }
 
-/** A counted failure: claimed, written from `processing`, no OpenAI text in the row. */
+/** A counted failure: claimed, written from `processing`, no text in the row and no OpenAI text in Sentry. */
 function assertCountedFailure(h: ReturnType<typeof harness>, code: string) {
   assert(h.row.marker, "the claim set the marker, so the job counts");
   assertEquals(h.calls.failed.length, 1);
   assertEquals(h.calls.failed[0].errorCode, code);
   assertEquals(h.calls.failed[0].fromStatus, "processing");
   assertEquals(h.row.status, "failed");
-  assert(!h.calls.failed[0].errorMessage.includes("OPENAI-INTERNAL"), h.calls.failed[0].errorMessage);
+  assertCodeOnly(h.calls.failed[0]);
   for (const e of h.calls.exceptions) {
     assert(!String((e.err as Error).message).includes("OPENAI-INTERNAL"), "Sentry gets the app text only");
   }
@@ -636,7 +702,8 @@ Deno.test("sunburst: a non-allowed E2E_OPENAI_BASE_URL fails in prepare, and the
     await runSunburst(h);
     assertEquals(h.calls.claims, 0, baseUrl);
     assertEquals(h.calls.failed[0].fromStatus, "queued", baseUrl);
-    assert(h.calls.failed[0].errorMessage.includes("E2E_OPENAI_BASE_URL"), baseUrl);
+    assertCodeOnly(h.calls.failed[0]);
+    assert(sentryText(h).includes("E2E_OPENAI_BASE_URL"), baseUrl);
     assertEquals(sent.length, 0, baseUrl);
   }
 });
@@ -705,6 +772,7 @@ Deno.test("sunburst: 500 → start_failed; a transport error → start_failed", 
   await runSunburst(h);
   assertCountedFailure(h, "start_failed");
   assertEquals(usageLine(h).httpStatus, 500);
+  assert(sentryText(h).includes("HTTP 500, code server_error"), sentryText(h));
 
   const t = harness({ provider: "openai" });
   withOpenAi(t, new TypeError("error sending request: OPENAI-INTERNAL connection reset"));
@@ -717,7 +785,7 @@ Deno.test("sunburst: an oversized b64_json is refused before decoding", async ()
   withOpenAi(h, () => new Response(JSON.stringify({ data: [{ b64_json: "!".repeat(MAX_B64_JSON_CHARS + 1) }] })));
   await runSunburst(h);
   assertCountedFailure(h, "start_failed");
-  assert(h.calls.failed[0].errorMessage.includes("too large"), h.calls.failed[0].errorMessage);
+  assert(sentryText(h).includes("too large"), sentryText(h));
 });
 
 Deno.test("sunburst: a wrong output size → start_failed, and the usage OpenAI billed is still logged", async () => {
@@ -755,7 +823,7 @@ Deno.test("sunburst: an answer over the byte cap is refused while it is read, ne
   });
   await runSunburst(h);
   assertCountedFailure(h, "start_failed");
-  assert(h.calls.failed[0].errorMessage.includes("too large"), h.calls.failed[0].errorMessage);
+  assert(sentryText(h).includes("too large"), sentryText(h));
   assert(produced <= MAX_RESPONSE_BYTES + 3 * CHUNK, `read ${produced} bytes`);
   assertEquals(usageLine(h).httpStatus, 200);
 });
@@ -768,7 +836,7 @@ Deno.test("sunburst: a declared Content-Length over the cap is refused before re
   );
   await runSunburst(h);
   assertCountedFailure(h, "start_failed");
-  assert(h.calls.failed[0].errorMessage.includes("too large"), h.calls.failed[0].errorMessage);
+  assert(sentryText(h).includes("too large"), sentryText(h));
 });
 
 Deno.test("sunburst: an error answer with no body is classified by status alone", async () => {
@@ -808,7 +876,7 @@ Deno.test("sunburst: a failed re-read before the call → nothing is sent, start
   await runSunburst(h);
   assertEquals(sent.length, 0);
   assertCountedFailure(h, "start_failed");
-  assert(h.calls.failed[0].errorMessage.includes("nothing was sent"), h.calls.failed[0].errorMessage);
+  assert(sentryText(h).includes("nothing was sent"), sentryText(h));
 });
 
 Deno.test("sunburst: an aspect over 3:1 is refused after the claim, without a call", async () => {
@@ -817,10 +885,10 @@ Deno.test("sunburst: an aspect over 3:1 is refused after the claim, without a ca
   await runSunburst(h);
   assertCountedFailure(h, "start_failed");
   assertEquals(sent.length, 0);
-  assert(h.calls.failed[0].errorMessage.includes("3:1"), h.calls.failed[0].errorMessage);
+  assert(sentryText(h).includes("3:1"), sentryText(h));
 });
 
-Deno.test("sunburst: no failure path writes OpenAI's error text to the row", async () => {
+Deno.test("sunburst: no failure path writes text to the row, or OpenAI's error text to Sentry", async () => {
   const answers: ((() => Response) | Error)[] = [
     openAiError(400, "moderation_blocked"),
     openAiError(429, "rate_limit_exceeded"),
@@ -835,7 +903,8 @@ Deno.test("sunburst: no failure path writes OpenAI's error text to the row", asy
     withOpenAi(h, answer);
     const res = await runSunburst(h);
     assertEquals(h.calls.failed.length, 1);
-    assert(!h.calls.failed[0].errorMessage.includes("OPENAI-INTERNAL"), h.calls.failed[0].errorMessage);
+    assertCodeOnly(h.calls.failed[0]);
+    assert(!sentryText(h).includes("OPENAI-INTERNAL"), sentryText(h));
     assert(!JSON.stringify(res.body).includes("OPENAI-INTERNAL"));
     assertEquals(h.calls.logs.length, 1, "the usage line is logged on failure too");
   }

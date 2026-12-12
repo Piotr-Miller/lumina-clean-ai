@@ -16,6 +16,8 @@ import {
   PROVIDER_BILLING_LIMIT_MESSAGE,
   CLOUD_UNAVAILABLE_MESSAGE,
   isCloudUnavailable,
+  JOB_SNAPSHOT_COLUMNS,
+  toJobSnapshot,
 } from "@/components/hooks/cloud-job-decisions";
 import { STRINGS } from "@/lib/enhance-strings";
 import type { JobErrorCode } from "@/types";
@@ -302,5 +304,30 @@ describe("isCloudUnavailable", () => {
   it("any active path is available", () => {
     expect(isCloudUnavailable({ id: "bread" })).toBe(false);
     expect(isCloudUnavailable({ id: "sunburst" })).toBe(false);
+  });
+});
+
+describe("job row snapshot (review F1: the failure code survives both delivery paths)", () => {
+  it("the catch-up read selects error_code alongside status and result_path", () => {
+    const columns = JOB_SNAPSHOT_COLUMNS.split(",").map((c) => c.trim());
+    expect(columns).toEqual(expect.arrayContaining(["status", "result_path", "error_code"]));
+    expect(columns).not.toContain("error_message");
+  });
+
+  it("a row that is already failed with moderation_blocked shows the moderation copy", () => {
+    const snap = toJobSnapshot({ status: "failed", result_path: null, error_code: "moderation_blocked" });
+    const phase = deriveCloudPhase(phaseInput({ status: snap.status }));
+    expect(phase).toBe("failed");
+    expect(
+      deriveDisplayError({ phase, status: snap.status, timedOut: false, loadError: null, errorCode: snap.errorCode }),
+    ).toBe(MODERATION_BLOCKED_MESSAGE);
+  });
+
+  it("carries status and result path unchanged for a succeeded row", () => {
+    expect(toJobSnapshot({ status: "succeeded", result_path: "u/j/result.png", error_code: null })).toEqual({
+      status: "succeeded",
+      resultPath: "u/j/result.png",
+      errorCode: null,
+    });
   });
 });

@@ -11,6 +11,7 @@ import {
   sweepAbandonedSourcesGlobally,
 } from "@/lib/services/photo-job.service";
 import { BREAD_VERSION } from "@/lib/services/bread";
+import { JOB_FAILURE_RECORD } from "@/lib/services/job-failure";
 import { failTimedOutJobResponse } from "@/lib/services/timeout.handler";
 import { cancelCloudJobResponse } from "@/lib/services/cancel.handler";
 import { createCloudJobResponse } from "@/lib/services/cloud-create-job.handler";
@@ -20,7 +21,6 @@ import {
   updateCloudSettingsResponse,
 } from "@/lib/services/cloud-admin.handler";
 import { parseAdminIds } from "@/lib/admin-access";
-import { STRINGS } from "@/lib/enhance-strings";
 import type { CloudAdminState, CreatePhotoJobCommand, CreatePhotoJobResponse } from "@/types";
 import { supabaseAdmin, supabaseAnonKey, supabaseCli, supabaseUrl, supabaseWorkdir } from "./env";
 import { createTestUser, deleteTestUser, type TestUser } from "./helpers/test-users";
@@ -1341,7 +1341,6 @@ describe("admit_cloud_job (FR-014 guarded admission, every level)", () => {
       await markJobFailed(supabaseAdmin, {
         jobId: admitted.jobId,
         errorCode: "provider_rate_limited",
-        errorMessage: "test: provider call failed after the claim",
       }),
     ).toBe(true);
 
@@ -1362,7 +1361,6 @@ describe("admit_cloud_job (FR-014 guarded admission, every level)", () => {
       await markJobFailed(supabaseAdmin, {
         jobId: admitted.jobId,
         errorCode: "start_failed",
-        errorMessage: "test: failed before the claim",
       }),
     ).toBe(true);
 
@@ -1400,7 +1398,6 @@ describe("admit_cloud_job (FR-014 guarded admission, every level)", () => {
       await markJobFailed(supabaseAdmin, {
         jobId: admitted.jobId,
         errorCode: "replicate_failed",
-        errorMessage: "test: old code failed after the provider call",
       }),
     ).toBe(true);
 
@@ -2668,10 +2665,15 @@ describe("POST /api/enhance/cloud/timeout — cross-user IDOR (route boundary)",
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ flipped: true });
 
-    const { data: row, error } = await supabaseAdmin.from("jobs").select("status, error_code").eq("id", jobId).single();
+    const { data: row, error } = await supabaseAdmin
+      .from("jobs")
+      .select("status, error_code, error_message")
+      .eq("id", jobId)
+      .single();
     expect(error).toBeNull();
     expect(row?.status).toBe("failed");
     expect(row?.error_code).toBe("timeout");
+    expect(row?.error_message).toBe(JOB_FAILURE_RECORD.timeout);
   });
 });
 
@@ -2793,7 +2795,7 @@ describe("POST /api/enhance/cloud/cancel — cross-user IDOR + flip (route bound
     expect(error).toBeNull();
     expect(row?.status).toBe("failed");
     expect(row?.error_code).toBe("canceled");
-    expect(row?.error_message).toBe(STRINGS.cloudErrors.canceled);
+    expect(row?.error_message).toBe(JOB_FAILURE_RECORD.canceled);
     expect(row?.completed_at).not.toBeNull();
 
     // Source object is gone.

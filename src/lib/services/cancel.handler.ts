@@ -1,6 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { z } from "zod";
-import { STRINGS } from "@/lib/enhance-strings";
 import { markPendingJobFailedForOwner } from "@/lib/services/photo-job.service";
 
 /**
@@ -131,7 +130,6 @@ export async function cancelCloudJobResponse(input: CancelCloudJobInput): Promis
       jobId: parsed.data.jobId,
       userId: user.id,
       errorCode: "canceled",
-      errorMessage: STRINGS.cloudErrors.canceled,
     });
     // True hard-cancel: stop the paid Replicate compute via the Edge Function
     // (only it holds the token). Only when we actually flipped a row — a no-op

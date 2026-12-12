@@ -1,5 +1,5 @@
 import { STRINGS } from "@/lib/enhance-strings";
-import type { JobErrorCode, PhotoJobStatus } from "@/types";
+import type { JobErrorCode, PhotoJob, PhotoJobStatus } from "@/types";
 
 /** Coarse render phase the workspace gates on (derived from the live job state). */
 export type CloudJobPhase = "idle" | "processing" | "succeeded" | "failed";
@@ -102,6 +102,33 @@ export function shouldFailAfterQueuedReRead(readStatus: PhotoJobStatus | null): 
  */
 export function shouldCancelInFlight(phase: CloudJobPhase, jobId: string | null): boolean {
   return phase === "processing" && jobId !== null;
+}
+
+/**
+ * The `jobs` columns the hook reads, for the catch-up read's `select`. The pushed
+ * UPDATE carries the whole row; both delivery paths go through
+ * {@link toJobSnapshot}, so dropping `error_code` here would silently swap
+ * code-specific copy for the generic message on a failure that lands before the
+ * subscription (change `cloud-error-message-leak`, review F1).
+ */
+export const JOB_SNAPSHOT_COLUMNS = "status, result_path, error_code";
+
+/**
+ * The subset of the `jobs` row the hook reads. `error_message` is deliberately
+ * absent: the failure copy is chosen by `error_code` alone.
+ */
+export type JobSnapshotRow = Pick<PhotoJob, "status" | "result_path" | "error_code">;
+
+/** A row snapshot in the hook's own terms, as folded into its state. */
+export interface JobSnapshot {
+  status: PhotoJobStatus;
+  resultPath: string | null;
+  errorCode: string | null;
+}
+
+/** Maps a row (catch-up read or pushed UPDATE) to the snapshot the hook folds in. */
+export function toJobSnapshot(row: JobSnapshotRow): JobSnapshot {
+  return { status: row.status, resultPath: row.result_path, errorCode: row.error_code };
 }
 
 /** Inputs to {@link deriveCloudPhase} — the live job state the render phase derives from. */

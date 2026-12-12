@@ -82,13 +82,24 @@ function parseSize(size: string | undefined): { width: number; height: number } 
   return match ? { width: Number(match[1]), height: Number(match[2]) } : null;
 }
 
+/** Options for {@link serveOpenAiStub}. */
+export interface OpenAiStubOptions {
+  /**
+   * Answer every well-formed edits call with this HTTP status and OpenAI error
+   * `code` instead of an image — the call is still recorded first, so a check can
+   * prove the failure came from the provider, after the claim. Used by the
+   * manual failure-copy check of change `cloud-error-message-leak`.
+   */
+  failWith?: { status: number; code: string };
+}
+
 /**
  * Start the stub on `0.0.0.0:8787`. Resolves once the socket is listening. A
  * request it cannot honour (wrong path, no image part, no parsable size) gets a
  * 400 in OpenAI's error shape and is NOT recorded, so the job fails loudly as
  * `start_failed` and the spec's recorded-call assertion names the gap.
  */
-export async function serveOpenAiStub(): Promise<OpenAiStub> {
+export async function serveOpenAiStub(options: OpenAiStubOptions = {}): Promise<OpenAiStub> {
   const edits: RecordedEdit[] = [];
 
   const server = createServer((req, res) => {
@@ -121,6 +132,10 @@ export async function serveOpenAiStub(): Promise<OpenAiStub> {
           return;
         }
         edits.push({ fields, imageBytes: Buffer.from(await image.arrayBuffer()), imageType: image.type });
+        if (options.failWith) {
+          reply(options.failWith.status, { error: { code: options.failWith.code, message: "stub forced failure" } });
+          return;
+        }
         reply(200, {
           created: Math.floor(Date.now() / 1000),
           data: [{ b64_json: solidPng(size.width, size.height).toString("base64") }],
