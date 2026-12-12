@@ -149,6 +149,26 @@ export interface RecordJobPredictionCommand {
 }
 
 /**
+ * The closed set of `jobs.error_code` values a writer produces (change
+ * `cloud-error-message-leak`). The page picks its failure copy by this code and
+ * every code→text map is typed `Record<JobErrorCode, string>`, so a code without
+ * copy is a type error. `PhotoJob.error_code` stays `string | null`: a legacy row
+ * may hold a value outside this union, which the page treats as unknown.
+ */
+export type JobErrorCode =
+  | "start_failed"
+  | "provider_rate_limited"
+  | "moderation_blocked"
+  | "provider_timeout"
+  | "provider_billing_limit"
+  | "replicate_failed"
+  | "input_has_alpha"
+  | "callback_failed"
+  | "timeout"
+  | "canceled"
+  | "abandoned";
+
+/**
  * Input to {@link markJobFailed}. Called by S-04's Edge Function on a pipeline
  * error or a failed Replicate prediction. On a confirmed flip the source object
  * is deleted (S-08: the failed-path half of the ≤24h source-retention NFR).

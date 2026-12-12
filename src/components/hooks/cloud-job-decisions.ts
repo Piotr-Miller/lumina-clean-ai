@@ -1,52 +1,64 @@
 import { STRINGS } from "@/lib/enhance-strings";
-import type { PhotoJobStatus } from "@/types";
+import type { JobErrorCode, PhotoJobStatus } from "@/types";
 
 /** Coarse render phase the workspace gates on (derived from the live job state). */
 export type CloudJobPhase = "idle" | "processing" | "succeeded" | "failed";
 
 // User-facing failure copy — values live in the enhance-strings module (i18n
 // readiness), re-exported here under the original names so tests and consumers
-// keep their imports. The two timeout strings — this client-side one and the
-// timeout route's own row-level write — are identical, so there's no flicker between them.
+// keep their imports. The client-side timeout (the hook's local `timedOut` flag)
+// and a row whose `error_code` is `timeout` show the same string, so there's no
+// flicker between them.
 export const TIMEOUT_MESSAGE = STRINGS.cloudErrors.timeout;
 export const GENERIC_FAILED_MESSAGE = STRINGS.cloudErrors.genericFailed;
 // Provider (Replicate) rate-limit — distinct from the create-job daily cap, which
 // has its own copy. Keyed off the row's `error_code` (`provider_rate_limited`),
 // set by the Edge Function's `classifyStartFailure` on a 429.
 export const PROVIDER_RATE_LIMITED_MESSAGE = STRINGS.cloudErrors.providerRateLimited;
-// Alpha-PNG (RGBA) input rejected by Bread, which needs a 3-channel RGB tensor.
-// The reactive recovery (Convert to RGB and try again) is offered alongside.
+// Alpha-PNG (RGBA) input rejected by Bread, which needs a 3-channel RGB tensor
+// (`error_code` `input_has_alpha`). The reactive recovery (Convert to RGB and try
+// again) is offered alongside — see {@link isAlphaInputFailure}.
 export const RGBA_ALPHA_MESSAGE = STRINGS.cloudErrors.rgbaAlpha;
 // Sunburst failure codes (change `gpt-image-26-sunburst-delivery`), written by
-// the Edge's `openai` provider. Its row `error_message` is a fixed app sentence
-// and never OpenAI's text, but each code still gets its own copy here.
+// the Edge's `openai` provider.
 export const MODERATION_BLOCKED_MESSAGE = STRINGS.cloudErrors.moderationBlocked;
 export const PROVIDER_TIMEOUT_MESSAGE = STRINGS.cloudErrors.providerTimeout;
 export const PROVIDER_BILLING_LIMIT_MESSAGE = STRINGS.cloudErrors.providerBillingLimit;
 export const CLOUD_UNAVAILABLE_MESSAGE = STRINGS.cloudErrors.cloudUnavailable;
 
-/** Friendly copy per row-level `error_code`; any other code falls through to the row's message. */
-const ERROR_CODE_MESSAGES: Readonly<Record<string, string>> = {
+/**
+ * User-facing copy per row-level `error_code` (change `cloud-error-message-leak`).
+ * Exhaustive over {@link JobErrorCode}: a new code without copy is a type error.
+ * A code outside the union (a legacy row, a future writer) is not in this map and
+ * shows {@link GENERIC_FAILED_MESSAGE}. The `error_message` column is never read.
+ */
+const ERROR_CODE_MESSAGES: Readonly<Record<JobErrorCode, string>> = {
+  start_failed: GENERIC_FAILED_MESSAGE,
   provider_rate_limited: PROVIDER_RATE_LIMITED_MESSAGE,
   moderation_blocked: MODERATION_BLOCKED_MESSAGE,
   provider_timeout: PROVIDER_TIMEOUT_MESSAGE,
   provider_billing_limit: PROVIDER_BILLING_LIMIT_MESSAGE,
+  replicate_failed: GENERIC_FAILED_MESSAGE,
+  input_has_alpha: RGBA_ALPHA_MESSAGE,
+  callback_failed: GENERIC_FAILED_MESSAGE,
+  timeout: TIMEOUT_MESSAGE,
+  canceled: STRINGS.cloudErrors.canceled,
+  abandoned: GENERIC_FAILED_MESSAGE,
 };
 
-// Stable, front-of-message anchor of Bread's RGBA rejection, e.g.
-// `Input size must have a shape of (*, 3, H, W). Got torch.Size([1, 4, 96, 96])`.
-// Matched as a substring so it survives the row's 300-char `error_message`
-// truncation (the signature sits near the front); the trailing H/W dims vary.
-const RGBA_ALPHA_SIGNATURE = "Input size must have a shape of (*, 3";
+/** Own-property lookup, so `toString` or `__proto__` never reads as a known code. */
+function isKnownErrorCode(errorCode: string): errorCode is JobErrorCode {
+  return Object.hasOwn(ERROR_CODE_MESSAGES, errorCode);
+}
 
 /**
- * Recognize the alpha-channel (RGBA) failure from its `error_message` signature.
- * Truncation-safe: an early, dimension-independent substring (the model's
- * "needs 3 channels" complaint), not the full message. Drives both the friendly
- * copy in {@link deriveDisplayError} and the workspace's Convert-to-RGB button.
+ * Whether a failed job is Bread's alpha-channel (RGBA) rejection, which the
+ * server classifies as `input_has_alpha`. Drives the workspace's Convert-to-RGB
+ * button. Keyed off the code only: a legacy `replicate_failed` row that holds the
+ * torch text is not offered the button.
  */
-export function isRgbaAlphaError(errorMessage: string | null): boolean {
-  return errorMessage?.includes(RGBA_ALPHA_SIGNATURE) ?? false;
+export function isAlphaInputFailure(phase: CloudJobPhase, errorCode: string | null): boolean {
+  return phase === "failed" && errorCode === "input_has_alpha";
 }
 
 /**
@@ -120,31 +132,23 @@ export interface CloudDisplayErrorInput {
   status: PhotoJobStatus | null;
   timedOut: boolean;
   loadError: string | null;
-  errorMessage: string | null;
-  /** Row-level `error_code` (e.g. `provider_rate_limited`); keys the friendly map. */
+  /** Row-level `error_code`; the only row field that chooses the copy. */
   errorCode: string | null;
 }
 
 /**
- * The user-facing error for a `failed` phase: a row-level `failed` carries the
- * authoritative message; the client `TIMEOUT_MESSAGE` only covers the gap before the
- * timeout route's write lands; a load failure falls back to its own message.
- *
- * On a row-level `failed`, a known `error_code` maps to friendly copy first (a
- * provider 429 → {@link PROVIDER_RATE_LIMITED_MESSAGE}, and the Sunburst codes
- * `moderation_blocked`, `provider_timeout`, `provider_billing_limit`); then the
- * RGBA-signature message map ({@link isRgbaAlphaError} → {@link RGBA_ALPHA_MESSAGE});
- * unknown codes/messages fall back to the row's `error_message`, then the generic.
- * The fallback stays on Sunburst too: that row holds only app-written text (the
- * watchdog's `timeout` copy, the provider's fixed sentences), never OpenAI's.
+ * The user-facing error for a `failed` phase. On a row-level `failed` the copy is
+ * chosen by `error_code` alone: a known code shows its own copy, anything else
+ * (null, a legacy or future value) shows {@link GENERIC_FAILED_MESSAGE}. The row's
+ * `error_message` is a record for the database, not text for the user, and is
+ * never shown. Before a row-level `failed` lands, the client's local timeout shows
+ * {@link TIMEOUT_MESSAGE}; a result that failed to load shows its own message.
  */
 export function deriveDisplayError(input: CloudDisplayErrorInput): string | null {
-  const { phase, status, timedOut, loadError, errorMessage, errorCode } = input;
+  const { phase, status, timedOut, loadError, errorCode } = input;
   if (phase !== "failed") return null;
   if (status === "failed") {
-    if (errorCode !== null && Object.hasOwn(ERROR_CODE_MESSAGES, errorCode)) return ERROR_CODE_MESSAGES[errorCode];
-    if (isRgbaAlphaError(errorMessage)) return RGBA_ALPHA_MESSAGE;
-    return errorMessage ?? GENERIC_FAILED_MESSAGE;
+    return errorCode !== null && isKnownErrorCode(errorCode) ? ERROR_CODE_MESSAGES[errorCode] : GENERIC_FAILED_MESSAGE;
   }
   if (timedOut) return TIMEOUT_MESSAGE;
   return loadError ?? GENERIC_FAILED_MESSAGE;
