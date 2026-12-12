@@ -85,3 +85,46 @@ Deno.test("the RGBA rejection is written as input_has_alpha", async () => {
   });
   assertEquals(r.failed, [{ jobId: "job-2", errorCode: "input_has_alpha" }]);
 });
+
+Deno.test("the write waits for the flush to settle", async () => {
+  const r = recordingDeps();
+  let release!: () => void;
+  const held = new Promise<void>((resolve) => (release = resolve));
+  r.deps.flush = () => {
+    r.order.push("flush");
+    return held;
+  };
+  const done = handlePredictionFailed(r.deps, {
+    jobId: "job-3",
+    outcome: { errorCode: "replicate_failed", detail: "boom" },
+  });
+  // Let every already-resolvable microtask run; the write must still be pending.
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  assertEquals(r.order, ["warn", "capture", "flush"]);
+  assertEquals(r.failed, []);
+  release();
+  await done;
+  assertEquals(r.order, ["warn", "capture", "flush", "mark"]);
+});
+
+Deno.test("a structured error has its sensitive keys redacted before it is serialized", async () => {
+  const r = recordingDeps();
+  await handlePredictionFailed(r.deps, {
+    jobId: "job-4",
+    outcome: {
+      errorCode: "replicate_failed",
+      detail: {
+        message: "upstream refused",
+        authorization: "opaque-credential",
+        nested: { api_token: "opaque-2", api_key: "opaque-3" },
+      },
+    },
+  });
+  const detail = r.captured[0].context.extra.detail as string;
+  assert(detail.includes("upstream refused"), detail);
+  assert(!detail.includes("opaque"), detail);
+  assert(detail.includes("[redacted]"), detail);
+  assert(r.warns[0].includes(detail), r.warns[0]);
+  assert(!r.warns[0].includes("opaque"), r.warns[0]);
+  assertEquals(r.failed, [{ jobId: "job-4", errorCode: "replicate_failed" }]);
+});

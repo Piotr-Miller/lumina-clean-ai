@@ -213,9 +213,12 @@ describe("mapPredictionToOutcome", () => {
     ).toEqual({ kind: "succeeded", outputUrl: "https://r/a.jpg" });
   });
 
-  it("treats succeeded-without-output as a replicate_failed failure", () => {
-    const outcome = mapPredictionToOutcome({ id: "p1", status: "succeeded", output: null });
-    expect(outcome).toMatchObject({ kind: "failed", errorCode: "replicate_failed" });
+  it("treats succeeded-without-output as a replicate_failed failure, and says why", () => {
+    expect(mapPredictionToOutcome({ id: "p1", status: "succeeded", output: null })).toEqual({
+      kind: "failed",
+      errorCode: "replicate_failed",
+      detail: "Replicate reported success but returned no output URL",
+    });
   });
 
   it("maps any other prediction error to replicate_failed, with the text as detail", () => {
@@ -242,24 +245,49 @@ describe("mapPredictionToOutcome", () => {
     const outcome = mapPredictionToOutcome({ id: "p1", status: "failed", error: STRADDLING });
     if (outcome.kind !== "failed") throw new Error("expected a failure");
     expect(outcome.detail).toBe(STRADDLING);
-    const redacted = redactString(outcome.detail);
+    const redacted = redactString(STRADDLING);
     expect(redacted).toContain("[email]");
     expect(redacted).not.toMatch(/jane|example/);
     // What clipping first would have leaked:
     expect(redactString(STRADDLING.slice(0, 300))).toContain("jane.d");
   });
 
-  it("maps canceled to a failure", () => {
-    expect(mapPredictionToOutcome({ id: "p1", status: "canceled" }).kind).toBe("failed");
-  });
-
-  it("stringifies a non-string error, unclipped", () => {
-    const outcome = mapPredictionToOutcome({ id: "p1", status: "failed", error: { detail: "x".repeat(500) } });
-    expect(outcome).toEqual({
+  it("maps canceled with no error to a failure with the fallback explanation", () => {
+    expect(mapPredictionToOutcome({ id: "p1", status: "canceled" })).toEqual({
       kind: "failed",
       errorCode: "replicate_failed",
-      detail: JSON.stringify({ detail: "x".repeat(500) }),
+      detail: "prediction failed",
     });
+  });
+
+  it("gives a null error the same fallback explanation", () => {
+    expect(mapPredictionToOutcome({ id: "p1", status: "failed", error: null })).toEqual({
+      kind: "failed",
+      errorCode: "replicate_failed",
+      detail: "prediction failed",
+    });
+  });
+
+  it("turns a scalar error into its string text", () => {
+    expect(mapPredictionToOutcome({ id: "p1", status: "failed", error: 42 })).toEqual({
+      kind: "failed",
+      errorCode: "replicate_failed",
+      detail: "42",
+    });
+  });
+
+  it("hands a structured error on as the object itself, unclipped, so its keys can be redacted", () => {
+    const error = { detail: "x".repeat(500), authorization: "opaque-credential" };
+    expect(mapPredictionToOutcome({ id: "p1", status: "failed", error })).toEqual({
+      kind: "failed",
+      errorCode: "replicate_failed",
+      detail: error,
+    });
+  });
+
+  it("classifies a structured error on its whole serialized text", () => {
+    const outcome = mapPredictionToOutcome({ id: "p1", status: "failed", error: { message: TORCH_FULL } });
+    expect(outcome).toMatchObject({ kind: "failed", errorCode: "input_has_alpha" });
   });
 
   it("ignores non-terminal statuses (defensive — should not arrive with completed filter)", () => {

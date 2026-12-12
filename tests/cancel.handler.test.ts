@@ -1,7 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { cancelCloudJobResponse } from "@/lib/services/cancel.handler";
-import { STRINGS } from "@/lib/enhance-strings";
 
 /**
  * Hermetic route-boundary tests for the user-initiated hard-cancel
@@ -236,12 +235,6 @@ describe("cancelCloudJobResponse — best-effort Edge compute-cancel (Phase 2)",
     } finally {
       fetchSpy.mockRestore();
     }
-  });
-});
-
-describe("cancelCloudJobResponse — canceled copy", () => {
-  it("uses the canonical row-level cancel message", () => {
-    expect(STRINGS.cloudErrors.canceled).toContain("canceled");
   });
 });
 

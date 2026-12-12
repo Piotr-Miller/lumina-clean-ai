@@ -21,7 +21,7 @@ import {
   updateCloudSettingsResponse,
 } from "@/lib/services/cloud-admin.handler";
 import { parseAdminIds } from "@/lib/admin-access";
-import type { CloudAdminState, CreatePhotoJobCommand, CreatePhotoJobResponse } from "@/types";
+import type { CloudAdminState, CreatePhotoJobCommand, CreatePhotoJobResponse, JobErrorCode } from "@/types";
 import { supabaseAdmin, supabaseAnonKey, supabaseCli, supabaseUrl, supabaseWorkdir } from "./env";
 import { createTestUser, deleteTestUser, type TestUser } from "./helpers/test-users";
 
@@ -2826,5 +2826,145 @@ describe("POST /api/enhance/cloud/cancel — cross-user IDOR + flip (route bound
     const { data: row } = await supabaseAdmin.from("jobs").select("status, error_code").eq("id", jobId).single();
     expect(row?.status).toBe("succeeded");
     expect(row?.error_code).toBeNull();
+  });
+});
+
+describe("scrub_legacy_job_error_messages (legacy rows hold app text only)", () => {
+  const created: TestUser[] = [];
+
+  beforeEach(() => {
+    created.length = 0;
+  });
+
+  afterEach(async () => {
+    for (const u of created) {
+      await deleteTestUser(u.id);
+    }
+  });
+
+  async function makeUser(prefix?: string): Promise<TestUser> {
+    const u = await createTestUser(prefix);
+    created.push(u);
+    return u;
+  }
+
+  // The raw text the research observed on production rows, plus a Sunburst line.
+  const RAW_TEXTS = [
+    "Signal timed out.",
+    'Replicate predictions.create failed (502): <!DOCTYPE html> <!--[if lt IE 7]> <html class="no-js ie6 oldie" lang="en-US">',
+    "Sunburst: The server had an error processing your request. (HTTP 500, code server_error)",
+  ];
+
+  interface SeededRow {
+    error_code: string | null;
+    error_message: string | null;
+  }
+
+  /** Insert failed rows owned by `userId`, returning their ids in input order. */
+  async function seedFailedRows(userId: string, rows: SeededRow[]): Promise<{ id: string; completedAt: string }[]> {
+    const completedAt = new Date(Date.now() - 60_000).toISOString();
+    const { data, error } = await withGatewayRetry(() =>
+      supabaseAdmin
+        .from("jobs")
+        .insert(
+          rows.map((r) => ({
+            user_id: userId,
+            status: "failed",
+            source_path: `${userId}/seed/source.jpg`,
+            error_code: r.error_code,
+            error_message: r.error_message,
+            completed_at: completedAt,
+          })),
+        )
+        .select("id"),
+    );
+    expect(error).toBeNull();
+    // PostgREST returns a multi-row insert in input order.
+    return (data as { id: string }[]).map((r) => ({ id: r.id, completedAt }));
+  }
+
+  it("(3a) rewrites each legacy row to its code's record sentence, or null for an unknown code, and is idempotent", async () => {
+    const owner = await makeUser("scrub-owner");
+    const codes = Object.keys(JOB_FAILURE_RECORD) as JobErrorCode[];
+
+    const rows: SeededRow[] = [
+      // One per known code, each holding raw upstream/internal text.
+      ...codes.map((code, i) => ({ error_code: code, error_message: RAW_TEXTS[i % RAW_TEXTS.length] })),
+      // A code outside the union, and no code at all.
+      { error_code: "foo", error_message: "Replicate predictions.create failed (500): internal" },
+      { error_code: null, error_message: "Signal timed out." },
+      // Already app text: must stay as it is.
+      { error_code: "canceled", error_message: JOB_FAILURE_RECORD.canceled },
+      // No message at all: the cleanup never fills one in.
+      { error_code: "start_failed", error_message: null },
+    ];
+    const seeded = await seedFailedRows(owner.id, rows);
+    const expected = rows.map((r) =>
+      r.error_message === null
+        ? null
+        : r.error_code !== null && Object.hasOwn(JOB_FAILURE_RECORD, r.error_code)
+          ? JOB_FAILURE_RECORD[r.error_code as JobErrorCode]
+          : null,
+    );
+
+    const { data: updatedAtBefore } = await supabaseAdmin
+      .from("jobs")
+      .select("id, updated_at")
+      .in(
+        "id",
+        seeded.map((s) => s.id),
+      );
+    const untouchedId = seeded[codes.length + 2].id;
+    const untouchedUpdatedAt = updatedAtBefore?.find((r) => r.id === untouchedId)?.updated_at as string;
+
+    const first = await supabaseAdmin.rpc("scrub_legacy_job_error_messages");
+    expect(first.error).toBeNull();
+    // Every seeded raw row is rewritten: the known codes, "foo" and the null code.
+    // Rows other test files leave behind are not under this test's control, so
+    // the count is a lower bound; the second call below is the exact check.
+    expect(first.data as number).toBeGreaterThanOrEqual(codes.length + 2);
+
+    // Read back through the owner's own Data API session — the channel the leak is about.
+    const { data: readBack, error: readError } = await owner.client
+      .from("jobs")
+      .select("id, status, error_code, error_message, completed_at, updated_at")
+      .in(
+        "id",
+        seeded.map((s) => s.id),
+      );
+    expect(readError).toBeNull();
+    const byId = new Map((readBack ?? []).map((r) => [r.id as string, r]));
+    seeded.forEach((s, i) => {
+      const row = byId.get(s.id);
+      expect(row, `row ${i} (${String(rows[i].error_code)})`).toBeDefined();
+      expect(row?.error_message, `row ${i} (${String(rows[i].error_code)})`).toBe(expected[i]);
+      expect(row?.status).toBe("failed");
+      expect(row?.error_code).toBe(rows[i].error_code);
+      expect(new Date(row?.completed_at as string).toISOString()).toBe(s.completedAt);
+    });
+    // A row already holding its sentence is not written at all.
+    expect(byId.get(untouchedId)?.updated_at).toBe(untouchedUpdatedAt);
+
+    const second = await supabaseAdmin.rpc("scrub_legacy_job_error_messages");
+    expect(second.error).toBeNull();
+    expect(second.data).toBe(0);
+  });
+
+  it("(3b) anon and an authenticated user cannot execute it, and a legacy row stays as it was", async () => {
+    const owner = await makeUser("scrub-deny");
+    const [legacy] = await seedFailedRows(owner.id, [
+      { error_code: "start_failed", error_message: "Signal timed out." },
+    ]);
+    const anon = createSupabaseClient(supabaseUrl, supabaseAnonKey);
+
+    for (const client of [anon, owner.client]) {
+      const { error } = await client.rpc("scrub_legacy_job_error_messages");
+      expect(error).not.toBeNull();
+      // Not "could not find the function": the function exists and the grant refuses it.
+      expect(error?.message).toMatch(/permission denied for function/);
+    }
+
+    const { data: row } = await supabaseAdmin.from("jobs").select("error_message").eq("id", legacy.id).single();
+    expect(row?.error_message).toBe("Signal timed out.");
   });
 });

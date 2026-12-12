@@ -490,14 +490,14 @@ reopens a raw-text writer; after redeploying the fixed revision, repeat the wait
 
 #### Automated
 
-- [x] 2.1 Type checking passes
-- [x] 2.2 Lint passes
-- [x] 2.3 Unit tests pass, including 2a and 2d
-- [x] 2.4 Edge type check passes
-- [x] 2.5 Edge tests pass, including 2b and 2c
-- [x] 2.6 No stale claim survives
-- [x] 2.7 Integration suite passes (RLS file included)
-- [x] 2.8 Formatting is clean
+- [x] 2.1 Type checking passes — 5d52e75
+- [x] 2.2 Lint passes — 5d52e75
+- [x] 2.3 Unit tests pass, including 2a and 2d — 5d52e75
+- [x] 2.4 Edge type check passes — 5d52e75
+- [x] 2.5 Edge tests pass, including 2b and 2c — 5d52e75
+- [x] 2.6 No stale claim survives — 5d52e75
+- [x] 2.7 Integration suite passes (RLS file included) — 5d52e75
+- [x] 2.8 Formatting is clean — 5d52e75
 
 #### Manual
 
@@ -508,10 +508,10 @@ reopens a raw-text writer; after redeploying the fixed revision, repeat the wait
 
 #### Automated
 
-- [ ] 3.1 Integration suite passes, including 3a and 3b
-- [ ] 3.2 Type checking passes
-- [ ] 3.3 Lint passes
-- [ ] 3.4 Formatting is clean
+- [x] 3.1 Integration suite passes, including 3a and 3b
+- [x] 3.2 Type checking passes
+- [x] 3.3 Lint passes
+- [x] 3.4 Formatting is clean
 
 #### Manual
 

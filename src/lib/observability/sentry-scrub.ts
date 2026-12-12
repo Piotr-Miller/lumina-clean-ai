@@ -43,7 +43,7 @@ const TOKEN_RES: RegExp[] = [
 // there). Keeps the path so the event is still diagnostically useful.
 const URL_QUERY_RE = /(https?:\/\/[^\s"'?]+)\?[^\s"'<>]*/g;
 // Sensitive request/header/cookie keys whose VALUE must be dropped wholesale.
-const SENSITIVE_KEY_RE = /^(authorization|cookie|set-cookie|x-.*-key|.*token.*|.*secret.*|email|apikey)$/i;
+const SENSITIVE_KEY_RE = /^(authorization|cookie|set-cookie|x-.*-key|.*token.*|.*secret.*|email|api[-_]?key)$/i;
 
 /** Redact sensitive substrings from a single string and bound its length. */
 export function redactString(input: string): string {

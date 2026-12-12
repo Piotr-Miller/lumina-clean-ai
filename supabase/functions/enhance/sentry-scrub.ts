@@ -31,7 +31,7 @@ const SCRUB_TOKEN_RES: RegExp[] = [
   /\bsk-[A-Za-z0-9_-]{20,}/g,
 ];
 const SCRUB_URL_QUERY_RE = /(https?:\/\/[^\s"'?]+)\?[^\s"'<>]*/g;
-const SCRUB_SENSITIVE_KEY_RE = /^(authorization|cookie|set-cookie|x-.*-key|.*token.*|.*secret.*|email|apikey)$/i;
+const SCRUB_SENSITIVE_KEY_RE = /^(authorization|cookie|set-cookie|x-.*-key|.*token.*|.*secret.*|email|api[-_]?key)$/i;
 
 export function scrubRedactString(input: string): string {
   let out = input.replace(SCRUB_URL_QUERY_RE, "$1?[redacted]");

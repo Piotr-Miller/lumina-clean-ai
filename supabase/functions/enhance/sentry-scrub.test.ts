@@ -57,7 +57,7 @@ const sensitivePayloads: { name: string; event: () => Record<string, unknown> }[
         query_string: "token=secret",
         cookies: "sb-access-token=abc",
         headers: { Authorization: "Bearer xyz", Cookie: "a=b", "X-Api-Key": "k", "User-Agent": "curl" },
-        data: { email: "person@example.com", nested: { apikey: "zzz", note: `see ${SIGNED_URL}` } },
+        data: { email: "person@example.com", nested: { apikey: "zzz", api_key: "zz2", note: `see ${SIGNED_URL}` } },
       },
     }),
   },
@@ -153,13 +153,19 @@ Deno.test("long strings are bounded", () => {
 });
 
 Deno.test("sensitive KEYS are dropped wholesale, whatever the value", () => {
-  const out = scrubRedactDeep({ authorization: "x", cookie: "y", apikey: "z", note: "fine" }) as Record<
-    string,
-    unknown
-  >;
+  const out = scrubRedactDeep({
+    authorization: "x",
+    cookie: "y",
+    apikey: "z",
+    api_key: "w",
+    "api-key": "v",
+    note: "fine",
+  }) as Record<string, unknown>;
   assertEquals(out.authorization, "[redacted]");
   assertEquals(out.cookie, "[redacted]");
   assertEquals(out.apikey, "[redacted]");
+  assertEquals(out.api_key, "[redacted]");
+  assertEquals(out["api-key"], "[redacted]");
   assertEquals(out.note, "fine");
 });
 
