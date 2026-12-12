@@ -1,9 +1,9 @@
 ---
 change_id: cloud-error-message-leak
 title: "Raw internal error text reaches the user instead of copy they can act on"
-status: new
+status: implementing
 created: 2026-09-24
-updated: 2026-09-24
+updated: 2026-12-12
 archived_at: null
 ---
 
@@ -104,3 +104,11 @@ user could not know from "Signal timed out."
 Changing when a job fails, the Edge Function's 30 s `AbortSignal.timeout` on prediction-create, or
 the retry policy. Those are a separate question, noted while diagnosing this one: the same 30 s
 constant bounds both prediction-create and output-fetch although they scale with different things.
+
+2026-12-12: send intent review:send resolved not-delivered by the owner
+
+2026-12-12: send intent review:send resolved delivered by the owner
+
+2026-12-12: conductor plan re-review: now (phase headings changed), round 1
+
+2026-12-12: conductor plan re-review: none (phase headings unchanged), round 2

@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   deriveCloudPhase,
   deriveDisplayError,
-  isRgbaAlphaError,
+  isAlphaInputFailure,
   isTerminalStatus,
   shouldArmProcessingBudget,
   shouldCancelInFlight,
@@ -18,12 +18,7 @@ import {
   isCloudUnavailable,
 } from "@/components/hooks/cloud-job-decisions";
 import { STRINGS } from "@/lib/enhance-strings";
-
-// Bread's RGBA rejection as it lands in the row's `error_message` (serialized +
-// truncated to 300 chars). The torch signature sits at the front.
-const RGBA_FULL_MESSAGE = "Input size must have a shape of (*, 3, H, W). Got torch.Size([1, 4, 96, 96])";
-// A truncation that cuts mid-message but keeps the front-anchored signature.
-const RGBA_TRUNCATED_MESSAGE = "Input size must have a shape of (*, 3, H, W). Got torch.S";
+import type { JobErrorCode } from "@/types";
 
 /**
  * Deterministic coverage for `useCloudJob`'s test-plan §2 Risk #6 decision logic,
@@ -77,7 +72,6 @@ describe("deriveDisplayError", () => {
         status: "processing",
         timedOut: false,
         loadError: null,
-        errorMessage: null,
         errorCode: null,
       }),
     ).toBeNull();
@@ -87,99 +81,14 @@ describe("deriveDisplayError", () => {
         status: "succeeded",
         timedOut: false,
         loadError: null,
-        errorMessage: null,
         errorCode: null,
       }),
     ).toBeNull();
   });
 
-  it("uses the row's authoritative message on a failed status, else a generic fallback", () => {
-    expect(
-      deriveDisplayError({
-        phase: "failed",
-        status: "failed",
-        timedOut: false,
-        loadError: null,
-        errorMessage: "pipeline boom",
-        errorCode: null,
-      }),
-    ).toBe("pipeline boom");
-    expect(
-      deriveDisplayError({
-        phase: "failed",
-        status: "failed",
-        timedOut: false,
-        loadError: null,
-        errorMessage: null,
-        errorCode: null,
-      }),
-    ).toBe(GENERIC_FAILED_MESSAGE);
-  });
-
-  it("maps a provider_rate_limited code to the friendly 429 copy (over the raw message)", () => {
-    expect(
-      deriveDisplayError({
-        phase: "failed",
-        status: "failed",
-        timedOut: false,
-        loadError: null,
-        errorMessage: "Replicate predictions.create failed (429): rate limit",
-        errorCode: "provider_rate_limited",
-      }),
-    ).toBe(PROVIDER_RATE_LIMITED_MESSAGE);
-  });
-
-  it("maps the RGBA/torch signature to the friendly convert copy (full + truncated)", () => {
-    for (const errorMessage of [RGBA_FULL_MESSAGE, RGBA_TRUNCATED_MESSAGE]) {
-      expect(
-        deriveDisplayError({
-          phase: "failed",
-          status: "failed",
-          timedOut: false,
-          loadError: null,
-          errorMessage,
-          errorCode: "replicate_failed",
-        }),
-      ).toBe(RGBA_ALPHA_MESSAGE);
-    }
-  });
-
-  it("lets a provider_rate_limited code win over an RGBA-looking message", () => {
-    expect(
-      deriveDisplayError({
-        phase: "failed",
-        status: "failed",
-        timedOut: false,
-        loadError: null,
-        errorMessage: RGBA_FULL_MESSAGE,
-        errorCode: "provider_rate_limited",
-      }),
-    ).toBe(PROVIDER_RATE_LIMITED_MESSAGE);
-  });
-
-  it("leaves an unrelated error_code on the row's authoritative message", () => {
-    expect(
-      deriveDisplayError({
-        phase: "failed",
-        status: "failed",
-        timedOut: false,
-        loadError: null,
-        errorMessage: "pipeline boom",
-        errorCode: "start_failed",
-      }),
-    ).toBe("pipeline boom");
-  });
-
   it("shows the timeout message on a client-side timeout (row not yet failed)", () => {
     expect(
-      deriveDisplayError({
-        phase: "failed",
-        status: "processing",
-        timedOut: true,
-        loadError: null,
-        errorMessage: null,
-        errorCode: null,
-      }),
+      deriveDisplayError({ phase: "failed", status: "processing", timedOut: true, loadError: null, errorCode: null }),
     ).toBe(TIMEOUT_MESSAGE);
   });
 
@@ -190,19 +99,11 @@ describe("deriveDisplayError", () => {
         status: "succeeded",
         timedOut: false,
         loadError: "decode failed",
-        errorMessage: null,
         errorCode: null,
       }),
     ).toBe("decode failed");
     expect(
-      deriveDisplayError({
-        phase: "failed",
-        status: null,
-        timedOut: false,
-        loadError: null,
-        errorMessage: null,
-        errorCode: null,
-      }),
+      deriveDisplayError({ phase: "failed", status: null, timedOut: false, loadError: null, errorCode: null }),
     ).toBe(GENERIC_FAILED_MESSAGE);
   });
 
@@ -211,17 +112,103 @@ describe("deriveDisplayError", () => {
   });
 });
 
-describe("isRgbaAlphaError", () => {
-  it("detects the torch signature, full or front-truncated", () => {
-    expect(isRgbaAlphaError(RGBA_FULL_MESSAGE)).toBe(true);
-    expect(isRgbaAlphaError(RGBA_TRUNCATED_MESSAGE)).toBe(true);
+/**
+ * Change `cloud-error-message-leak`: on a row-level `failed` the page picks its
+ * copy by `error_code` alone. The row's `error_message` rides along on these
+ * inputs on purpose — a legacy row still carries raw upstream text, and none of
+ * it may reach the screen.
+ */
+describe("failure copy is chosen by error_code, never by the row's text", () => {
+  // Raw text observed (or possible) in legacy rows.
+  const SIGNAL_TIMED_OUT = "Signal timed out.";
+  const BAD_GATEWAY_HTML =
+    "Replicate predictions.create failed (502): <html><head><title>502 Bad Gateway</title></head><body>cloudflare</body></html>";
+  const RGBA_TORCH_TEXT = "Input size must have a shape of (*, 3, H, W). Got torch.Size([1, 4, 96, 96])";
+
+  /** A failed row as the hook holds it: code plus whatever text a legacy writer left. */
+  function failedRow(errorCode: string | null, legacyMessage: string | null = SIGNAL_TIMED_OUT) {
+    const row = {
+      phase: "failed" as const,
+      status: "failed" as const,
+      timedOut: false,
+      loadError: null,
+      errorCode,
+      errorMessage: legacyMessage,
+    };
+    return deriveDisplayError(row);
+  }
+
+  // 1a — every known code, exhaustively: a code added to `JobErrorCode` without
+  // an entry here is a type error.
+  const EXPECTED_COPY: Readonly<Record<JobErrorCode, string>> = {
+    start_failed: GENERIC_FAILED_MESSAGE,
+    provider_rate_limited: PROVIDER_RATE_LIMITED_MESSAGE,
+    moderation_blocked: MODERATION_BLOCKED_MESSAGE,
+    provider_timeout: PROVIDER_TIMEOUT_MESSAGE,
+    provider_billing_limit: PROVIDER_BILLING_LIMIT_MESSAGE,
+    replicate_failed: GENERIC_FAILED_MESSAGE,
+    input_has_alpha: RGBA_ALPHA_MESSAGE,
+    callback_failed: GENERIC_FAILED_MESSAGE,
+    timeout: TIMEOUT_MESSAGE,
+    canceled: STRINGS.cloudErrors.canceled,
+    abandoned: GENERIC_FAILED_MESSAGE,
+  };
+
+  it.each(Object.entries(EXPECTED_COPY))("1a: %s shows its own copy, whatever the row says", (code, copy) => {
+    expect(failedRow(code, SIGNAL_TIMED_OUT)).toBe(copy);
+    expect(failedRow(code, BAD_GATEWAY_HTML)).toBe(copy);
+    expect(failedRow(code, null)).toBe(copy);
   });
 
-  it("is false for null and for unrelated failures", () => {
-    expect(isRgbaAlphaError(null)).toBe(false);
-    expect(isRgbaAlphaError("")).toBe(false);
-    expect(isRgbaAlphaError("Replicate predictions.create failed (429): rate limit")).toBe(false);
-    expect(isRgbaAlphaError("pipeline boom")).toBe(false);
+  it("1a: start_failed reads the same before or after the claim — the generic copy, no cap statement", () => {
+    expect(failedRow("start_failed")).toBe("Cloud processing failed. Please try again.");
+  });
+
+  it("1a: a timeout row shows the frozen timeout copy (the stall spec's text)", () => {
+    expect(failedRow("timeout")).toBe("Cloud processing took too long. Please try again.");
+  });
+
+  it("1b: a null code shows the generic copy, never `Signal timed out.`", () => {
+    expect(failedRow(null, SIGNAL_TIMED_OUT)).toBe(GENERIC_FAILED_MESSAGE);
+    expect(failedRow(null, null)).toBe(GENERIC_FAILED_MESSAGE);
+  });
+
+  it("1b: a code outside the union shows the generic copy", () => {
+    expect(failedRow("foo", SIGNAL_TIMED_OUT)).toBe(GENERIC_FAILED_MESSAGE);
+  });
+
+  it("1b: an inherited Object property name is not a known code", () => {
+    expect(failedRow("toString", SIGNAL_TIMED_OUT)).toBe(GENERIC_FAILED_MESSAGE);
+    expect(failedRow("__proto__", SIGNAL_TIMED_OUT)).toBe(GENERIC_FAILED_MESSAGE);
+  });
+
+  it("1b: a legacy start_failed row holding a 502 HTML page shows the generic copy", () => {
+    expect(failedRow("start_failed", BAD_GATEWAY_HTML)).toBe(GENERIC_FAILED_MESSAGE);
+  });
+
+  it("1b: a legacy replicate_failed row holding the torch text shows the generic copy, not the RGBA copy", () => {
+    expect(failedRow("replicate_failed", RGBA_TORCH_TEXT)).toBe(GENERIC_FAILED_MESSAGE);
+  });
+});
+
+describe("isAlphaInputFailure (1c)", () => {
+  it("is true for a failed input_has_alpha job", () => {
+    expect(isAlphaInputFailure("failed", "input_has_alpha")).toBe(true);
+  });
+
+  it("is false for a legacy replicate_failed row, whatever text it holds", () => {
+    expect(isAlphaInputFailure("failed", "replicate_failed")).toBe(false);
+  });
+
+  it("is false outside the failed phase", () => {
+    expect(isAlphaInputFailure("processing", "input_has_alpha")).toBe(false);
+    expect(isAlphaInputFailure("succeeded", "input_has_alpha")).toBe(false);
+    expect(isAlphaInputFailure("idle", "input_has_alpha")).toBe(false);
+  });
+
+  it("is false for other codes and a null code", () => {
+    expect(isAlphaInputFailure("failed", "start_failed")).toBe(false);
+    expect(isAlphaInputFailure("failed", null)).toBe(false);
   });
 });
 
@@ -282,17 +269,8 @@ describe("shouldCancelInFlight", () => {
 });
 
 describe("Sunburst failure codes (change gpt-image-26-sunburst-delivery)", () => {
-  // The provider writes a fixed app sentence as the row's message; the code decides the copy.
-  const APP_SENTENCE = "Cloud AI could not finish this photo (HTTP 400, moderation_blocked).";
-  function failedRow(errorCode: string | null, errorMessage: string | null = APP_SENTENCE) {
-    return deriveDisplayError({
-      phase: "failed",
-      status: "failed",
-      timedOut: false,
-      loadError: null,
-      errorMessage,
-      errorCode,
-    });
+  function failedRow(errorCode: string | null) {
+    return deriveDisplayError({ phase: "failed", status: "failed", timedOut: false, loadError: null, errorCode });
   }
 
   it("moderation_blocked → the safety-filter copy (round-2 text)", () => {
@@ -312,19 +290,6 @@ describe("Sunburst failure codes (change gpt-image-26-sunburst-delivery)", () =>
 
   it("provider_rate_limited keeps its busy copy", () => {
     expect(failedRow("provider_rate_limited")).toBe(PROVIDER_RATE_LIMITED_MESSAGE);
-  });
-
-  it("the watchdog backstop: a failed row with error_code timeout shows the row's app-written timeout copy", () => {
-    expect(failedRow("timeout", STRINGS.cloudErrors.timeout)).toBe(TIMEOUT_MESSAGE);
-  });
-
-  it("an unknown code still falls back to the row's (app-written) message, then the generic", () => {
-    expect(failedRow("start_failed")).toBe(APP_SENTENCE);
-    expect(failedRow("start_failed", null)).toBe(GENERIC_FAILED_MESSAGE);
-  });
-
-  it("an inherited Object property name is not a known code", () => {
-    expect(failedRow("toString")).toBe(APP_SENTENCE);
   });
 });
 

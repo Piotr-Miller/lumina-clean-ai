@@ -10,7 +10,7 @@ import type { PhotoJob, PhotoJobStatus } from "@/types";
 import {
   deriveCloudPhase,
   deriveDisplayError,
-  isRgbaAlphaError,
+  isAlphaInputFailure,
   isTerminalStatus,
   shouldArmProcessingBudget,
   shouldFailAfterQueuedReRead,
@@ -46,8 +46,8 @@ export interface CloudJobState {
   errorMessage: string | null;
   /**
    * True when a `failed` job is the RGBA/alpha-channel rejection (Bread needs a
-   * 3-channel RGB input). Lets the workspace gate the Convert-to-RGB recovery
-   * button without re-parsing the now-friendly display string.
+   * 3-channel RGB input; `error_code` `input_has_alpha`). Lets the workspace gate
+   * the Convert-to-RGB recovery button without re-parsing the display string.
    */
   isRgbaError: boolean;
 }
@@ -67,8 +67,12 @@ export interface UseCloudJobArgs {
   chromaEnabled: boolean;
 }
 
-/** The subset of the `jobs` row this hook reads off the pushed UPDATE payload. */
-type JobUpdateRow = Pick<PhotoJob, "status" | "result_path" | "error_message" | "error_code">;
+/**
+ * The subset of the `jobs` row this hook reads off the pushed UPDATE payload.
+ * `error_message` is deliberately absent: the failure copy is chosen by
+ * `error_code` alone (change `cloud-error-message-leak`).
+ */
+type JobUpdateRow = Pick<PhotoJob, "status" | "result_path" | "error_code">;
 
 /** Short TTL for the result read URL; re-minted on demand if it ever expires. */
 const RESULT_URL_TTL_SECONDS = 300;
@@ -143,7 +147,6 @@ export function useCloudJob({
 }: UseCloudJobArgs): CloudJobState {
   const [status, setStatus] = useState<PhotoJobStatus | null>(null);
   const [resultPath, setResultPath] = useState<string | null>(null);
-  const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [errorCode, setErrorCode] = useState<string | null>(null);
   const [result, setResult] = useState<{ afterUrl: string; blob: Blob; width: number; height: number } | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -200,12 +203,7 @@ export function useCloudJob({
     // Fold a status snapshot (catch-up read or pushed event) into state + the
     // watchdog. Idempotent + monotonic: the `terminal` guard stops a late event
     // reviving a closed job; `sawProcessing` arms the long budget exactly once.
-    const applyStatus = (
-      next: PhotoJobStatus,
-      nextResultPath: string | null,
-      nextError: string | null,
-      nextErrorCode: string | null,
-    ) => {
+    const applyStatus = (next: PhotoJobStatus, nextResultPath: string | null, nextErrorCode: string | null) => {
       if (cancelled || terminal) return;
       if (shouldArmProcessingBudget(next, sawProcessing)) {
         sawProcessing = true;
@@ -219,7 +217,6 @@ export function useCloudJob({
       }
       setStatus(next);
       setResultPath(nextResultPath);
-      setErrorMessage(nextError);
       setErrorCode(nextErrorCode);
     };
 
@@ -229,12 +226,12 @@ export function useCloudJob({
     const syncFromRead = () =>
       client
         .from("jobs")
-        .select("status, result_path, error_message, error_code")
+        .select("status, result_path, error_code")
         .eq("id", jobId)
         .maybeSingle()
         .then((res) => {
           const row = (res as { data: JobUpdateRow | null }).data;
-          if (row) applyStatus(row.status, row.result_path, row.error_message, row.error_code);
+          if (row) applyStatus(row.status, row.result_path, row.error_code);
           return row ? row.status : null;
         });
 
@@ -273,12 +270,7 @@ export function useCloudJob({
             "postgres_changes",
             { event: "UPDATE", schema: "public", table: "jobs", filter: `id=eq.${jobId}` },
             (payload) => {
-              applyStatus(
-                payload.new.status,
-                payload.new.result_path,
-                payload.new.error_message,
-                payload.new.error_code,
-              );
+              applyStatus(payload.new.status, payload.new.result_path, payload.new.error_code);
             },
           )
           .subscribe((subStatus) => {
@@ -304,7 +296,6 @@ export function useCloudJob({
       // Reset live state so a stale status/result never bleeds into the next job.
       setStatus(null);
       setResultPath(null);
-      setErrorMessage(null);
       setErrorCode(null);
       setResult(null);
       setLoadError(null);
@@ -422,16 +413,15 @@ export function useCloudJob({
   // URL is still loading, stay in `processing`.
   const phase = deriveCloudPhase({ jobId, status, hasResult: result !== null, timedOut, loadError });
 
-  // A row-level `failed` (incl. the timeout route's own write) carries the
-  // authoritative message; the client `TIMEOUT_MESSAGE` only covers the gap
-  // before that write lands. The two timeout strings are identical, so there's
-  // no flicker between them.
-  const displayError = deriveDisplayError({ phase, status, timedOut, loadError, errorMessage, errorCode });
+  // The failure copy is chosen by the row's `error_code` alone; its
+  // `error_message` is never shown. Before a row-level `failed` lands, the local
+  // `timedOut` flag shows the timeout copy — the same string the `timeout` code
+  // maps to, so there's no flicker when the timeout route's write arrives.
+  const displayError = deriveDisplayError({ phase, status, timedOut, loadError, errorCode });
 
-  // Surface the RGBA case off the RAW row message (the display string is now
-  // friendly copy, so it can't be re-parsed). Phase-gated so it only reads true
-  // on an actual failure, never on transient nulls mid-pipeline.
-  const isRgbaError = phase === "failed" && isRgbaAlphaError(errorMessage);
+  // The Convert-to-RGB button keys off the `input_has_alpha` code (phase-gated,
+  // so it only reads true on an actual failure).
+  const isRgbaError = isAlphaInputFailure(phase, errorCode);
 
   return {
     phase,
