@@ -508,10 +508,10 @@ reopens a raw-text writer; after redeploying the fixed revision, repeat the wait
 
 #### Automated
 
-- [x] 3.1 Integration suite passes, including 3a and 3b
-- [x] 3.2 Type checking passes
-- [x] 3.3 Lint passes
-- [x] 3.4 Formatting is clean
+- [x] 3.1 Integration suite passes, including 3a and 3b — 3ce065a
+- [x] 3.2 Type checking passes — 3ce065a
+- [x] 3.3 Lint passes — 3ce065a
+- [x] 3.4 Formatting is clean — 3ce065a
 
 #### Manual
 
