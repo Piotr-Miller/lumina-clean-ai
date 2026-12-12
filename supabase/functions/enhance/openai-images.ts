@@ -16,6 +16,7 @@
  * own `error.message`, which goes only to the Edge log ({@link openAiDetail}).
  */
 import { requestSize, type SunburstSize } from "../../../src/lib/services/sunburst-size.ts";
+import { keyRedactedJson } from "./redact-json.ts";
 import { scrubRedactString } from "./sentry-scrub.ts";
 
 export {
@@ -342,12 +343,17 @@ export function failureMessage(code: SunburstFailureCode, status: number | null,
 
 /**
  * The bounded OpenAI detail for the Edge log only — never for the job row.
- * One line, each OpenAI field bounded, then the shared scrub: API keys and
- * URL queries redacted, the whole line bounded (impl review phase 3, F6).
+ * One line, each OpenAI field scrubbed whole and then bounded, then the shared scrub: API keys and
+ * URL queries redacted, the whole line bounded (impl review phase 3, F6). A
+ * field that is itself JSON (message, raw text, code or type) has its
+ * sensitive keys redacted first (full impl review F2, F9).
  */
 export function openAiDetail(status: number, body: unknown, rawText: string): string {
   const { code, type, message } = openAiError(body);
-  const field = (v: string | null, max: number) => (v === null ? "none" : oneLine(v).slice(0, max));
+  // Scrub each whole field before its cap: a cut through a token can leave a
+  // prefix shorter than the scrubber's minimum (full impl review F8).
+  const field = (v: string | null, max: number) =>
+    v === null ? "none" : scrubRedactString(oneLine(keyRedactedJson(v))).slice(0, max);
   const line =
     `HTTP ${status}, code ${field(code, 64)}, type ${field(type, 64)}: ` +
     field(message ?? rawText, MAX_OPENAI_DETAIL_CHARS);

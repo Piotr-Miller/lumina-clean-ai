@@ -2967,4 +2967,100 @@ describe("scrub_legacy_job_error_messages (legacy rows hold app text only)", () 
     const { data: row } = await supabaseAdmin.from("jobs").select("error_message").eq("id", legacy.id).single();
     expect(row?.error_message).toBe("Signal timed out.");
   });
+
+  it("(3c) leaves a row alone when a concurrent writer changed its code and message while the cleanup waited", async () => {
+    const owner = await makeUser("scrub-race");
+    const [legacy] = await seedFailedRows(owner.id, [
+      { error_code: "start_failed", error_message: "Signal timed out." },
+    ]);
+    // Session A holds GATE; session B updates the row to `canceled`, then waits
+    // on GATE with the row lock held and the update uncommitted. The cleanup
+    // starts while B is open, so its snapshot still picks the legacy row, and
+    // its UPDATE waits on B. Cancelling A lets B commit; only then does the
+    // cleanup's UPDATE re-check the row against its newest version.
+    const GATE = 20261212120003n;
+    const gateTag = `/* scrub-race-gate:${legacy.id} */`;
+    const writerTag = `/* scrub-race-writer:${legacy.id} */`;
+    const tagged = (tag: string) => `pid <> pg_backend_pid() and strpos(query, '${tag}') > 0`;
+    const settle = (p: Promise<unknown>) =>
+      p.then(
+        () => "settled",
+        (error: unknown) => (error instanceof Error ? error.message : String(error)),
+      );
+
+    // The sleep bounds the gate's lifetime if the controller fails.
+    const gate = settle(
+      privilegedQuery(
+        `with g as materialized (select pg_advisory_xact_lock(${GATE})) select pg_sleep(20) from g ${gateTag}`,
+      ),
+    );
+    let writer: Promise<string> | undefined;
+    // The native promise of the ONE cleanup call: awaiting the PostgREST builder
+    // again would send a second request (full impl review F3).
+    let scrub: Promise<{ error: unknown }> | undefined;
+
+    try {
+      await vi.waitFor(
+        async () => {
+          const rows = await privilegedQuery(
+            `select 1 from pg_locks join pg_stat_activity using (pid)
+              where locktype = 'advisory' and granted and ${tagged(gateTag)}`,
+          );
+          if (rows.length === 0) throw new Error("The gate has not acquired its lock.");
+        },
+        { timeout: 7_000 },
+      );
+
+      writer = settle(
+        privilegedQuery(
+          `with w as materialized (
+             update public.jobs set error_code = 'canceled', error_message = '${JOB_FAILURE_RECORD.canceled}'
+              where id = '${legacy.id}' returning 1
+           ), g as materialized (select pg_advisory_xact_lock(${GATE}) from w)
+           select count(*) from g ${writerTag}`,
+        ),
+      );
+      const writerPid = await vi.waitFor(
+        async () => {
+          const rows = await privilegedQuery<{ pid: number }>(
+            `select pid from pg_stat_activity where wait_event_type = 'Lock' and ${tagged(writerTag)}`,
+          );
+          const row = rows.at(0);
+          if (!row) throw new Error("The writer is not yet waiting on the gate.");
+          return row.pid;
+        },
+        { timeout: 7_000 },
+      );
+
+      const scrubResult = Promise.resolve(supabaseAdmin.rpc("scrub_legacy_job_error_messages"));
+      scrub = scrubResult;
+      await vi.waitFor(
+        async () => {
+          const rows = await privilegedQuery(
+            `select 1 from pg_stat_activity where ${writerPid} = any(pg_blocking_pids(pid))`,
+          );
+          if (rows.length === 0) throw new Error("The cleanup is not yet waiting on the writer.");
+        },
+        { timeout: 7_000 },
+      );
+      await privilegedQuery(`select pg_cancel_backend(pid) from pg_stat_activity where ${tagged(gateTag)}`);
+
+      expect(await gate).toContain("canceling statement due to user request");
+      expect(await writer).toBe("settled");
+      expect((await scrubResult).error).toBeNull();
+
+      const { data: row } = await supabaseAdmin
+        .from("jobs")
+        .select("error_code, error_message")
+        .eq("id", legacy.id)
+        .single();
+      expect(row).toEqual({ error_code: "canceled", error_message: JOB_FAILURE_RECORD.canceled });
+    } finally {
+      try {
+        await privilegedQuery(`select pg_cancel_backend(pid) from pg_stat_activity where ${tagged(gateTag)}`);
+      } finally {
+        await Promise.allSettled([gate, writer, scrub]);
+      }
+    }
+  });
 });

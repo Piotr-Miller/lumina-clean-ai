@@ -1,7 +1,7 @@
 ---
 change_id: cloud-error-message-leak
 title: "Raw internal error text reaches the user instead of copy they can act on"
-status: implemented
+status: impl_reviewed
 created: 2026-09-24
 updated: 2026-12-12
 archived_at: null
@@ -131,3 +131,17 @@ counts toward the caps; see `research.md` § Summary. The page's `start_failed` 
 2026-12-12: conductor phase 2 re-review: now (outsideScope), round 2; 52 lines from the reviewed state
 
 2026-12-12: conductor phase 2 re-review: none (nothingFixed), round 3; 0 lines from the reviewed state
+
+2026-12-12: conductor phase 3 re-review: now (outsideScope), round 1; 106 lines from the reviewed state
+
+2026-12-12: conductor phase 3 re-review: none (nothingFixed), round 2; 0 lines from the reviewed state
+
+2026-12-12: send intent triage:wait resolved delivered by the owner
+
+2026-12-12: conductor final re-review: now (removedTests), round 1; 248 lines from the reviewed state
+
+2026-12-12: conductor re-review: escalate (gateFailed), round 2
+
+2026-12-12: conductor final re-review: now (removedTests), round 3; 427 lines from the round's Head (no reviewed snapshot)
+
+2026-12-12: conductor re-review: escalate (round4), round 4

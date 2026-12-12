@@ -42,7 +42,8 @@ import {
   SUNBURST_RECIPE,
 } from "./openai-images.ts";
 import { BodyCapExceededError, readBodyCapped } from "./body-cap.ts";
-import { MAX_ERROR_DETAIL_CHARS, scrubRedactDeep, scrubRedactString } from "./sentry-scrub.ts";
+import { keyRedactedJson } from "./redact-json.ts";
+import { MAX_ERROR_DETAIL_CHARS, scrubRedactString } from "./sentry-scrub.ts";
 
 /** What a provider's billable call produced. */
 export type ProviderStart =
@@ -151,17 +152,6 @@ async function boundedErrorDetail(res: Response): Promise<string> {
   } catch (err) {
     return err instanceof BodyCapExceededError ? "(error body over the cap, not read)" : "(error body unreadable)";
   }
-}
-
-/** A JSON object or array with its sensitive keys redacted, re-serialized; any other text unchanged. */
-function keyRedactedJson(text: string): string {
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(text);
-  } catch {
-    return text;
-  }
-  return parsed !== null && typeof parsed === "object" ? JSON.stringify(scrubRedactDeep(parsed)) : text;
 }
 
 /** Per-attempt budget for Replicate's create and cancel calls; mirrors the /callback output fetch. */

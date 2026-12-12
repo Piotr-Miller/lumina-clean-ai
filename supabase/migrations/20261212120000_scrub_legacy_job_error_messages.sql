@@ -59,16 +59,24 @@ begin
       ('abandoned', 'The job stalled with no terminal event and was reclaimed.')
   ),
   target as (
-    select j.id, r.sentence
+    select j.id, j.error_code as code, j.error_message as message, r.sentence
       from public.jobs as j
       left join record as r on r.code = j.error_code
      where j.error_message is not null
        and j.error_message is distinct from r.sentence
   )
+  -- `target` reads the statement's snapshot. When the UPDATE waits on a
+  -- concurrent writer, Read Committed re-checks only this WHERE against the
+  -- row's newest version, never `target`. Requiring the code and message the
+  -- candidate was chosen by to still be there makes such a row a skip: a newer
+  -- writer's code and sentence stay as written, and an overlapping call does
+  -- not count a row the other one already rewrote.
   update public.jobs as j
      set error_message = t.sentence
     from target as t
-   where j.id = t.id;
+   where j.id = t.id
+     and j.error_code is not distinct from t.code
+     and j.error_message is not distinct from t.message;
 
   get diagnostics rewritten = row_count;
   return rewritten;
