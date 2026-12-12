@@ -6,7 +6,7 @@ import { createBrowserClient } from "@/lib/supabase-browser";
 import { loadCloudResult } from "@/lib/services/cloud-result.client";
 import { maybePostprocessCloudResult } from "@/lib/services/cloud-result-postprocess.client";
 import { deriveDownloadName } from "@/lib/engines/image-helpers";
-import type { PhotoJob, PhotoJobStatus } from "@/types";
+import type { PhotoJobStatus } from "@/types";
 import {
   deriveCloudPhase,
   deriveDisplayError,
@@ -14,7 +14,11 @@ import {
   isTerminalStatus,
   shouldArmProcessingBudget,
   shouldFailAfterQueuedReRead,
+  toJobSnapshot,
+  JOB_SNAPSHOT_COLUMNS,
   type CloudJobPhase,
+  type JobSnapshot,
+  type JobSnapshotRow,
 } from "./cloud-job-decisions";
 
 // `CloudJobPhase` + the decision predicates now live in `cloud-job-decisions.ts`
@@ -66,13 +70,6 @@ export interface UseCloudJobArgs {
   /** Server-resolved chroma post-pass gate (runtime secret via SSR prop); when false the pass is skipped. */
   chromaEnabled: boolean;
 }
-
-/**
- * The subset of the `jobs` row this hook reads off the pushed UPDATE payload.
- * `error_message` is deliberately absent: the failure copy is chosen by
- * `error_code` alone (change `cloud-error-message-leak`).
- */
-type JobUpdateRow = Pick<PhotoJob, "status" | "result_path" | "error_code">;
 
 /** Short TTL for the result read URL; re-minted on demand if it ever expires. */
 const RESULT_URL_TTL_SECONDS = 300;
@@ -203,7 +200,7 @@ export function useCloudJob({
     // Fold a status snapshot (catch-up read or pushed event) into state + the
     // watchdog. Idempotent + monotonic: the `terminal` guard stops a late event
     // reviving a closed job; `sawProcessing` arms the long budget exactly once.
-    const applyStatus = (next: PhotoJobStatus, nextResultPath: string | null, nextErrorCode: string | null) => {
+    const applyStatus = ({ status: next, resultPath: nextResultPath, errorCode: nextErrorCode }: JobSnapshot) => {
       if (cancelled || terminal) return;
       if (shouldArmProcessingBudget(next, sawProcessing)) {
         sawProcessing = true;
@@ -226,12 +223,12 @@ export function useCloudJob({
     const syncFromRead = () =>
       client
         .from("jobs")
-        .select("status, result_path, error_code")
+        .select(JOB_SNAPSHOT_COLUMNS)
         .eq("id", jobId)
         .maybeSingle()
         .then((res) => {
-          const row = (res as { data: JobUpdateRow | null }).data;
-          if (row) applyStatus(row.status, row.result_path, row.error_code);
+          const row = (res as { data: JobSnapshotRow | null }).data;
+          if (row) applyStatus(toJobSnapshot(row));
           return row ? row.status : null;
         });
 
@@ -266,11 +263,11 @@ export function useCloudJob({
         if (cancelled) return;
         channel = client
           .channel(`job-${jobId}`)
-          .on<JobUpdateRow>(
+          .on<JobSnapshotRow>(
             "postgres_changes",
             { event: "UPDATE", schema: "public", table: "jobs", filter: `id=eq.${jobId}` },
             (payload) => {
-              applyStatus(payload.new.status, payload.new.result_path, payload.new.error_code);
+              applyStatus(toJobSnapshot(payload.new));
             },
           )
           .subscribe((subStatus) => {

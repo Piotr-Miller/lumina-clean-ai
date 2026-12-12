@@ -1,5 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { JOB_FAILURE_RECORD } from "@/lib/services/job-failure";
+import type { JobErrorCode } from "@/types";
 import {
   claimJobForProcessing,
   createSignedReadUrl,
@@ -185,16 +187,12 @@ describe("markJobFailed", () => {
       data: [{ id: "job-1", source_path: "u-1/job-1/source.jpg" }],
       error: null,
     });
-    const flipped = await markJobFailed(admin, {
-      jobId: "job-1",
-      errorCode: "replicate_failed",
-      errorMessage: "bad output",
-    });
+    const flipped = await markJobFailed(admin, { jobId: "job-1", errorCode: "replicate_failed" });
     expect(flipped).toBe(true);
     const payload = calls.updatePayload as Record<string, unknown>;
     expect(payload.status).toBe("failed");
     expect(payload.error_code).toBe("replicate_failed");
-    expect(payload.error_message).toBe("bad output");
+    expect(payload.error_message).toBe(JOB_FAILURE_RECORD.replicate_failed);
     expect(typeof payload.completed_at).toBe("string");
     expect(payload).not.toHaveProperty("updated_at");
     expect(calls.eqs).toContainEqual(["id", "job-1"]);
@@ -207,21 +205,56 @@ describe("markJobFailed", () => {
     "flips only from %s when fromStatus is given (review F12)",
     async (fromStatus) => {
       const { admin, calls } = makeAdmin({ data: [], error: null });
-      await markJobFailed(admin, { jobId: "job-1", errorCode: "x", errorMessage: "y", fromStatus });
+      await markJobFailed(admin, { jobId: "job-1", errorCode: "start_failed", fromStatus });
       expect(calls.inFilter).toEqual(["status", [fromStatus]]);
     },
   );
 
   it("returns false and skips the delete when no row flips (already terminal)", async () => {
     const { admin, removed } = makeAdmin({ data: [], error: null });
-    const flipped = await markJobFailed(admin, { jobId: "job-1", errorCode: "x", errorMessage: "y" });
+    const flipped = await markJobFailed(admin, { jobId: "job-1", errorCode: "start_failed" });
     expect(flipped).toBe(false);
     expect(removed).toEqual([]);
   });
 
   it("throws when the update errors", async () => {
     const { admin } = makeAdmin({ data: null, error: { message: "fail" } });
-    await expect(markJobFailed(admin, { jobId: "job-1", errorCode: "x", errorMessage: "y" })).rejects.toThrow(/fail/);
+    await expect(markJobFailed(admin, { jobId: "job-1", errorCode: "start_failed" })).rejects.toThrow(/fail/);
+  });
+});
+
+// 2a — the row holds the record sentence its code chooses, whatever the writer (change
+// `cloud-error-message-leak`). The command types carry no text, so this is the only text a row can get.
+const ALL_CODES = Object.keys(JOB_FAILURE_RECORD) as JobErrorCode[];
+
+describe("the failure record written to the row", () => {
+  it("covers all eleven codes", () => {
+    expect(ALL_CODES).toHaveLength(11);
+  });
+
+  it.each(ALL_CODES)("markJobFailed writes the %s record sentence", async (code) => {
+    const { admin, calls } = makeAdmin({ data: [], error: null });
+    await markJobFailed(admin, { jobId: "job-1", errorCode: code });
+    const payload = calls.updatePayload as Record<string, unknown>;
+    expect(payload.error_code).toBe(code);
+    expect(payload.error_message).toBe(JOB_FAILURE_RECORD[code]);
+  });
+
+  it.each(ALL_CODES)("markPendingJobFailedForOwner writes the %s record sentence", async (code) => {
+    const { admin, calls } = makeAdmin({ data: [], error: null });
+    await markPendingJobFailedForOwner(admin, { jobId: "job-1", userId: "u-1", errorCode: code });
+    const payload = calls.updatePayload as Record<string, unknown>;
+    expect(payload.error_code).toBe(code);
+    expect(payload.error_message).toBe(JOB_FAILURE_RECORD[code]);
+  });
+
+  it.each(ALL_CODES)("the %s record sentence carries no URL, path, status or vendor name", (code) => {
+    const sentence = JOB_FAILURE_RECORD[code];
+    expect(sentence.trim().length).toBeGreaterThan(0);
+    expect(sentence).not.toMatch(/https?:|\//i);
+    expect(sentence).not.toMatch(/\d/);
+    expect(sentence).not.toMatch(/replicate|openai|sunburst|bread|gpt|torch|supabase|deno/i);
+    expect(sentence).not.toMatch(/\$\{|%s|\{\}/);
   });
 });
 
@@ -289,12 +322,12 @@ describe("markPendingJobFailedForOwner", () => {
       jobId: "job-1",
       userId: "u-1",
       errorCode: "timeout",
-      errorMessage: "no result in time",
     });
     expect(flipped).toBe(true);
     const payload = calls.updatePayload as Record<string, unknown>;
     expect(payload.status).toBe("failed");
     expect(payload.error_code).toBe("timeout");
+    expect(payload.error_message).toBe(JOB_FAILURE_RECORD.timeout);
     expect(typeof payload.completed_at).toBe("string");
     expect(calls.eqs).toContainEqual(["id", "job-1"]);
     expect(calls.eqs).toContainEqual(["user_id", "u-1"]);
@@ -309,7 +342,6 @@ describe("markPendingJobFailedForOwner", () => {
       jobId: "job-1",
       userId: "u-1",
       errorCode: "timeout",
-      errorMessage: "late",
     });
     expect(flipped).toBe(false);
     expect(removed).toEqual([]);
@@ -318,7 +350,7 @@ describe("markPendingJobFailedForOwner", () => {
   it("throws when the update errors", async () => {
     const { admin } = makeAdmin({ data: null, error: { message: "denied" } });
     await expect(
-      markPendingJobFailedForOwner(admin, { jobId: "j", userId: "u", errorCode: "t", errorMessage: "m" }),
+      markPendingJobFailedForOwner(admin, { jobId: "j", userId: "u", errorCode: "timeout" }),
     ).rejects.toThrow(/denied/);
   });
 });
@@ -433,7 +465,7 @@ describe("sweepStalePendingJobsForOwner", () => {
     const payload = calls.updatePayload as Record<string, unknown>;
     expect(payload.status).toBe("failed");
     expect(payload.error_code).toBe("abandoned");
-    expect(typeof payload.error_message).toBe("string");
+    expect(payload.error_message).toBe(JOB_FAILURE_RECORD.abandoned);
     expect(typeof payload.completed_at).toBe("string");
     expect(calls.ins).toContainEqual(["id", ["j-1", "j-2"]]);
     expect(calls.updateSelectCols).toBe("source_path");
@@ -568,7 +600,7 @@ describe("sweepAbandonedSourcesGlobally", () => {
     const payload = calls.updatePayload as Record<string, unknown>;
     expect(payload.status).toBe("failed");
     expect(payload.error_code).toBe("abandoned");
-    expect(typeof payload.error_message).toBe("string");
+    expect(payload.error_message).toBe(JOB_FAILURE_RECORD.abandoned);
     expect(typeof payload.completed_at).toBe("string");
     expect(calls.ins).toContainEqual(["status", ["queued", "processing"]]);
     expect(calls.lt?.[0]).toBe("created_at");

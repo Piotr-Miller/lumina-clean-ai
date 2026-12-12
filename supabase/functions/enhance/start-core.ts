@@ -23,13 +23,17 @@
  * answered 200). A sync provider runs them inside `waitUntil` after a 202:
  * source signing alone can retry for ~3.75 s, so nothing slow may run before
  * the response (review F1).
+ *
+ * Every failure is captured to Sentry with its detail, and the failure write
+ * carries the code only: the row gets the code's fixed record sentence, never a
+ * thrown message (change `cloud-error-message-leak`). The HTTP answer keeps its
+ * diagnostic `message`; its callers are pg_net and the E2E spec, not a browser.
  */
 import type { MarkJobFailedCommand, PhotoJob, RecordJobPredictionCommand } from "@/types";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { CompletionInput, CompletionResult } from "./complete.ts";
 import type { CloudProvider, ProviderDeps, ProviderStart } from "./providers.ts";
 import { JobReleasedError, ProviderStartError, resolveProvider } from "./providers.ts";
-import { MAX_ERROR_DETAIL_CHARS } from "./sentry-scrub.ts";
 
 /** Abort deadline of the bounded job + provider read: headroom inside the 2 s trigger target. */
 export const LOOKUP_TIMEOUT_MS = 1500;
@@ -96,10 +100,13 @@ function raceAbort<T>(promise: Promise<T>, signal: AbortSignal): Promise<T> {
   });
 }
 
-/** Best-effort failure write; a throw is captured, never propagated. */
+/**
+ * Best-effort failure write of a code only; a throw is captured, never
+ * propagated. Callers capture the failure's detail before calling it.
+ */
 async function writeFailure(deps: StartCoreDeps, cmd: MarkJobFailedCommand): Promise<void> {
   try {
-    await deps.markFailed({ ...cmd, errorMessage: cmd.errorMessage.slice(0, MAX_ERROR_DETAIL_CHARS) });
+    await deps.markFailed(cmd);
   } catch (err) {
     deps.captureException(err, { operation: "job.mark_failed", jobId: cmd.jobId });
   }
@@ -131,7 +138,7 @@ export async function runStart(jobId: string, deps: StartCoreDeps): Promise<Star
     // too, the row stays `queued` and the client's queued watchdog ends it.
     // The write and the flush run after the answer, so the 503 still lands
     // inside the trigger window when the database is slow (impl review phase 3, F2).
-    failInBackground(deps, { jobId, errorCode: "start_failed", errorMessage: message, fromStatus: "queued" });
+    failInBackground(deps, { jobId, errorCode: "start_failed", fromStatus: "queued" });
     return { status: 503, body: { error: { code: "lookup_unavailable", message } } };
   }
   if (!found) {
@@ -147,7 +154,7 @@ export async function runStart(jobId: string, deps: StartCoreDeps): Promise<Star
   if (!provider) {
     const message = `unknown Cloud AI provider '${found.provider}' for path '${job.path_id}'`;
     deps.captureMessage(`enhance/start: ${message}`, { jobId });
-    failInBackground(deps, { jobId, errorCode: "start_failed", errorMessage: message, fromStatus: "queued" });
+    failInBackground(deps, { jobId, errorCode: "start_failed", fromStatus: "queued" });
     return { status: 500, body: { error: { code: "start_failed", message } } };
   }
 
@@ -245,17 +252,12 @@ async function runPipeline(job: PhotoJob, provider: CloudProvider, deps: StartCo
       }
     }
     const message = errorMessage(err);
-    // Captured first, so the failure is recorded even if the write below throws;
-    // flushed after the write, so a failed write's own event is sent too
-    // (impl review phase 3, F1).
+    // Sentry holds the detail; the row gets the code only. Captured first, so the
+    // failure is recorded even if the write below throws; flushed after the
+    // write, so a failed write's own event is sent too (impl review phase 3, F1).
     deps.captureException(err, { operation: claimed ? "start.provider" : "start.prepare", jobId });
     const errorCode = err instanceof ProviderStartError ? err.errorCode : "start_failed";
-    await writeFailure(deps, {
-      jobId,
-      errorCode,
-      errorMessage: message,
-      fromStatus: claimed ? "processing" : "queued",
-    });
+    await writeFailure(deps, { jobId, errorCode, fromStatus: claimed ? "processing" : "queued" });
     await deps.flush();
     return { status: 500, body: { error: { code: errorCode, message } } };
   }

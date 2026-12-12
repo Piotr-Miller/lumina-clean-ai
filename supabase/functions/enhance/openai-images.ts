@@ -8,11 +8,12 @@
  * in `providers.ts` is wiring around this module, the same env-free-core split
  * as `replicate-create.ts`.
  *
- * The one rule that shapes the error helpers: `runPipeline` writes a thrown
- * message to `jobs.error_message`, which the user's browser receives through RLS
- * and Realtime. So {@link failureMessage} returns a FIXED, user-safe sentence
- * plus the HTTP status and a sanitised `error.code`; OpenAI's own
- * `error.message` goes only to the Edge log ({@link openAiDetail}).
+ * The rule that shapes the error helpers: a thrown message is diagnostic detail.
+ * `runPipeline` captures it to Sentry and writes only the job's code to the row,
+ * whose text is that code's record sentence (change `cloud-error-message-leak`).
+ * {@link failureMessage} is still a fixed sentence plus the HTTP status and a
+ * sanitised `error.code`, so Sentry gets the status and code without OpenAI's
+ * own `error.message`, which goes only to the Edge log ({@link openAiDetail}).
  */
 import { requestSize, type SunburstSize } from "../../../src/lib/services/sunburst-size.ts";
 import { scrubRedactString } from "./sentry-scrub.ts";
@@ -331,8 +332,8 @@ const FAILURE_SENTENCES: Record<SunburstFailureCode, string> = {
 };
 
 /**
- * The fixed, user-safe sentence the provider throws (and the core writes to
- * `jobs.error_message`). It never includes OpenAI's `error.message`.
+ * The fixed sentence the provider throws: diagnostic detail for Sentry and the
+ * `/start` answer, never row text. It never includes OpenAI's `error.message`.
  */
 export function failureMessage(code: SunburstFailureCode, status: number | null, openAiCode: string | null): string {
   const detail = status === null ? "no HTTP answer" : `HTTP ${status}, code ${safeOpenAiCode(openAiCode)}`;

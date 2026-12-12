@@ -112,3 +112,14 @@ constant bounds both prediction-create and output-fetch although they scale with
 2026-12-12: conductor plan re-review: now (phase headings changed), round 1
 
 2026-12-12: conductor plan re-review: none (phase headings unchanged), round 2
+
+2026-12-12: reopened 1.5 — was accepted at fb2183d6ea1d0ca266ce0848619b6b264d06d04d; changed: src/components/hooks/cloud-job-decisions.ts, src/components/hooks/useCloudJob.ts
+
+2026-12-12: conductor phase 1 re-review: now (fixDifferently), round 1; 81 lines from the reviewed state
+
+2026-12-12: conductor phase 1 re-review: none (nothingFixed), round 2; 0 lines from the reviewed state
+
+2026-12-12: correction — the note above that `0b8bf6c1` "consumed no cap slot" holds only for a failure before the
+claim. Since `cloud-ai-provider-seam` (2026-12-04) the claim sets `provider_called_at`, so a `start_failed` after it
+counts toward the caps; see `research.md` § Summary. The page's `start_failed` copy makes no claim either way
+(plan.md § Definitions, "`start_failed` copy").

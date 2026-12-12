@@ -9,6 +9,7 @@ import type {
   PhotoJob,
   RecordJobPredictionCommand,
 } from "@/types";
+import { JOB_FAILURE_RECORD } from "@/lib/services/job-failure";
 
 const PHOTOS_BUCKET = "photos";
 const JOBS_TABLE = "jobs";
@@ -308,7 +309,8 @@ export async function recordJobPrediction(admin: SupabaseClient, cmd: RecordJobP
 }
 
 /**
- * Guarded transition to `failed` with an error code/message + `completed_at`,
+ * Guarded transition to `failed` with an error code, the code's record sentence
+ * (`JOB_FAILURE_RECORD`, never caller text) and `completed_at`,
  * and delete the source object when (and only when) the row actually flips.
  * Only a still-pending row (`queued`/`processing`, or just `cmd.fromStatus`
  * when given) transitions; a no-op on any other row skips the delete. Returns `true` iff a row was flipped
@@ -323,7 +325,7 @@ export async function markJobFailed(admin: SupabaseClient, cmd: MarkJobFailedCom
     .update({
       status: "failed",
       error_code: cmd.errorCode,
-      error_message: cmd.errorMessage,
+      error_message: JOB_FAILURE_RECORD[cmd.errorCode],
       completed_at: new Date().toISOString(),
     })
     .eq("id", cmd.jobId)
@@ -364,7 +366,7 @@ export async function markPendingJobFailedForOwner(
     .update({
       status: "failed",
       error_code: cmd.errorCode,
-      error_message: cmd.errorMessage,
+      error_message: JOB_FAILURE_RECORD[cmd.errorCode],
       completed_at: new Date().toISOString(),
     })
     .eq("id", cmd.jobId)
@@ -445,7 +447,7 @@ export async function sweepStalePendingJobsForOwner(
       .update({
         status: "failed",
         error_code: "abandoned",
-        error_message: "Reclaimed: job stalled past the retention window with no terminal event.",
+        error_message: JOB_FAILURE_RECORD.abandoned,
         completed_at: new Date().toISOString(),
       })
       .eq("user_id", userId)
@@ -546,7 +548,7 @@ export async function sweepAbandonedSourcesGlobally(
       .update({
         status: "failed",
         error_code: "abandoned",
-        error_message: "Reclaimed: job stalled past the retention window with no terminal event.",
+        error_message: JOB_FAILURE_RECORD.abandoned,
         completed_at: new Date().toISOString(),
       })
       .in("status", ["queued", "processing"])

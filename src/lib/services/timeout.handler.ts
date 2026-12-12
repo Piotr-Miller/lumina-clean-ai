@@ -1,6 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { z } from "zod";
-import { STRINGS } from "@/lib/enhance-strings";
 import { markPendingJobFailedForOwner } from "@/lib/services/photo-job.service";
 
 /**
@@ -85,11 +84,9 @@ export async function failTimedOutJobResponse(input: FailTimedOutJobInput): Prom
     const flipped = await markPendingJobFailedForOwner(admin, {
       jobId: parsed.data.jobId,
       userId: user.id,
+      // A code only: the row gets the `timeout` record sentence, and the page
+      // shows its own copy for this code (change `cloud-error-message-leak`).
       errorCode: "timeout",
-      // Identical to the client's TIMEOUT_MESSAGE by construction (same
-      // enhance-strings value) so the UI shows one consistent string whether
-      // it's the optimistic client copy or this authoritative row write.
-      errorMessage: STRINGS.cloudErrors.timeout,
     });
     return json({ flipped }, 200);
   } catch (err) {

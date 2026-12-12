@@ -8,6 +8,14 @@ import {
   verifyReplicateSignature,
   WEBHOOK_TOLERANCE_SECONDS,
 } from "@/lib/services/replicate-webhook";
+import { redactString } from "@/lib/observability/sentry-scrub";
+
+// Bread's 3-channel rejection as Replicate reports it, whole and cut at the old
+// 300-char row bound (change `cloud-error-message-leak`).
+const TORCH_FULL = "Input size must have a shape of (*, 3, H, W). Got torch.Size([1, 4, 96, 96])";
+const TORCH_TRUNCATED = "Input size must have a shape of (*, 3, H, W). Got torch.S";
+/** 400 chars whose email address straddles char 300. */
+const STRADDLING = "x".repeat(292) + " jane.doe@example.com " + "y".repeat(86);
 
 /**
  * Canonical "svix" webhook test vector (the scheme Replicate uses). Proving our
@@ -205,26 +213,53 @@ describe("mapPredictionToOutcome", () => {
     ).toEqual({ kind: "succeeded", outputUrl: "https://r/a.jpg" });
   });
 
-  it("treats succeeded-without-output as a failure", () => {
+  it("treats succeeded-without-output as a replicate_failed failure", () => {
     const outcome = mapPredictionToOutcome({ id: "p1", status: "succeeded", output: null });
-    expect(outcome.kind).toBe("failed");
+    expect(outcome).toMatchObject({ kind: "failed", errorCode: "replicate_failed" });
   });
 
-  it("maps failed to a failure with the error text", () => {
+  it("maps any other prediction error to replicate_failed, with the text as detail", () => {
     expect(mapPredictionToOutcome({ id: "p1", status: "failed", error: "CUDA OOM" })).toEqual({
       kind: "failed",
-      errorMessage: "CUDA OOM",
+      errorCode: "replicate_failed",
+      detail: "CUDA OOM",
     });
+  });
+
+  it.each([
+    ["full", TORCH_FULL],
+    ["truncated", TORCH_TRUNCATED],
+    ["embedded", `Traceback (most recent call last): ... RuntimeError: ${TORCH_FULL}`],
+  ])("classifies the %s torch 3-channel rejection as input_has_alpha", (_label, error) => {
+    expect(mapPredictionToOutcome({ id: "p1", status: "failed", error })).toEqual({
+      kind: "failed",
+      errorCode: "input_has_alpha",
+      detail: error,
+    });
+  });
+
+  it("keeps the whole error text as detail, so redaction runs before any clipping", () => {
+    const outcome = mapPredictionToOutcome({ id: "p1", status: "failed", error: STRADDLING });
+    if (outcome.kind !== "failed") throw new Error("expected a failure");
+    expect(outcome.detail).toBe(STRADDLING);
+    const redacted = redactString(outcome.detail);
+    expect(redacted).toContain("[email]");
+    expect(redacted).not.toMatch(/jane|example/);
+    // What clipping first would have leaked:
+    expect(redactString(STRADDLING.slice(0, 300))).toContain("jane.d");
   });
 
   it("maps canceled to a failure", () => {
     expect(mapPredictionToOutcome({ id: "p1", status: "canceled" }).kind).toBe("failed");
   });
 
-  it("stringifies a non-string error and bounds its length", () => {
+  it("stringifies a non-string error, unclipped", () => {
     const outcome = mapPredictionToOutcome({ id: "p1", status: "failed", error: { detail: "x".repeat(500) } });
-    expect(outcome.kind).toBe("failed");
-    if (outcome.kind === "failed") expect(outcome.errorMessage.length).toBeLessThanOrEqual(300);
+    expect(outcome).toEqual({
+      kind: "failed",
+      errorCode: "replicate_failed",
+      detail: JSON.stringify({ detail: "x".repeat(500) }),
+    });
   });
 
   it("ignores non-terminal statuses (defensive — should not arrive with completed filter)", () => {

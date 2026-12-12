@@ -137,7 +137,7 @@ function assert(label: string, cond: boolean) {
 async function case2a() {
   console.log("\n[2a] failed-job source delete");
   const { jobId, sourcePath } = await seedProcessing({ predictionId: "pred_2a" });
-  const flipped = await markJobFailed(admin, { jobId, errorCode: "callback_failed", errorMessage: "synthetic" });
+  const flipped = await markJobFailed(admin, { jobId, errorCode: "callback_failed" });
   const job = await readJob(jobId);
   assert("markJobFailed returned true", flipped);
   assert("status == failed", job?.status === "failed");
@@ -186,7 +186,6 @@ async function case2cI() {
     jobId,
     userId,
     errorCode: "timeout",
-    errorMessage: "no result in time",
   });
   assert("watchdog flip returned true", flipped);
   // Deliver a valid signed SUCCESS callback for the same prediction id.

@@ -48,10 +48,11 @@ import {
 // module runs Sentry.init + Deno.serve at top level and so cannot itself be
 // imported by a test (change `edge-function-test-harness`).
 import { readBodyCapped } from "./body-cap.ts";
+import { handlePredictionFailed } from "./callback-failure.ts";
 import { MAX_RESULT_BYTES } from "./openai-images.ts";
 import { type CompleteDeps, completeJobWithResult } from "./complete.ts";
 import { type ProviderDeps, PROVIDERS, resolveProvider } from "./providers.ts";
-import { MAX_ERROR_DETAIL_CHARS, scrubSentryEvent } from "./sentry-scrub.ts";
+import { scrubSentryEvent } from "./sentry-scrub.ts";
 import { signSourceWithRetry } from "./source-sign.ts";
 import { readJobWithProvider, runStart } from "./start-core.ts";
 
@@ -98,10 +99,11 @@ setObservabilityWarnCapture((message) => {
 const SOURCE_URL_TTL_SECONDS = 3600;
 const PHOTOS_BUCKET = "photos";
 // The kickoff-race signing retry (SOURCE_SIGN_* constants + isObjectNotFound)
-// lives in ./source-sign.ts, and MAX_ERROR_DETAIL_CHARS — which bounds how much
-// Replicate error text we persist, since the body can echo the signed source
-// URL — is exported by ./sentry-scrub.ts alongside the scrub that applies it.
-// Both moved so `deno test` can reach them; behavior unchanged.
+// lives in ./source-sign.ts so `deno test` can reach it. No failure write here
+// carries text: the row gets its code's record sentence, and the detail —
+// Replicate's error text can echo the signed source URL — goes to the Edge log
+// and Sentry, bounded by MAX_ERROR_DETAIL_CHARS in ./sentry-scrub.ts (change
+// `cloud-error-message-leak`).
 // The Replicate burst-limit backoff (429 retry) and its constants now live in
 // ./replicate-create.ts so `deno test` can reach them — see that module's
 // header. The Replicate provider that calls it, the HTTPS-callback guard and
@@ -431,7 +433,22 @@ async function handleCallback(req: Request): Promise<Response> {
       return jsonResponse(200, { ignored: `status_${payload.status ?? "unknown"}` });
     }
     if (outcome.kind === "failed") {
-      await markJobFailed(admin, { jobId, errorCode: "replicate_failed", errorMessage: outcome.errorMessage });
+      // ./callback-failure.ts: log + capture the redacted detail and flush, then
+      // write the code only (`replicate_failed`, or `input_has_alpha` for Bread's
+      // RGBA rejection).
+      await handlePredictionFailed(
+        {
+          warn: (message) => console.warn(message),
+          captureMessage: (message, context) => {
+            Sentry.captureMessage(message, context);
+          },
+          flush: async () => {
+            await Sentry.flush(2000);
+          },
+          markJobFailed: (cmd) => markJobFailed(admin, cmd),
+        },
+        { jobId, outcome },
+      );
       return jsonResponse(200, { jobId, status: "failed" });
     }
 
@@ -493,15 +510,12 @@ async function handleCallback(req: Request): Promise<Response> {
     // every later outcome — including an uncertain success write — is decided by
     // completeJobWithResult, which never deletes a result that may have won. The
     // source is handled by the guarded markJobFailed below.
-    // Record the failure on the row (the client's source of truth), then still
-    // 200 so Replicate stops retrying a deterministic processing error (e.g. a
-    // dead output URL). Best-effort: a failed markJobFailed is swallowed.
+    // Record the failure on the row (the client's source of truth) as a code
+    // only — the detail is in the Sentry event above — then still 200 so
+    // Replicate stops retrying a deterministic processing error (e.g. a dead
+    // output URL). Best-effort: a failed markJobFailed is swallowed.
     try {
-      await markJobFailed(admin, {
-        jobId,
-        errorCode: "callback_failed",
-        errorMessage: message.slice(0, MAX_ERROR_DETAIL_CHARS),
-      });
+      await markJobFailed(admin, { jobId, errorCode: "callback_failed" });
     } catch {
       // swallow — the row may be unreachable; the 200 below still acks Replicate
     }

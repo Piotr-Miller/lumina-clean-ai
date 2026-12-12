@@ -477,10 +477,10 @@ reopens a raw-text writer; after redeploying the fixed revision, repeat the wait
 
 #### Automated
 
-- [x] 1.1 Type checking passes
-- [x] 1.2 Lint passes
-- [x] 1.3 Unit tests pass, including 1a–1c
-- [x] 1.4 Formatting is clean
+- [x] 1.1 Type checking passes — fb2183d
+- [x] 1.2 Lint passes — fb2183d
+- [x] 1.3 Unit tests pass, including 1a–1c — fb2183d
+- [x] 1.4 Formatting is clean — fb2183d
 
 #### Manual
 
@@ -490,14 +490,14 @@ reopens a raw-text writer; after redeploying the fixed revision, repeat the wait
 
 #### Automated
 
-- [ ] 2.1 Type checking passes
-- [ ] 2.2 Lint passes
-- [ ] 2.3 Unit tests pass, including 2a and 2d
-- [ ] 2.4 Edge type check passes
-- [ ] 2.5 Edge tests pass, including 2b and 2c
-- [ ] 2.6 No stale claim survives
-- [ ] 2.7 Integration suite passes (RLS file included)
-- [ ] 2.8 Formatting is clean
+- [x] 2.1 Type checking passes
+- [x] 2.2 Lint passes
+- [x] 2.3 Unit tests pass, including 2a and 2d
+- [x] 2.4 Edge type check passes
+- [x] 2.5 Edge tests pass, including 2b and 2c
+- [x] 2.6 No stale claim survives
+- [x] 2.7 Integration suite passes (RLS file included)
+- [x] 2.8 Formatting is clean
 
 #### Manual
 

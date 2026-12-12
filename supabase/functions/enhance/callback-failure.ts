@@ -1,0 +1,54 @@
+/**
+ * `/callback`'s prediction-failed branch, with every side effect injected
+ * (change `cloud-error-message-leak`). Side-effect-free like `replicate-create.ts`,
+ * because `index.ts` runs `Sentry.init()` + `Deno.serve()` at top level and cannot
+ * be imported by a test.
+ *
+ * Replicate's error text used to be stored on the row, which was its only
+ * record. The row now gets the code alone (its record sentence), so the detail
+ * is sent first: redacted over the WHOLE text and then bounded
+ * (`scrubRedactString` — clipping first could cut a secret in half and leave a
+ * fragment the redaction no longer recognises), logged, captured, and flushed
+ * before the write, so a write that throws cannot lose it.
+ */
+import type { JobErrorCode } from "@/types";
+import type { PredictionFailureCode } from "../../../src/lib/services/replicate-webhook.ts";
+import { scrubRedactString } from "./sentry-scrub.ts";
+
+/** Compile-time proof that a prediction's failure codes are `JobErrorCode`s. */
+type IsJobErrorCode<T extends JobErrorCode> = T;
+type PredictionJobErrorCode = IsJobErrorCode<PredictionFailureCode>;
+
+export interface PredictionFailedDeps {
+  /** The Edge log (`console.warn`). */
+  warn(message: string): void;
+  /** `Sentry.captureMessage`. */
+  captureMessage(
+    message: string,
+    context: { level: "warning"; tags: Record<string, string>; extra: Record<string, unknown> },
+  ): void;
+  /** `Sentry.flush`: the isolate may be frozen right after the response. */
+  flush(): Promise<void>;
+  /** The guarded failure write: a code, never text. */
+  markJobFailed(cmd: { jobId: string; errorCode: JobErrorCode }): Promise<unknown>;
+}
+
+export interface PredictionFailedInput {
+  jobId: string;
+  /** The failed variant of `mapPredictionToOutcome`'s result. */
+  outcome: { errorCode: PredictionJobErrorCode; detail: string };
+}
+
+/** Log and capture the redacted detail, flush, then write the code. A failing write propagates. */
+export async function handlePredictionFailed(deps: PredictionFailedDeps, input: PredictionFailedInput): Promise<void> {
+  const { jobId, outcome } = input;
+  const detail = scrubRedactString(outcome.detail);
+  deps.warn(`enhance/callback: prediction for job ${jobId} failed (${outcome.errorCode}): ${detail}`);
+  deps.captureMessage(`enhance/callback: prediction failed (${outcome.errorCode})`, {
+    level: "warning",
+    tags: { route: "enhance.callback" },
+    extra: { jobId, detail },
+  });
+  await deps.flush();
+  await deps.markJobFailed({ jobId, errorCode: outcome.errorCode });
+}

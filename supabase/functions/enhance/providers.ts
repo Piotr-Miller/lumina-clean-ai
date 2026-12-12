@@ -15,9 +15,9 @@
  * `replicate` (Bread, async, completes through `/callback`) and `openai`
  * (GPT-Image-2.6 Sunburst, sync, change `gpt-image-26-sunburst-delivery`).
  */
-import type { PhotoJob } from "@/types";
+import type { JobErrorCode, PhotoJob } from "@/types";
 import { BREAD_VERSION, buildBreadInput } from "../../../src/lib/services/bread.ts";
-import { classifyStartFailure } from "../../../src/lib/services/replicate-webhook.ts";
+import { classifyStartFailure, type StartFailureCode } from "../../../src/lib/services/replicate-webhook.ts";
 import { createPredictionWithBurstRetry, REPLICATE_PREDICTIONS_URL } from "./replicate-create.ts";
 import {
   BILLING_LIMIT_ALERT,
@@ -99,17 +99,27 @@ export interface CloudProvider<P = unknown> {
 
 /**
  * A provider failure that carries the job's `error_code`. Anything else a
- * provider throws is recorded as `start_failed`.
+ * provider throws is recorded as `start_failed`. The message is diagnostic
+ * detail for Sentry and the `/start` answer; the row gets only the code's record
+ * sentence (change `cloud-error-message-leak`).
  */
 export class ProviderStartError extends Error {
   constructor(
     message: string,
-    readonly errorCode: string,
+    readonly errorCode: JobErrorCode,
   ) {
     super(message);
     this.name = "ProviderStartError";
   }
 }
+
+/**
+ * Compile-time proofs that every code a provider can throw is a `JobErrorCode`,
+ * so each has a record sentence and page copy.
+ */
+type IsJobErrorCode<T extends JobErrorCode> = T;
+export type SunburstJobErrorCode = IsJobErrorCode<SunburstFailureCode>;
+export type ReplicateStartJobErrorCode = IsJobErrorCode<StartFailureCode>;
 
 /**
  * The claimed job left `processing` (canceled, or ended by a watchdog) before the
@@ -126,7 +136,7 @@ export class JobReleasedError extends Error {
 /** Cap on a Replicate API answer read into memory: a prediction or an error envelope, never an image. */
 export const REPLICATE_MAX_RESPONSE_BYTES = 1_000_000;
 
-/** A Replicate error body for the job row: read under the cap, scrubbed, bounded. */
+/** A Replicate error body for the thrown detail (Sentry, `/start`'s answer): read under the cap, scrubbed, bounded. */
 async function boundedErrorDetail(res: Response): Promise<string> {
   try {
     const bytes = await readBodyCapped(res, REPLICATE_MAX_RESPONSE_BYTES, "Replicate error", {
@@ -263,8 +273,8 @@ const isAbort = (err: unknown): boolean =>
  * call per admitted job — no retry in any form (owner decision 2026-12-04) —
  * with the study's recipe, returning the PNG bytes for `complete.ts`.
  *
- * Every message it throws is app-written (`failureMessage`), because the core
- * writes it to `jobs.error_message`, which the user's browser receives. OpenAI's
+ * Every message it throws is app-written (`failureMessage`): the core captures it
+ * to Sentry as diagnostic detail and writes only the code to the row. OpenAI's
  * own error text goes only to `deps.warn`, the Edge log.
  */
 export const openaiProvider: CloudProvider<OpenAiPrepared> = {

@@ -172,11 +172,15 @@ export type JobErrorCode =
  * Input to {@link markJobFailed}. Called by S-04's Edge Function on a pipeline
  * error or a failed Replicate prediction. On a confirmed flip the source object
  * is deleted (S-08: the failed-path half of the ≤24h source-retention NFR).
+ *
+ * It carries a code and no text (change `cloud-error-message-leak`): the service
+ * writes the code's fixed record sentence (`JOB_FAILURE_RECORD`), so no caller can
+ * put upstream or internal text on a row its owner can read. Diagnostic detail
+ * goes to Sentry and the Edge log.
  */
 export interface MarkJobFailedCommand {
   jobId: string;
-  errorCode: string;
-  errorMessage: string;
+  errorCode: JobErrorCode;
   /**
    * Flip only from this state (change `cloud-ai-provider-seam`, review F12).
    * `/start` passes `queued` before its claim and `processing` after it, so a
@@ -196,8 +200,8 @@ export interface MarkJobFailedCommand {
 export interface MarkPendingJobFailedCommand {
   jobId: string;
   userId: string;
-  errorCode: string;
-  errorMessage: string;
+  /** A code only, as in {@link MarkJobFailedCommand}: the row's text is the code's record sentence. */
+  errorCode: JobErrorCode;
 }
 
 // ---------------------------------------------------------------------------

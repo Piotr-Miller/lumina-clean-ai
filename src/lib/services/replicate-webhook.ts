@@ -20,9 +20,6 @@
 
 const SIGNATURE_VERSION = "v1";
 
-/** Cap on persisted/returned error text (matches the function's own bound). */
-const MAX_ERROR_MESSAGE_CHARS = 300;
-
 function base64ToBytes(b64: string): Uint8Array<ArrayBuffer> {
   const binary = atob(b64);
   const bytes = new Uint8Array(binary.length);
@@ -139,9 +136,31 @@ export interface ReplicatePredictionPayload {
   error?: unknown;
 }
 
-/** Terminal action the `/callback` route should take for a completion payload. */
+/**
+ * The `error_code` a failed prediction is written with. A subset of the shared
+ * `JobErrorCode` union in `@/types` (checked at compile time where the Edge
+ * Function consumes it, since this module stays import-free).
+ */
+export type PredictionFailureCode = "replicate_failed" | "input_has_alpha";
+
+/**
+ * Terminal action the `/callback` route should take for a completion payload.
+ * A failure carries its code and, separately, the prediction's whole error text
+ * as `detail` — neither redacted nor clipped here — for the caller to redact and
+ * route to the Edge log and Sentry. The row never receives `detail` (change
+ * `cloud-error-message-leak`).
+ */
 export type PredictionOutcome =
-  { kind: "succeeded"; outputUrl: string } | { kind: "failed"; errorMessage: string } | { kind: "ignore" };
+  | { kind: "succeeded"; outputUrl: string }
+  | { kind: "failed"; errorCode: PredictionFailureCode; detail: string }
+  | { kind: "ignore" };
+
+/**
+ * Bread's rejection of a 4-channel (RGBA) input, as torch reports it:
+ * `Input size must have a shape of (*, 3, H, W). Got torch.Size([1, 4, 96, 96])`.
+ * An early, dimension-independent substring, so a truncated copy still matches.
+ */
+const TORCH_THREE_CHANNEL_SIGNATURE = "Input size must have a shape of (*, 3";
 
 /** Bread returns a single output URI; tolerate the array-of-strings shape too. */
 function firstOutputUrl(output: unknown): string | null {
@@ -178,11 +197,21 @@ export function mapPredictionToOutcome(payload: ReplicatePredictionPayload): Pre
       const outputUrl = firstOutputUrl(payload.output);
       return outputUrl
         ? { kind: "succeeded", outputUrl }
-        : { kind: "failed", errorMessage: "Replicate reported success but returned no output URL" };
+        : {
+            kind: "failed",
+            errorCode: "replicate_failed",
+            detail: "Replicate reported success but returned no output URL",
+          };
     }
     case "failed":
-    case "canceled":
-      return { kind: "failed", errorMessage: errorText(payload.error).slice(0, MAX_ERROR_MESSAGE_CHARS) };
+    case "canceled": {
+      const detail = errorText(payload.error);
+      return {
+        kind: "failed",
+        errorCode: detail.includes(TORCH_THREE_CHANNEL_SIGNATURE) ? "input_has_alpha" : "replicate_failed",
+        detail,
+      };
+    }
     default:
       return { kind: "ignore" };
   }
