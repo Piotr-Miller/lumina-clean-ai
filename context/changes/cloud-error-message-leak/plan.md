@@ -484,7 +484,7 @@ reopens a raw-text writer; after redeploying the fixed revision, repeat the wait
 
 #### Manual
 
-- [ ] 1.5 The doc comments no longer describe the row's text as shown to the user
+- [x] 1.5 The doc comments no longer describe the row's text as shown to the user — accepted at e22203aa838b7c08fea1c2ea3376b227662867df
 
 ### Phase 2: The row holds app text only; detail goes to Sentry
 
@@ -501,8 +501,8 @@ reopens a raw-text writer; after redeploying the fixed revision, repeat the wait
 
 #### Manual
 
-- [ ] 2.9 A local Sunburst 500 shows the generic copy and the record sentence in its row
-- [ ] 2.10 The Sentry event carries the provider's status and code
+- [x] 2.9 A local Sunburst 500 shows the generic copy and the record sentence in its row — accepted at e22203aa838b7c08fea1c2ea3376b227662867df
+- [x] 2.10 The Sentry event carries the provider's status and code — accepted at e22203aa838b7c08fea1c2ea3376b227662867df
 
 ### Phase 3: Legacy rows hold app text too
 
@@ -515,4 +515,4 @@ reopens a raw-text writer; after redeploying the fixed revision, repeat the wait
 
 #### Manual
 
-- [ ] 3.5 The production cleanup, applied after the Edge deploy, leaves no non-app text
+- [x] 3.5 The production cleanup, applied after the Edge deploy, leaves no non-app text — accepted at e22203aa838b7c08fea1c2ea3376b227662867df
