@@ -1,10 +1,11 @@
 ---
 change_id: cloud-error-message-leak
 title: "Raw internal error text reaches the user instead of copy they can act on"
-status: impl_reviewed
+status: archived
+outcome: completed
 created: 2026-09-24
-updated: 2026-12-12
-archived_at: null
+updated: 2026-12-13
+archived_at: 2026-12-13T10:57:26Z
 ---
 
 ## Notes
