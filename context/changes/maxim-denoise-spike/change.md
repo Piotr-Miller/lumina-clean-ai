@@ -82,3 +82,5 @@ fixed before any Bread call is made and before the set is built:
 - **Cost.** At most three Bread calls (S17-05 at Auto 1.5 / 0.1333 and at 1.0 / 0.05; S17-06 at
   1.0 / 0.05 on the upright redraw, which is also its Auto value). About $0.0011 a call; cap
   $0.01. Every other Bread output is reused from S-17 (`test-photos/private/s17/direct/`).
+
+2026-12-14, 23:32: the owner rated the second set blind. The gate came out **PASS**. MAXIM was preferred or tied against `bread-auto` on 8 of 8 photos, and against `bread-fixed` on 8 of 8. Its fidelity was none in all 16 pairs. Bread's side was rated significant or severe in 15 of 16 pairs, almost always as over-brightening. The details are in `evaluations/gate2.md`, and the write-up is in `research.md`, "Blind gate 2". The first gate's FAIL stands. Neither gate isolates MAXIM's denoise from Local's gamma against Bread, and the full-size S17-05 loss is unresolved.

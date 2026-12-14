@@ -1,0 +1,371 @@
+{
+  "viewer": "compare-s20",
+  "version": 1,
+  "kind": "gate",
+  "set_id": "maxim-bread-gate-1",
+  "set_digest": "66790a4e19c49edb27ba13fa202b466c5f312a91f6967aabcfbf262fa5e26807",
+  "rated_on": "2026-12-14",
+  "ratings": [
+    {
+      "pair_id": "p01",
+      "quality": "B-clear",
+      "fidelity": {
+        "A": {
+          "level": "significant",
+          "crops": [
+            {
+              "x": 8,
+              "y": 3,
+              "w": 1144,
+              "h": 992
+            }
+          ],
+          "reason": "wyglada zle"
+        },
+        "B": {
+          "level": "none",
+          "crops": [],
+          "reason": ""
+        }
+      }
+    },
+    {
+      "pair_id": "p02",
+      "quality": "A-clear",
+      "fidelity": {
+        "A": {
+          "level": "none",
+          "crops": [],
+          "reason": ""
+        },
+        "B": {
+          "level": "significant",
+          "crops": [
+            {
+              "x": 3,
+              "y": 0,
+              "w": 543,
+              "h": 749
+            }
+          ],
+          "reason": "Niebo rozjaśnione"
+        }
+      }
+    },
+    {
+      "pair_id": "p03",
+      "quality": "B-clear",
+      "fidelity": {
+        "A": {
+          "level": "significant",
+          "crops": [
+            {
+              "x": 2,
+              "y": 0,
+              "w": 1534,
+              "h": 621
+            }
+          ],
+          "reason": "inny kolor nieba"
+        },
+        "B": {
+          "level": "none",
+          "crops": [],
+          "reason": ""
+        }
+      }
+    },
+    {
+      "pair_id": "p04",
+      "quality": "B-clear",
+      "fidelity": {
+        "A": {
+          "level": "significant",
+          "crops": [
+            {
+              "x": 1,
+              "y": 1,
+              "w": 1147,
+              "h": 1164
+            }
+          ],
+          "reason": "za mocno rozjaśnione"
+        },
+        "B": {
+          "level": "none",
+          "crops": [],
+          "reason": ""
+        }
+      }
+    },
+    {
+      "pair_id": "p05",
+      "quality": "A-clear",
+      "fidelity": {
+        "A": {
+          "level": "none",
+          "crops": [],
+          "reason": ""
+        },
+        "B": {
+          "level": "significant",
+          "crops": [
+            {
+              "x": 3,
+              "y": 15,
+              "w": 1370,
+              "h": 662
+            }
+          ],
+          "reason": "za mocno rozjaśnione"
+        }
+      }
+    },
+    {
+      "pair_id": "p06",
+      "quality": "A-clear",
+      "fidelity": {
+        "A": {
+          "level": "none",
+          "crops": [],
+          "reason": ""
+        },
+        "B": {
+          "level": "significant",
+          "crops": [
+            {
+              "x": 10,
+              "y": 15,
+              "w": 1130,
+              "h": 1262
+            }
+          ],
+          "reason": "za mocno rozjaśnione"
+        }
+      }
+    },
+    {
+      "pair_id": "p07",
+      "quality": "B-clear",
+      "fidelity": {
+        "A": {
+          "level": "significant",
+          "crops": [
+            {
+              "x": 12,
+              "y": 0,
+              "w": 813,
+              "h": 1151
+            }
+          ],
+          "reason": "za mocno rozjaśnione"
+        },
+        "B": {
+          "level": "none",
+          "crops": [],
+          "reason": ""
+        }
+      }
+    },
+    {
+      "pair_id": "p08",
+      "quality": "B-clear",
+      "fidelity": {
+        "A": {
+          "level": "significant",
+          "crops": [
+            {
+              "x": 14,
+              "y": 0,
+              "w": 1522,
+              "h": 888
+            }
+          ],
+          "reason": "za mocno rozjaśnione"
+        },
+        "B": {
+          "level": "none",
+          "crops": [],
+          "reason": ""
+        }
+      }
+    },
+    {
+      "pair_id": "p09",
+      "quality": "A-clear",
+      "fidelity": {
+        "A": {
+          "level": "none",
+          "crops": [],
+          "reason": ""
+        },
+        "B": {
+          "level": "severe",
+          "crops": [
+            {
+              "x": 1,
+              "y": 1,
+              "w": 1508,
+              "h": 806
+            }
+          ],
+          "reason": "za mocno rozjaśnione"
+        }
+      }
+    },
+    {
+      "pair_id": "p10",
+      "quality": "B-clear",
+      "fidelity": {
+        "A": {
+          "level": "significant",
+          "crops": [
+            {
+              "x": 12,
+              "y": 21,
+              "w": 623,
+              "h": 364
+            }
+          ],
+          "reason": "za mocno rozjaśnione"
+        },
+        "B": {
+          "level": "none",
+          "crops": [],
+          "reason": ""
+        }
+      }
+    },
+    {
+      "pair_id": "p11",
+      "quality": "B-clear",
+      "fidelity": {
+        "A": {
+          "level": "significant",
+          "crops": [
+            {
+              "x": 4,
+              "y": 13,
+              "w": 627,
+              "h": 377
+            }
+          ],
+          "reason": "za mocno rozjaśnione"
+        },
+        "B": {
+          "level": "none",
+          "crops": [],
+          "reason": ""
+        }
+      }
+    },
+    {
+      "pair_id": "p12",
+      "quality": "B-clear",
+      "fidelity": {
+        "A": {
+          "level": "significant",
+          "crops": [
+            {
+              "x": 4,
+              "y": 0,
+              "w": 1114,
+              "h": 575
+            }
+          ],
+          "reason": "za mocno rozjaśnione"
+        },
+        "B": {
+          "level": "none",
+          "crops": [],
+          "reason": ""
+        }
+      }
+    },
+    {
+      "pair_id": "p13",
+      "quality": "B-clear",
+      "fidelity": {
+        "A": {
+          "level": "severe",
+          "crops": [
+            {
+              "x": 3,
+              "y": 4,
+              "w": 1533,
+              "h": 837
+            }
+          ],
+          "reason": "za mocno rozjaśnione"
+        },
+        "B": {
+          "level": "none",
+          "crops": [],
+          "reason": ""
+        }
+      }
+    },
+    {
+      "pair_id": "p14",
+      "quality": "A-slight",
+      "fidelity": {
+        "A": {
+          "level": "none",
+          "crops": [],
+          "reason": ""
+        },
+        "B": {
+          "level": "minor",
+          "crops": [],
+          "reason": ""
+        }
+      }
+    },
+    {
+      "pair_id": "p15",
+      "quality": "B-clear",
+      "fidelity": {
+        "A": {
+          "level": "significant",
+          "crops": [
+            {
+              "x": 2,
+              "y": 11,
+              "w": 1523,
+              "h": 912
+            }
+          ],
+          "reason": "za mocno rozjaśnione"
+        },
+        "B": {
+          "level": "none",
+          "crops": [],
+          "reason": ""
+        }
+      }
+    },
+    {
+      "pair_id": "p16",
+      "quality": "A-clear",
+      "fidelity": {
+        "A": {
+          "level": "none",
+          "crops": [],
+          "reason": ""
+        },
+        "B": {
+          "level": "significant",
+          "crops": [
+            {
+              "x": 2,
+              "y": 0,
+              "w": 1534,
+              "h": 792
+            }
+          ],
+          "reason": "za mocno rozjaśnione"
+        }
+      }
+    }
+  ]
+}
