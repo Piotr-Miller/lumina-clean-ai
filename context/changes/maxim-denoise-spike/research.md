@@ -236,3 +236,50 @@ python3 scripts/spikes/maxim-blind.py gate --set maxim-gate-1 --export <owner's 
 - **Carried over from the full-frame spike.** Local's blur, star FWHM and the weights licence remain unchecked.
 
 **What this settles:** MAXIM "Image Denoising" through 1024 tiles fails the pre-registered S-20 gate: 5 of 8 wins against `control-full` (6 required), and a significant fidelity loss on S17-05's sky. It came closer than S-20's wavelet arm (4 of 8), but a FAIL by the same rule. Closing MAXIM, or opening a new change for a variant, is the owner's call.
+
+## Blind gate 2: rating blind at Bread's size, is `maxim-gamma` preferred or tied against Bread on at least 6 of 8 tuning photos per Bread arm, with no significant or severe MAXIM fidelity loss? (2026-12-14, 23:32)
+
+The owner rated the sealed 16-pair set `maxim-bread-gate-1` in the S-20 viewer. The rule is the one fixed in `change.md` before any Bread call was made and before the set was built (2026-12-14, "Blind MAXIM vs Bread", "Dwa podejscia 1 i 2").
+
+**What the previous source said.** `context/changes/maxim-denoise-spike/change.md:56`: "This gate did not compare MAXIM with Bread." (2026-12-14, after the first gate.) The first gate's FAIL: `context/changes/maxim-denoise-spike/evaluations/gate.md:3`: "**Verdict: FAIL.** Wins against `control-full`: 5 of 8 (6 required)." (2026-12-14.)
+
+**Empirical half.**
+
+```
+python3 scripts/spikes/maxim-bread-blind.py gate --set maxim-bread-gate-1 --export <owner's download>/maxim-bread-gate-1-ratings.json
+```
+
+- **Identity.** The script checked the manifest and the key against `evaluations/gate2-sealed.md` (commit bf8dbe7, made before rating): digest `66790a4e…6807`, key `14c1f134…719f`. The export names the same set and digest, was rated 2026-12-14 and covers all 16 pairs. The run did not stop as BLOCKED, so no answer was missing or `uncertain`, and every significant or severe level has a crop and a reason.
+- **Verdict: PASS** (exit 0). Full table: `evaluations/gate2.md`. Owner's export: `evaluations/gate2-ratings.json`.
+  - **Quality.** MAXIM was preferred or tied on 8 of 8 photos against `bread-auto` and 8 of 8 against `bread-fixed` (6 required for each). Of the 16 answers, 15 were `maxim-clear` and one was `maxim-slight` (S17-03 against `bread-fixed`). There were no ties.
+  - **Fidelity.** MAXIM's side was rated none in all 16 pairs. That includes S17-05, whose MAXIM image was rated significant in the first gate at full size.
+- **Bread's fidelity.** 15 of the 16 Bread sides were rated significant or severe. Both severe ratings were `bread-auto`, on S17-01 and S17-21. The one exception was `bread-fixed` on S17-03, rated minor. Of the 15 reasons, 12 read "za mocno rozjaśnione". The other three are "Niebo rozjaśnione" (S17-03, auto), "inny kolor nieba" (S17-04, auto) and "wyglada zle" (S17-05, fixed).
+- **Side placement.** MAXIM was drawn as B in 10 pairs and as A in 6. It won from both sides.
+- **Exposure, measured on the shown images.** Mean luma, 0–255, Rec. 709 weights on the sRGB values, at the shown size:
+
+  | Photo  | original | maxim-gamma | bread-auto | bread-fixed |
+  | ------ | -------- | ----------- | ---------- | ----------- |
+  | S17-01 | 51.1     | 75.8        | 211.0      | 129.6       |
+  | S17-02 | 86.9     | 90.8        | 162.9      | 155.3       |
+  | S17-03 | 69.9     | 83.7        | 142.6      | 114.5       |
+  | S17-04 | 55.3     | 58.8        | 124.6      | 109.1       |
+  | S17-05 | 51.4     | 72.2        | 200.3      | 122.8       |
+  | S17-06 | 95.1     | 94.8        | 155.5      | 155.5       |
+  | S17-07 | 24.4     | 47.7        | 210.3      | 100.1       |
+  | S17-21 | 26.6     | 60.9        | 221.5      | 127.8       |
+  | median | 53.3     | 74.0        | 181.6      | 125.3       |
+
+  Bread is brighter than the original on every photo, even at gamma 1.0. The share of pixels with V ≥ 0.90 rises from 2.3% to 77.1% on S17-01 under `bread-auto`, and to 66.6–83.4% on S17-05, S17-07 and S17-21. `maxim-gamma` stays within 0.5 to 3.4 percentage points of the original.
+
+- **Cost.** Three Bread calls, made before the set was built. The predict times were 2.01, 1.78 and 3.38 s, 7.17 s in all. At the T4 list rate of $0.000225/s (`context/archive/2026-09-13-bread-unit-cost-verification/change.md:26`) that comes to about $0.0016, within the $0.01 cap. The rating itself made no paid calls. The full-frame MAXIM spend stays $0.9657 of the $1.20 cap.
+
+**Not yet checked:**
+
+- **What wins: the denoise or the exposure.** The treatment carries Local's gamma LUT, and nearly every Bread loss was given as over-brightening. The set had no `control-full` (Local gamma, no denoise) arm against Bread, so it does not show that MAXIM's denoise is what beats Bread. The only direct measure of the denoise is the first gate: against `control-full`, MAXIM won 5 pairs, tied 2 and lost 1, all slightly.
+- **Full-size fidelity.** This gate was shown at Bread's size (long edge 1536 px, half or less of the full frame). The first gate's significant loss on S17-05's sky was at 3072×4080, and this gate does not cover that size. If a MAXIM path delivers full frames, S17-05 is still unresolved.
+- **Rater consistency.** One rater, one session, no repeat.
+- **Production details.** `bread-auto` skipped the browser's final JPEG re-encode. The Bread inputs were reproduced offline, not taken from the app.
+- **Sunburst.** GPT-Image-2.6 Sunburst, the active production path, was not in this set.
+- **Carried over.** MAXIM was tried only through 1024 tiles. Local's blur, star FWHM and the weights licence remain unchecked.
+
+**What this settles:** At Bread's output size, the owner, rating blind, preferred `maxim-gamma` to Bread on all eight tuning photos, against both the app's Cloud Auto settings and gamma 1.0 / strength 0.05, with no MAXIM fidelity loss. That passes the pre-registered rule. It does not show that MAXIM's denoise, rather than Local's exposure, is what beats Bread, and it does not clear the full-size S17-05 loss from the first gate.
