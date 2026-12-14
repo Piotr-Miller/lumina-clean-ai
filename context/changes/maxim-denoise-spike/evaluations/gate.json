@@ -1,0 +1,300 @@
+{
+  "verdict": "FAIL",
+  "wins": 5,
+  "wins_required": 6,
+  "photos_required": 8,
+  "reasons": ["5 of 8 wins against control-full, 6 required", "significant or severe MAXIM fidelity loss on S17-05"],
+  "set_id": "maxim-gate-1",
+  "set_digest": "1fea42215c4956a747f1255162167d8fc66a986531891fe7601d922bdc643f83",
+  "key_sha256": "e3b4081356ff16516c635e30062f66a56de75b3de709b68d99530d735a35d939",
+  "rated_on": "2026-12-14",
+  "treatment": {
+    "arm": "maxim-gamma",
+    "min_overlap": 64,
+    "mode": "Image Denoising",
+    "model": "google-research/maxim",
+    "tile": 1024,
+    "version": "494ca4d578293b4b93945115601b6a38190519da18467556ca223d219c3af9f9"
+  },
+  "photos": {
+    "S17-01": {
+      "vs_control": {
+        "pair": "p10",
+        "maxim_side": "A",
+        "quality": "maxim-slight",
+        "maxim_fidelity": {
+          "level": "none",
+          "crops": [],
+          "reason": ""
+        },
+        "reference_fidelity": {
+          "level": "none",
+          "crops": [],
+          "reason": ""
+        }
+      },
+      "vs_local": {
+        "pair": "p01",
+        "maxim_side": "A",
+        "quality": "maxim-clear",
+        "maxim_fidelity": {
+          "level": "none",
+          "crops": [],
+          "reason": ""
+        },
+        "reference_fidelity": {
+          "level": "none",
+          "crops": [],
+          "reason": ""
+        }
+      },
+      "win": true,
+      "worst_maxim_fidelity": "none"
+    },
+    "S17-02": {
+      "vs_control": {
+        "pair": "p05",
+        "maxim_side": "A",
+        "quality": "maxim-slight",
+        "maxim_fidelity": {
+          "level": "none",
+          "crops": [],
+          "reason": ""
+        },
+        "reference_fidelity": {
+          "level": "none",
+          "crops": [],
+          "reason": ""
+        }
+      },
+      "vs_local": {
+        "pair": "p02",
+        "maxim_side": "A",
+        "quality": "maxim-slight",
+        "maxim_fidelity": {
+          "level": "none",
+          "crops": [],
+          "reason": ""
+        },
+        "reference_fidelity": {
+          "level": "none",
+          "crops": [],
+          "reason": ""
+        }
+      },
+      "win": true,
+      "worst_maxim_fidelity": "none"
+    },
+    "S17-03": {
+      "vs_control": {
+        "pair": "p13",
+        "maxim_side": "B",
+        "quality": "maxim-slight",
+        "maxim_fidelity": {
+          "level": "none",
+          "crops": [],
+          "reason": ""
+        },
+        "reference_fidelity": {
+          "level": "none",
+          "crops": [],
+          "reason": ""
+        }
+      },
+      "vs_local": {
+        "pair": "p14",
+        "maxim_side": "B",
+        "quality": "maxim-slight",
+        "maxim_fidelity": {
+          "level": "none",
+          "crops": [],
+          "reason": ""
+        },
+        "reference_fidelity": {
+          "level": "none",
+          "crops": [],
+          "reason": ""
+        }
+      },
+      "win": true,
+      "worst_maxim_fidelity": "none"
+    },
+    "S17-04": {
+      "vs_control": {
+        "pair": "p11",
+        "maxim_side": "B",
+        "quality": "tie",
+        "maxim_fidelity": {
+          "level": "none",
+          "crops": [],
+          "reason": ""
+        },
+        "reference_fidelity": {
+          "level": "none",
+          "crops": [],
+          "reason": ""
+        }
+      },
+      "vs_local": {
+        "pair": "p09",
+        "maxim_side": "A",
+        "quality": "tie",
+        "maxim_fidelity": {
+          "level": "none",
+          "crops": [],
+          "reason": ""
+        },
+        "reference_fidelity": {
+          "level": "none",
+          "crops": [],
+          "reason": ""
+        }
+      },
+      "win": false,
+      "worst_maxim_fidelity": "none"
+    },
+    "S17-05": {
+      "vs_control": {
+        "pair": "p04",
+        "maxim_side": "B",
+        "quality": "reference-slight",
+        "maxim_fidelity": {
+          "level": "significant",
+          "crops": [
+            {
+              "x": 19,
+              "y": 26,
+              "w": 1220,
+              "h": 1934
+            }
+          ],
+          "reason": "niebo wyglada w b zle"
+        },
+        "reference_fidelity": {
+          "level": "minor",
+          "crops": [],
+          "reason": ""
+        }
+      },
+      "vs_local": {
+        "pair": "p16",
+        "maxim_side": "A",
+        "quality": "reference-slight",
+        "maxim_fidelity": {
+          "level": "none",
+          "crops": [],
+          "reason": ""
+        },
+        "reference_fidelity": {
+          "level": "none",
+          "crops": [],
+          "reason": ""
+        }
+      },
+      "win": false,
+      "worst_maxim_fidelity": "significant"
+    },
+    "S17-06": {
+      "vs_control": {
+        "pair": "p06",
+        "maxim_side": "B",
+        "quality": "tie",
+        "maxim_fidelity": {
+          "level": "none",
+          "crops": [],
+          "reason": ""
+        },
+        "reference_fidelity": {
+          "level": "none",
+          "crops": [],
+          "reason": ""
+        }
+      },
+      "vs_local": {
+        "pair": "p07",
+        "maxim_side": "B",
+        "quality": "tie",
+        "maxim_fidelity": {
+          "level": "none",
+          "crops": [],
+          "reason": ""
+        },
+        "reference_fidelity": {
+          "level": "none",
+          "crops": [],
+          "reason": ""
+        }
+      },
+      "win": false,
+      "worst_maxim_fidelity": "none"
+    },
+    "S17-07": {
+      "vs_control": {
+        "pair": "p03",
+        "maxim_side": "A",
+        "quality": "maxim-slight",
+        "maxim_fidelity": {
+          "level": "none",
+          "crops": [],
+          "reason": ""
+        },
+        "reference_fidelity": {
+          "level": "none",
+          "crops": [],
+          "reason": ""
+        }
+      },
+      "vs_local": {
+        "pair": "p12",
+        "maxim_side": "A",
+        "quality": "maxim-slight",
+        "maxim_fidelity": {
+          "level": "none",
+          "crops": [],
+          "reason": ""
+        },
+        "reference_fidelity": {
+          "level": "none",
+          "crops": [],
+          "reason": ""
+        }
+      },
+      "win": true,
+      "worst_maxim_fidelity": "none"
+    },
+    "S17-21": {
+      "vs_control": {
+        "pair": "p15",
+        "maxim_side": "A",
+        "quality": "maxim-slight",
+        "maxim_fidelity": {
+          "level": "none",
+          "crops": [],
+          "reason": ""
+        },
+        "reference_fidelity": {
+          "level": "none",
+          "crops": [],
+          "reason": ""
+        }
+      },
+      "vs_local": {
+        "pair": "p08",
+        "maxim_side": "A",
+        "quality": "maxim-slight",
+        "maxim_fidelity": {
+          "level": "none",
+          "crops": [],
+          "reason": ""
+        },
+        "reference_fidelity": {
+          "level": "none",
+          "crops": [],
+          "reason": ""
+        }
+      },
+      "win": true,
+      "worst_maxim_fidelity": "none"
+    }
+  }
+}
