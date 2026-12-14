@@ -3,7 +3,7 @@ change_id: maxim-denoise-spike
 title: "Spike: does MAXIM on Replicate denoise night photos without losing faint stars"
 status: preparing
 created: 2026-12-13
-updated: 2026-12-13
+updated: 2026-12-14
 archived_at: null
 ---
 
@@ -43,3 +43,42 @@ treatment:
   `context/archive/2026-11-03-cloud-classical-denoise/references/compare-s20.html?set=<set_id>`.
   Builder and rule: `scripts/spikes/maxim-blind.py`.
 - **Cost.** No new paid calls. The set uses outputs already made.
+
+2026-12-14: the owner rated the set blind. The gate came out **FAIL**: 5 of 8 wins against
+`control-full` (6 required) and a significant fidelity loss on S17-05
+(`evaluations/gate.md`; write-up in `research.md`, "Blind gate").
+
+2026-12-14, after the gate result (the owner's stance, recorded after the verdict, so it does not
+change it): "remis to nie porazka, maxim ma zastapic Bread", and "gpt-2.6 nie usuwamy tylko
+bedziemy operowac w admin panelu jaki silnik jest na stronie". Counting ties as not-worse gives
+7 of 8 against `control-full`; the S17-05 significant fidelity rating still fails the rule. The
+goal is MAXIM as the Replicate path in place of Bread, next to GPT-Image-2.6 Sunburst, with the
+active path chosen in `/admin/cloud`. This gate did not compare MAXIM with Bread.
+
+2026-12-14, second blind gate, MAXIM against Bread. The owner chose it ("Blind MAXIM vs Bread"),
+with Bread's size, both Bread settings ("Dwa podejscia 1 i 2") and the rule below. The rule is
+fixed before any Bread call is made and before the set is built:
+
+- **Treatment.** `maxim-gamma`, the full-frame outputs already made, downscaled with Lanczos to
+  the exact size of that photo's Bread output (Bread caps the long edge at 1536 px). The original
+  is shown at the same size.
+- **References.** Bread, pinned version `057a4e07…`, on the app's upload input (an EXIF-oriented
+  photo is first redrawn upright to an sRGB JPEG at quality 0.92, as the app does since
+  2026-10-25):
+  - `bread-auto`: the app's Cloud Auto gamma and strength (`recommendParams`, S-17 offline
+    harness), then the client chroma post-pass (`denoiseChroma`) without the final JPEG
+    re-encode;
+  - `bread-fixed`: gamma 1.0, strength 0.05, no post-pass.
+- **Pairs.** 16: each of the eight tuning photos once against each Bread arm. The MAXIM side and
+  the pair order are drawn with `secrets`; metadata-free PNGs with stored deflate.
+- **Verdict.**
+  - BLOCKED on the same conditions as the first gate (a missing answer or level, `uncertain`, a
+    significant or severe level without a crop or a reason).
+  - FAIL if, against either Bread arm, MAXIM is preferred or tied on fewer than 6 of 8 photos.
+    A tie counts as not a loss.
+  - FAIL if MAXIM's worst fidelity on any photo, across both of its pairs, is significant or
+    severe.
+  - PASS otherwise. Each arm's count is reported; the overall PASS needs both.
+- **Cost.** At most three Bread calls (S17-05 at Auto 1.5 / 0.1333 and at 1.0 / 0.05; S17-06 at
+  1.0 / 0.05 on the upright redraw, which is also its Auto value). About $0.0011 a call; cap
+  $0.01. Every other Bread output is reused from S-17 (`test-photos/private/s17/direct/`).
