@@ -48,11 +48,11 @@ Sometimes the light itself is lovely — there's simply too much range between t
 
 - **Expose for the highlights.** Clipped bright areas are gone for good; dark areas can be lifted afterward. When in doubt, protect the bright end.
 - **Bracket or use HDR** if your camera offers it — it captures several exposures and merges them to hold both ends. Hold still while it works.
-- **Lift the shadows later** in an editor. This is exactly the recoverable case from [What actually ruins night photos](/guides/what-ruins-night-photos): darkness _hides_ detail, it doesn't _destroy_ it.
+- **Lift the shadows later** in an editor. This is exactly the recoverable case from [What actually ruins night photos](/guides/what-ruins-night-photos/): darkness _hides_ detail, it doesn't _destroy_ it.
 
 ## Low light: not enough to work with
 
-The hardest case — dusk, interiors, night — really is a guide of its own. The short version is the same three moves: keep the camera dead still, use whatever light is actually there, and expose for the highlights so the frame stays recoverable. For the full field version — written phone-first, but the habits carry to any camera — read [Shooting better night photos with the phone you have](/guides/shoot-better-night-photos).
+The hardest case — dusk, interiors, night — really is a guide of its own. The short version is the same three moves: keep the camera dead still, use whatever light is actually there, and expose for the highlights so the frame stays recoverable. For the full field version — written phone-first, but the habits carry to any camera — read [Shooting better night photos with the phone you have](/guides/shoot-better-night-photos/).
 
 ## The one habit that covers all of them
 

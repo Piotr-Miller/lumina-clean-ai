@@ -50,7 +50,7 @@ Underexposure is the simplest problem to describe: not enough light reached the 
 
 To collect enough light, a night photo uses a long exposure — the shutter stays open longer. If the camera moves during that window, the whole frame smears; if your subject moves, just they do. Either way, the light that should have landed on one pixel got spread across several.
 
-**Fixable? Mostly no.** This is the important one to accept. Sharpening can exaggerate edges, but it can't rebuild detail that was never recorded in a single place — the information is genuinely gone. Motion blur is a capture-time problem with a capture-time fix, which is exactly what the companion guide, [Shooting better night photos with the phone you have](/guides/shoot-better-night-photos), is about.
+**Fixable? Mostly no.** This is the important one to accept. Sharpening can exaggerate edges, but it can't rebuild detail that was never recorded in a single place — the information is genuinely gone. Motion blur is a capture-time problem with a capture-time fix, which is exactly what the companion guide, [Shooting better night photos with the phone you have](/guides/shoot-better-night-photos/), is about.
 
 ## Telling them apart at a glance
 
