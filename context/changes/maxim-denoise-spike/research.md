@@ -220,7 +220,7 @@ The owner rated the sealed 16-pair set `maxim-gate-1` in the S-20 viewer. The ru
 python3 scripts/spikes/maxim-blind.py gate --set maxim-gate-1 --export <owner's download>/maxim-gate-1-ratings.json
 ```
 
-- **Identity.** The seal in `evaluations/gate-sealed.md` (commit 1390589, made before rating) matched the manifest digest `1fea4221…3f83` and the key `e3b40813…d939`. The export covers all 16 pairs, rated 2026-12-14, with no `uncertain` answer.
+- **Identity.** The seal in `evaluations/gate-sealed.md` (commit 60bb8be on master, made before rating) matched the manifest digest `1fea4221…3f83` and the key `e3b40813…d939`. The export covers all 16 pairs, rated 2026-12-14, with no `uncertain` answer.
 - **Verdict: FAIL** (exit 1), on both counts. Full table: `evaluations/gate.md`. Owner's export: `evaluations/gate-ratings.json`.
   - **Wins.** MAXIM won 5 of 8 pairs against `control-full`; 6 were required. It won S17-01, S17-02, S17-03, S17-07 and S17-21, all slightly. S17-04 and S17-06 were ties. On S17-05 the control was slightly preferred.
   - **Fidelity.** On S17-05 the MAXIM side against `control-full` was rated significant: crop x 19, y 26, 1220×1934, on a 3072×4080 frame. The reason, verbatim: "niebo wyglada w b zle". The same MAXIM image in its Local pair was rated none. The rule counts the worse of the two.
@@ -249,7 +249,7 @@ The owner rated the sealed 16-pair set `maxim-bread-gate-1` in the S-20 viewer. 
 python3 scripts/spikes/maxim-bread-blind.py gate --set maxim-bread-gate-1 --export <owner's download>/maxim-bread-gate-1-ratings.json
 ```
 
-- **Identity.** The script checked the manifest and the key against `evaluations/gate2-sealed.md` (commit bf8dbe7, made before rating): digest `66790a4e…6807`, key `14c1f134…719f`. The export names the same set and digest, was rated 2026-12-14 and covers all 16 pairs. The run did not stop as BLOCKED, so no answer was missing or `uncertain`, and every significant or severe level has a crop and a reason.
+- **Identity.** The script checked the manifest and the key against `evaluations/gate2-sealed.md` (commit b8cfb08 on master, made before rating): digest `66790a4e…6807`, key `14c1f134…719f`. The export names the same set and digest, was rated 2026-12-14 and covers all 16 pairs. The run did not stop as BLOCKED, so no answer was missing or `uncertain`, and every significant or severe level has a crop and a reason.
 - **Verdict: PASS** (exit 0). Full table: `evaluations/gate2.md`. Owner's export: `evaluations/gate2-ratings.json`.
   - **Quality.** MAXIM was preferred or tied on 8 of 8 photos against `bread-auto` and 8 of 8 against `bread-fixed` (6 required for each). Of the 16 answers, 15 were `maxim-clear` and one was `maxim-slight` (S17-03 against `bread-fixed`). There were no ties.
   - **Fidelity.** MAXIM's side was rated none in all 16 pairs. That includes S17-05, whose MAXIM image was rated significant in the first gate at full size.
