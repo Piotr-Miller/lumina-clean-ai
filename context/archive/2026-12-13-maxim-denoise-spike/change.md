@@ -1,10 +1,11 @@
 ---
 change_id: maxim-denoise-spike
 title: "Spike: does MAXIM on Replicate denoise night photos without losing faint stars"
-status: preparing
+status: archived
+outcome: completed
 created: 2026-12-13
-updated: 2026-12-14
-archived_at: null
+updated: 2026-12-15
+archived_at: 2026-12-15T19:29:05Z
 ---
 
 ## Notes
