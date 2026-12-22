@@ -24,3 +24,7 @@ Add MAXIM ("Image Denoising" on Replicate, google-research/maxim) as a Cloud AI 
 2026-12-22: owner decision — review F1 and F2 (`reviews/impl-review-phase-4-419d400.md`): MAXIM's exact Auto sample runs only with the Cloud engine selected on the MAXIM path, once per photo; until then, and when it fails (with a Sentry warning), MAXIM's Auto uses the canvas sample. Fixed in the Phase 4 review-fix commit.
 
 2026-12-22: reopened 4.5 — was accepted at 419d400face26efcaa979b9fedc6549a79c5aa9d; changed: src/components/enhance/EnhanceWorkspace.tsx
+
+2026-12-22: owner re-confirmed 4.5 at 7dd5a6f after the review fixes (new screenshot); recorded as accepted at 7dd5a6f35d9c57d90976de874929ada61afb521f.
+
+2026-12-22: reopened 4.5 — was accepted at 7dd5a6f35d9c57d90976de874929ada61afb521f; changed: src/components/enhance/EnhanceWorkspace.tsx (Phase 5 wires the gamma result; the panel code is unchanged)

@@ -19,8 +19,10 @@ import type { BreadParams, EngineId, LocalParams, LumaStats, MaximParams } from 
 import { PARAM_RANGES, recommendMaximGamma, recommendParams } from "@/lib/engines/auto-params";
 import { sampleImageLuma, sampleMaximLuma } from "@/lib/engines/auto-params.client";
 import { flattenToRgbJpeg } from "@/lib/engines/canvas-helpers";
+import { deriveDownloadName } from "@/lib/engines/image-helpers";
 import { Button } from "@/components/ui/button";
 import { useBeforeUnloadWarning } from "@/components/hooks/useBeforeUnloadWarning";
+import { useCloudGamma } from "@/components/hooks/useCloudGamma";
 import { useCloudJob } from "@/components/hooks/useCloudJob";
 import { isCloudUnavailable, shouldCancelInFlight } from "@/components/hooks/cloud-job-decisions";
 import { useCloudSubmit } from "@/components/hooks/useCloudSubmit";
@@ -337,13 +339,35 @@ export default function EnhanceWorkspace({
     coldStartHint: cloudColdStartHint,
     isRgbaError: cloudIsRgbaError,
   } = cloudJob;
+  // MAXIM's result is its raw output with the current gamma, applied in the browser and
+  // re-applied when the slider settles, never with a request (change `maxim-cloud-path`,
+  // Phase 5). On every other path the hook passes `useCloudJob`'s result through untouched.
+  const debouncedMaximGamma = useDebouncedValue(maximParams, LOCAL_DEBOUNCE_MS).gamma;
+  const cloudShown = useCloudGamma({
+    enabled: isMaxim,
+    afterUrl: cloudAfterUrl,
+    blob: cloudBlob,
+    width: cloudWidth,
+    height: cloudHeight,
+    gamma: debouncedMaximGamma,
+  });
+  const cloudShownUrl = cloudShown.afterUrl;
+  const cloudShownBlob = cloudShown.blob;
+  // Download saves the bytes the slider shows: on MAXIM the gamma JPEG (`.jpg`), or the raw PNG
+  // on fallback; elsewhere `useCloudJob`'s own name.
+  const cloudShownName = isMaxim
+    ? cloudShownBlob
+      ? deriveDownloadName(sourceFile?.name ?? "photo", cloudShownBlob.type)
+      : null
+    : cloudDownloadName;
+  // On MAXIM, ready also requires the first gamma render of this result.
   const cloudResultReady =
     engine === "cloud" &&
     isAuthenticated &&
     cloudPhase === "succeeded" &&
-    cloudAfterUrl !== null &&
-    cloudBlob !== null &&
-    cloudDownloadName !== null &&
+    cloudShownUrl !== null &&
+    cloudShownBlob !== null &&
+    cloudShownName !== null &&
     cloudWidth !== null &&
     cloudHeight !== null;
 
@@ -507,7 +531,7 @@ export default function EnhanceWorkspace({
             ) : cloudResultReady ? (
               <BeforeAfterSlider
                 beforeSrc={sourceUrl}
-                afterSrc={cloudAfterUrl}
+                afterSrc={cloudShownUrl}
                 width={cloudWidth}
                 height={cloudHeight}
                 alt={STRINGS.workspace.photoAlt}
@@ -637,7 +661,7 @@ export default function EnhanceWorkspace({
                 {cloudResultReady ? (
                   <div className="flex flex-col items-center gap-2">
                     <div className="flex flex-wrap justify-center gap-3">
-                      <DownloadButton blob={cloudBlob} filename={cloudDownloadName} />
+                      <DownloadButton blob={cloudShownBlob} filename={cloudShownName} />
                       <Button type="button" variant="lcquiet" onClick={handleReset} className="gap-2">
                         <RotateCcw className="size-4" />
                         {STRINGS.workspace.startOver}
@@ -647,6 +671,13 @@ export default function EnhanceWorkspace({
                         stays in the slider above for comparison). */}
                     {isSunburst && (
                       <p className="max-w-[60ch] text-center text-xs text-(--lc-dim)">{STRINGS.generative.warning}</p>
+                    )}
+                    {/* MAXIM: the gamma could not be applied, so the raw denoised output is shown and
+                        downloaded (plan.md Definitions, "MAXIM result"). */}
+                    {isMaxim && cloudShown.fallbackReason !== null && (
+                      <p className="max-w-[60ch] text-center text-xs text-(--lc-dim)">
+                        {STRINGS.maxim.gammaFallbackNote}
+                      </p>
                     )}
                     {/* Compare with the original shown in the slider. Sunburst and MAXIM redraw that
                         photo locally before uploading it. Keep the note outside the slider. */}

@@ -72,6 +72,22 @@ export function buildGammaLut(gamma: number): Uint8ClampedArray {
   return lut;
 }
 
+/**
+ * Apply a 256-entry LUT to the R, G and B of an RGBA buffer, keeping alpha. Returns a new array
+ * and never mutates `data`, so a cached decode survives every re-render (change
+ * `maxim-cloud-path` Phase 5: live re-tune of the MAXIM result). DOM-free.
+ */
+export function applyGammaLut(data: Uint8ClampedArray, lut: Uint8ClampedArray): Uint8ClampedArray<ArrayBuffer> {
+  const out = new Uint8ClampedArray(data.length);
+  for (let i = 0; i < data.length; i += 4) {
+    out[i] = lut[data[i]];
+    out[i + 1] = lut[data[i + 1]];
+    out[i + 2] = lut[data[i + 2]];
+    out[i + 3] = data[i + 3];
+  }
+  return out;
+}
+
 /** File extension for a supported output MIME type. */
 function extForMime(mimeType: string): string {
   return mimeType === "image/png" ? "png" : "jpg";
