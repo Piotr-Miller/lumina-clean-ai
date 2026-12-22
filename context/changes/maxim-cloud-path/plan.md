@@ -499,6 +499,8 @@ E2E phase, driven by `/rune-e2e`. The one browser-level risk is the MAXIM recipe
 
 - `tests/e2e/maxim-denoise-path.spec.ts`: the spec. It activates `maxim` through `update_cloud_path` and restores the original paths in cleanup, as the Sunburst spec does. It uploads a fixture with GPS EXIF and a long edge over 1536, and checks the PUT body: PNG signature, long edge ≤ 1536, no metadata chunks. It flips the row to processing, posts a signed callback whose output is a dark PNG fixture, asserts the slider renders an after-image brighter than the fixture, and moves the brightness slider. It then asserts that the after-image changes and that exactly one create-job request was made.
 - `tests/e2e/fixtures/`, `tests/e2e/fixtures/README.md`: any new synthetic fixture, with its provenance recorded.
+- `src/components/ui/slider.tsx`: forwards `aria-label` to each thumb, the element with `role="slider"`. Radix had left it on the root `<span>`, so no parameter slider had an accessible name and the spec could not locate the brightness slider by role (owner decision 2026-12-22).
+- `playwright.config.ts`, `tests/e2e/RULES.md`: the spec gets its own `cloud-maxim` project, chained after `cloud-sunburst`, because it switches the active path and holds port 8787.
 
 **Intent**: One reviewed spec for one risk, reusing `tests/e2e/helpers/replicate-stub.ts` and `tests/e2e/helpers/fixture-server.ts`.
 
@@ -789,8 +791,8 @@ Remove the "switched off" paragraph.
 
 #### Automated
 
-- [ ] 6.1 The spec passes against the served stack
-- [ ] 6.2 The whole E2E suite still passes
+- [x] 6.1 The spec passes against the served stack
+- [x] 6.2 The whole E2E suite still passes
 
 #### Manual
 

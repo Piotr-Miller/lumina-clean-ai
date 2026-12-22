@@ -34,3 +34,5 @@ Add MAXIM ("Image Denoising" on Replicate, google-research/maxim) as a Cloud AI 
 2026-12-22: owner decision on the Phase 5 review (reviews/impl-review-phase-5-fc0a8b2.md): fix all four findings. F1: the first render of each MAXIM result uses the live gamma at once, later moves keep the 350 ms debounce, so `useCloudGamma` takes the live gamma and `debounceMs`. F2: the fallback shows the cached raw PNG through its own object URL. F3: Start over drops the published payload; the warning dedup is keyed weakly. F4: a two-token cancel test. plan.md Phase 5 §3 and §4 edited (owner decision 2026-12-22).
 
 2026-12-22: owner decision on the Phase 5 re-review (round 2, F5): fix it — a new slider request invalidates the render in flight at once; the shown image stays until the newest render lands.
+
+2026-12-22: owner decision — the parameter sliders had no accessible name (Radix left `aria-label` on the root span, not the role=slider thumb); Phase 6 fixes it in `src/components/ui/slider.tsx` so the spec locates the brightness slider by role; plan.md Phase 6 Changes Required.

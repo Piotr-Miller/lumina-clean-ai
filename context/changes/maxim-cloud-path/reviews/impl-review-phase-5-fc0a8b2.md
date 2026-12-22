@@ -128,3 +128,23 @@
 - **5.4** — `npm run build && grep -rl "gammaFallbackNote\|up to about 8 minutes" dist/client/_astro/` exited 0 in a clean source export. Both copy strings are in the emitted JavaScript chunk `EnhanceWorkspace.g4id8wmg.js`.
 - **Acceptance state** — `acceptance-state.sh` exited 0. Rows 5.5 and 5.6 remain pending until the Phase 6 stub, as the owner decided.
 - **Mutation** — R6 maps to publication of a completed Cloud result. Scoped Stryker on `cloud-gamma.client.ts:49–205` exited 0 with 60 killed, 4 survived and 1 without coverage. The survivors alter whitespace cleanup, truncation at exactly 160 characters, or revocation of a null URL, which does not identify a live object URL. The uncovered default warning reason is unreachable with the production renderer, which supplies a reason on fallback. No additional finding from these five mutants.
+
+## Re-review 3 (2026-12-22)
+
+- **Scope**: Phase 5 (phases 1–9), fix commit only
+- **Session**: fresh
+- **Base**: `6b78d8aeef9319ad617e24a1eae950ed8dd30a89` (previous round)
+- **Head**: `9e3b822a59c8fab3734322328417f52166074471`
+- **Worktree**: excluded
+- **Checks ran at**: `9e3b822a59c8fab3734322328417f52166074471`
+- **Manual acceptance**: 0 of 2 confirmed — pending: 5.5, 5.6
+- **Verdict**: APPROVED
+- **Findings**: 0 critical, 0 warnings, 0 observations
+- **Closes**: F5
+
+None.
+
+- **Bookkeeping in diff**: `context/changes/maxim-cloud-path/change.md` records the owner decision. This report carries the prior round's F5 decision.
+- **F5 — resolved.** `request()` invalidates the in-flight token before scheduling the replacement (`cloud-gamma.client.ts:192–200`). The result handler checks that token before minting a URL or publishing (`:161–177`). An independent probe against both revisions finished gamma 1.2 while 1.8 was waiting out the 350 ms debounce. The base published `[1.0, 1.2, 1.8]`. The fix published `[1.0, 1.8]` and revoked the 1.0 URL only when 1.8 replaced it. The committed regression test at `tests/cloud-gamma.test.ts:224` passes and also asserts that only two URLs are minted.
+- **Gate** — Rows 5.1–5.4 exited 0. Targeted Vitest passed 34 tests in 2 files. The full unit suite passed 801 tests in 42 files. Typecheck and lint passed with 0 errors and 104 lint warnings. The isolated production build and copy check passed, with both strings in `EnhanceWorkspace.Dr1Uo1bM.js`. The acceptance script confirmed 5.5 and 5.6 are pending.
+- **Mutation** — For R6's completed-result publication, Stryker on `cloud-gamma.client.ts:157–201` exited 0 with 24 killed, 1 survived, and 1 without coverage. The survivor calls revocation with null when no URL exists. The uncovered default warning string is unreachable with the production renderer. Neither changes the result shown.
