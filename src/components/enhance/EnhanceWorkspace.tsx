@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import * as Sentry from "@sentry/astro";
 import { CircleAlert, CloudUpload, RotateCcw, Sparkles } from "lucide-react";
 import { STRINGS } from "@/lib/enhance-strings";
 import { cancelCloudJob } from "@/lib/services/cloud-cancel.client";
@@ -33,10 +34,13 @@ import { EngineToggle } from "./EngineToggle";
 import { ImageUploader } from "./ImageUploader";
 import { ParameterPanel } from "./ParameterPanel";
 import {
+  maximAutoStats,
+  needsMaximSample,
   withOverride,
   type BreadParamKey,
   type LocalParamKey,
   type MaximParamKey,
+  type MaximSample,
   type ParamKey,
 } from "./param-panel-helpers";
 import { cn } from "@/lib/utils";
@@ -136,9 +140,12 @@ export default function EnhanceWorkspace({
   const [stats, setStats] = useState<LumaStats | null>(null);
   // MAXIM path (change `maxim-cloud-path`): one gamma, its own overrides, and its own sample —
   // a Pillow-exact Lanczos downscale of the full-size decode, not `sampleImageLuma`'s canvas one.
+  // The exact sample runs only with the Cloud engine selected (Phase 4 review F1); until then,
+  // and if it fails, Auto uses the canvas sample (review F2). Kept in a ref: only the effects and
+  // the Auto handlers read it, and it must never trigger a render.
   const [maximParams, setMaximParams] = useState<MaximParams>(MAXIM_DEFAULTS);
   const [maximOverridden, setMaximOverridden] = useState<ReadonlySet<ParamKey>>(new Set());
-  const [maximStats, setMaximStats] = useState<LumaStats | null>(null);
+  const maximSampleRef = useRef<MaximSample | null>(null);
   /** Intrinsic size of the upload, captured from the decode the analyze effect already performs (S-18). */
   const [sourceDims, setSourceDims] = useState<{ width: number; height: number } | null>(null);
 
@@ -169,8 +176,11 @@ export default function EnhanceWorkspace({
   // Read current Auto without making it a dep of the analyze effect (toggling
   // Auto must not re-decode the image; the toggle handler recomputes instead).
   const autoOnRef = useRef(autoOn);
+  // The same for MAXIM's overrides: a late exact sample must not overwrite a gamma the user set.
+  const maximOverriddenRef = useRef(maximOverridden);
   useEffect(() => {
     autoOnRef.current = autoOn;
+    maximOverriddenRef.current = maximOverridden;
   });
 
   // Analyze the selected image once (client-side, no network) and, if Auto is
@@ -189,22 +199,12 @@ export default function EnhanceWorkspace({
         setSourceDims({ width: img.naturalWidth, height: img.naturalHeight });
         const s = sampleImageLuma(img);
         setStats(s);
-        // MAXIM's Auto samples the full-size read through the Pillow-exact Lanczos port (owner
-        // decision 2026-12-22); only that mode pays for the extra read. A failure keeps MAXIM's
-        // current gamma and leaves Local's analysis untouched.
-        let ms: LumaStats | null = null;
-        if (isMaxim) {
-          try {
-            ms = sampleMaximLuma(img);
-          } catch {
-            ms = null;
-          }
-          setMaximStats(ms);
-        }
         if (autoOnRef.current) {
           setLocalParams(recommendParams(s, "local"));
           setBreadParams(recommendParams(s, "cloud"));
-          if (ms) setMaximParams({ gamma: recommendMaximGamma(ms) });
+          // MAXIM's Auto from the exact sample if it already landed for this photo, otherwise
+          // from this canvas sample until the exact one replaces it (Phase 4 review F1, F2).
+          setMaximParams({ gamma: recommendMaximGamma(maximAutoStats(maximSampleRef.current, sourceUrl, s)) });
           setLocalOverridden(new Set());
           setBreadOverridden(new Set());
           setMaximOverridden(new Set());
@@ -216,7 +216,48 @@ export default function EnhanceWorkspace({
     return () => {
       cancelled = true;
     };
-  }, [sourceUrl, isMaxim]);
+  }, [sourceUrl]);
+
+  // MAXIM's exact Auto sample: the full-size read through the Pillow-exact Lanczos port (owner
+  // decision 2026-12-22). It costs about a second on a desktop, so it runs once per photo and only
+  // with the Cloud engine selected on the MAXIM path (Phase 4 review F1). A failure is reported
+  // and the canvas sample's gamma stays (review F2); Local's analysis is never touched.
+  const sampleMaxim = needsMaximSample(cloudMode, engine);
+  useEffect(() => {
+    if (!sourceUrl || !sampleMaxim || maximSampleRef.current?.url === sourceUrl) return;
+    let cancelled = false;
+    decodeImage(sourceUrl)
+      .then((img) => {
+        if (cancelled) return;
+        let ms: LumaStats | null = null;
+        try {
+          ms = sampleMaximLuma(img);
+        } catch (err) {
+          // Not a lost result: Auto keeps the canvas sample's gamma, which may sit one p50 level
+          // from the exact one. Scrub-safe payload: integer dims and the error's class name.
+          // eslint-disable-next-line no-console
+          console.warn("EnhanceWorkspace: MAXIM Auto sample failed; Auto uses the canvas sample:", err);
+          Sentry.captureMessage("maxim auto sample failed: canvas estimate kept", {
+            level: "warning",
+            extra: {
+              width: img.naturalWidth,
+              height: img.naturalHeight,
+              error: err instanceof Error ? err.name : "unknown",
+            },
+          });
+        }
+        maximSampleRef.current = { url: sourceUrl, stats: ms };
+        if (ms && autoOnRef.current && !maximOverriddenRef.current.has("gamma")) {
+          setMaximParams({ gamma: recommendMaximGamma(ms) });
+        }
+      })
+      .catch(() => {
+        /* decode failure → the main analysis reports nothing either; Auto keeps the canvas value */
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [sourceUrl, sampleMaxim]);
 
   // Keep the latest enhance fn reachable from the debounce effect without making
   // it a dep (the hook returns a fresh identity each render, which would
@@ -348,7 +389,7 @@ export default function EnhanceWorkspace({
     setMaximOverridden(new Set());
     setAutoOn(true);
     setStats(null);
-    setMaximStats(null);
+    maximSampleRef.current = null;
     setSourceDims(null);
     lastEnhancedRef.current = null;
     // Disarm a pending convert-retry so a fresh upload (null → file) can't
@@ -393,10 +434,10 @@ export default function EnhanceWorkspace({
 
   /** Recompute every engine's params from the current image stats and clear overrides. */
   function applyAuto() {
-    if (!stats) return;
+    if (!stats || !sourceUrl) return;
     setLocalParams(recommendParams(stats, "local"));
     setBreadParams(recommendParams(stats, "cloud"));
-    if (maximStats) setMaximParams({ gamma: recommendMaximGamma(maximStats) });
+    setMaximParams({ gamma: recommendMaximGamma(maximAutoStats(maximSampleRef.current, sourceUrl, stats)) });
     setLocalOverridden(new Set());
     setBreadOverridden(new Set());
     setMaximOverridden(new Set());
