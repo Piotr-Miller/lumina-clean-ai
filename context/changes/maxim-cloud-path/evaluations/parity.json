@@ -1,0 +1,479 @@
+{
+  "measured_at": "2026-12-22T17:59:09.886Z",
+  "rules": {
+    "resampler": {
+      "maxMeanAbsDelta": 0.5,
+      "grainRatioMin": 0.9,
+      "grainRatioMax": 1.1
+    },
+    "gamma": {
+      "maxLutDelta": 1
+    }
+  },
+  "verdict": {
+    "resampler": "FAIL",
+    "gamma": "FAIL",
+    "branch": "stop"
+  },
+  "env": {
+    "browser": "Chromium 151.0.7922.34 (Playwright 1.62.1, headless)",
+    "node": "v24.19.0",
+    "sharp": {
+      "aom": "3.13.1",
+      "archive": "3.8.2",
+      "cairo": "1.18.4",
+      "cgif": "0.5.0",
+      "exif": "0.6.25",
+      "expat": "2.7.3",
+      "ffi": "3.5.2",
+      "fontconfig": "2.17.1",
+      "freetype": "2.14.1",
+      "fribidi": "1.0.16",
+      "glib": "2.86.1",
+      "harfbuzz": "12.1.0",
+      "heif": "1.20.2",
+      "highway": "1.3.0",
+      "imagequant": "2.4.1",
+      "lcms": "2.17",
+      "mozjpeg": "0826579",
+      "pango": "1.57.0",
+      "pixman": "0.46.4",
+      "png": "1.6.50",
+      "proxy-libintl": "0.5",
+      "rsvg": "2.61.2",
+      "spng": "0.7.4",
+      "tiff": "4.7.1",
+      "vips": "8.17.3",
+      "webp": "1.6.0",
+      "xml2": "2.15.1",
+      "zlib-ng": "2.2.5",
+      "sharp": "0.34.5"
+    }
+  },
+  "provenance": {
+    "src/lib/engines/auto-params.client.ts": "eefa860c6a1871afdb954e4ab65dab6f3d314f0d60ffedd6f59c80cc4b55e4c2",
+    "src/lib/engines/auto-params.ts": "d35ad3e30cb659381c5242e3a0fafd66de228dcb6dbe981acfe116669e7d08f4",
+    "src/lib/engines/image-helpers.ts": "c9f422fd3a5ae702169cc63f49e1e5f247740fe6b604103bb0585eeef948c8f1",
+    "scripts/spikes/maxim-denoise.py": "410871dfa716f6765c6f914d32d8527eef3482809b265f0e35532b7787b271e9",
+    "scripts/spikes/maxim-client-parity.ts": "3c9d5bfbd22e51566a7464c749c2e21fd72621b7a8b0ed974cdf3f5e651a7e1e"
+  },
+  "bundle_sha256": "d5436d6f72985db6250fce1af8d71f9f087b1c45cb40128041d5960772566b3b",
+  "photos": [
+    {
+      "id": "S17-01",
+      "natural": [3840, 2560],
+      "size": [1536, 1024],
+      "common_sha256": "ccd091d867af927e92a4ef0d3289c88eccf0d014ffac490a43af559d231de1cb",
+      "rated_input": {
+        "path": "test-photos/private/maxim-cloud-path-spike/inputs/S17-01-1536x1024.png",
+        "sha256": "5810450274070efb42c0ecd014b63cd2598a522e8d25b64d45395e8aec2e1f51"
+      },
+      "canvas_png": {
+        "path": "test-photos/private/maxim-cloud-path-spike/parity/canvas/S17-01.png",
+        "sha256": "f8d6ccbdcb825ecc6731ecfd02f20180e322689524edd426b1b2646a854e7032"
+      },
+      "resampler": {
+        "mean_abs_delta": 0.9289,
+        "max_abs_delta": 63,
+        "grain_rated": 1.4731,
+        "grain_canvas": 1.2407,
+        "grain_ratio": 0.8422,
+        "pass": false
+      },
+      "gamma": {
+        "rated_gamma": 1.538559745194226,
+        "browser_gamma": 1.5595882999035364,
+        "max_lut_delta": 2,
+        "rated_stats": {
+          "mean": 0.20002207948795342,
+          "p05": 0.00784313725490196,
+          "p25": 0.050980392156862744,
+          "p50": 0.1568627450980392,
+          "p75": 0.2901960784313726,
+          "p95": 0.5607843137254902,
+          "p99": 0.8627450980392157,
+          "shadowRatio": 0.5582443640029325,
+          "highlightRatio": 0.0022681451612903227,
+          "clipRatio": 0
+        },
+        "browser_stats": {
+          "mean": 0.1981161906661491,
+          "p05": 0.00784313725490196,
+          "p25": 0.050980392156862744,
+          "p50": 0.15294117647058825,
+          "p75": 0.2901960784313726,
+          "p95": 0.5568627450980392,
+          "p99": 0.8588235294117647,
+          "shadowRatio": 0.5629983046187683,
+          "highlightRatio": 0.0017984787390029325,
+          "clipRatio": 0
+        },
+        "pass": false
+      }
+    },
+    {
+      "id": "S17-02",
+      "natural": [3840, 2221],
+      "size": [1536, 888],
+      "common_sha256": "b19c789b32d7686c220330152b897f5257de2296133ed38a0659fdd8d29fc6f2",
+      "rated_input": {
+        "path": "test-photos/private/maxim-cloud-path-spike/inputs/S17-02-1536x888.png",
+        "sha256": "8a678e9766e50889f84be511f29516156797395cd1573727407ee3da1dea57cc"
+      },
+      "canvas_png": {
+        "path": "test-photos/private/maxim-cloud-path-spike/parity/canvas/S17-02.png",
+        "sha256": "53be33577177077adf3d17220cae2b7a2df4d1483098ccd4114a43375e360fd8"
+      },
+      "resampler": {
+        "mean_abs_delta": 1.843,
+        "max_abs_delta": 67,
+        "grain_rated": 1.696,
+        "grain_canvas": 1.5533,
+        "grain_ratio": 0.9159,
+        "pass": false
+      },
+      "gamma": {
+        "rated_gamma": 1.0503538133075825,
+        "browser_gamma": 1.0503538133075825,
+        "max_lut_delta": 0,
+        "rated_stats": {
+          "mean": 0.3407929097525835,
+          "p05": 0.07450980392156863,
+          "p25": 0.16470588235294117,
+          "p50": 0.2823529411764706,
+          "p75": 0.5058823529411764,
+          "p95": 0.7372549019607844,
+          "p99": 0.803921568627451,
+          "shadowRatio": 0.2804779877533784,
+          "highlightRatio": 0.001029349662162162,
+          "clipRatio": 0.000019795185810810812
+        },
+        "browser_stats": {
+          "mean": 0.3375966212076046,
+          "p05": 0.07450980392156863,
+          "p25": 0.1607843137254902,
+          "p50": 0.2823529411764706,
+          "p75": 0.5019607843137255,
+          "p95": 0.7333333333333333,
+          "p99": 0.8,
+          "shadowRatio": 0.28499129011824326,
+          "highlightRatio": 0.0009171769425675675,
+          "clipRatio": 0.000013196790540540541
+        },
+        "pass": true
+      }
+    },
+    {
+      "id": "S17-03",
+      "natural": [3840, 2560],
+      "size": [1536, 1024],
+      "common_sha256": "3fdc9647e9d04998b31350be2af94c4998212709167b60d8a70113307b552087",
+      "rated_input": {
+        "path": "test-photos/private/maxim-cloud-path-spike/inputs/S17-03-1536x1024.png",
+        "sha256": "1ac21e0cf3b63307da98000307a6b243088153361c7b58cf8cc3abd488cda525"
+      },
+      "canvas_png": {
+        "path": "test-photos/private/maxim-cloud-path-spike/parity/canvas/S17-03.png",
+        "sha256": "83bb4276d9fbe509075cd84ec883e97f40be42b3d697af355b021fd81d193e0c"
+      },
+      "resampler": {
+        "mean_abs_delta": 2.7561,
+        "max_abs_delta": 65,
+        "grain_rated": 3.1337,
+        "grain_canvas": 2.9771,
+        "grain_ratio": 0.95,
+        "pass": false
+      },
+      "gamma": {
+        "rated_gamma": 1.2017870982944725,
+        "browser_gamma": 1.2017870982944725,
+        "max_lut_delta": 0,
+        "rated_stats": {
+          "mean": 0.27395979331982045,
+          "p05": 0.01568627450980392,
+          "p25": 0.08627450980392157,
+          "p50": 0.23529411764705882,
+          "p75": 0.403921568627451,
+          "p95": 0.6862745098039216,
+          "p99": 0.803921568627451,
+          "shadowRatio": 0.41888517228739003,
+          "highlightRatio": 0.0009507881231671554,
+          "clipRatio": 0
+        },
+        "browser_stats": {
+          "mean": 0.2720823180811913,
+          "p05": 0.01568627450980392,
+          "p25": 0.08627450980392157,
+          "p50": 0.23529411764705882,
+          "p75": 0.403921568627451,
+          "p95": 0.6784313725490196,
+          "p99": 0.796078431372549,
+          "shadowRatio": 0.4198932368035191,
+          "highlightRatio": 0.0006300403225806451,
+          "clipRatio": 0
+        },
+        "pass": true
+      }
+    },
+    {
+      "id": "S17-04",
+      "natural": [4032, 3024],
+      "size": [1536, 1152],
+      "common_sha256": "9d5eb8cd0e2b809bf5f0de1a0bcd5faf509d1dc2349f0a671782c9d684aa5df8",
+      "rated_input": {
+        "path": "test-photos/private/maxim-cloud-path-spike/inputs/S17-04-1536x1152.png",
+        "sha256": "5a6bf87eed09cde4bb7455c67b72a4c0daf6c5238e832d775770248361fd0070"
+      },
+      "canvas_png": {
+        "path": "test-photos/private/maxim-cloud-path-spike/parity/canvas/S17-04.png",
+        "sha256": "3dd481bb51cf5cf5babfe2ebadbb965d0db3d25c3adcc42965acd1d1b5abb6e6"
+      },
+      "resampler": {
+        "mean_abs_delta": 1.0491,
+        "max_abs_delta": 39,
+        "grain_rated": 1.2238,
+        "grain_canvas": 1.0609,
+        "grain_ratio": 0.8669,
+        "pass": false
+      },
+      "gamma": {
+        "rated_gamma": 1.1,
+        "browser_gamma": 1.5702744821606247,
+        "max_lut_delta": 34,
+        "rated_stats": {
+          "mean": 0.21736924913194458,
+          "p05": 0.00392156862745098,
+          "p25": 0.023529411764705882,
+          "p50": 0.09411764705882353,
+          "p75": 0.13333333333333333,
+          "p95": 0.8823529411764706,
+          "p99": 0.9686274509803922,
+          "shadowRatio": 0.7666473388671875,
+          "highlightRatio": 0.0409393310546875,
+          "clipRatio": 0.005762736002604167
+        },
+        "browser_stats": {
+          "mean": 0.2150614420572917,
+          "p05": 0.00392156862745098,
+          "p25": 0.023529411764705882,
+          "p50": 0.09411764705882353,
+          "p75": 0.13333333333333333,
+          "p95": 0.8784313725490196,
+          "p99": 0.9647058823529412,
+          "shadowRatio": 0.7655283610026041,
+          "highlightRatio": 0.038080851236979164,
+          "clipRatio": 0.004603068033854167
+        },
+        "pass": false
+      }
+    },
+    {
+      "id": "S17-05",
+      "natural": [3072, 4080],
+      "size": [1152, 1536],
+      "common_sha256": "1e6ee8f4b020657592c92a4cc33b507e536c715f599f30f18bab07b4107c1723",
+      "rated_input": {
+        "path": "test-photos/private/maxim-cloud-path-spike/inputs/S17-05-1152x1536.png",
+        "sha256": "bc79a14b601cfb39271de982f557bc46b9ad09e0930d8736f4ba21fed431ee30"
+      },
+      "canvas_png": {
+        "path": "test-photos/private/maxim-cloud-path-spike/parity/canvas/S17-05.png",
+        "sha256": "b6af7c9485fe898fad673cddb47e7668f24098ebbd19bd709c80f8a4c1ec3984"
+      },
+      "resampler": {
+        "mean_abs_delta": 1.1311,
+        "max_abs_delta": 37,
+        "grain_rated": 1.2819,
+        "grain_canvas": 1.1072,
+        "grain_ratio": 0.8637,
+        "pass": false
+      },
+      "gamma": {
+        "rated_gamma": 1.6735452937995066,
+        "browser_gamma": 1.6735452937995066,
+        "max_lut_delta": 0,
+        "rated_stats": {
+          "mean": 0.20154071262572393,
+          "p05": 0.00392156862745098,
+          "p25": 0.050980392156862744,
+          "p50": 0.13333333333333333,
+          "p75": 0.25882352941176473,
+          "p95": 0.6941176470588235,
+          "p99": 0.8901960784313725,
+          "shadowRatio": 0.6093041612694301,
+          "highlightRatio": 0.008419689119170985,
+          "clipRatio": 0.0014572538860103627
+        },
+        "browser_stats": {
+          "mean": 0.19977218502362096,
+          "p05": 0.00392156862745098,
+          "p25": 0.047058823529411764,
+          "p50": 0.13333333333333333,
+          "p75": 0.25882352941176473,
+          "p95": 0.6901960784313725,
+          "p99": 0.8784313725490196,
+          "shadowRatio": 0.6114242632772021,
+          "highlightRatio": 0.006375485751295337,
+          "clipRatio": 0.0007842859455958549
+        },
+        "pass": true
+      }
+    },
+    {
+      "id": "S17-06",
+      "natural": [4284, 5712],
+      "size": [1152, 1536],
+      "common_sha256": "b253caa1bcfd05979f5dc01a5e45208578f778e399673070cfa2d6671ea36377",
+      "rated_input": {
+        "path": "test-photos/private/maxim-cloud-path-spike/inputs/S17-06-1152x1536.png",
+        "sha256": "116a18b926ed04b3d6ad6736a46f1357fa2fb60c357189c8ccc37f438b0ed046"
+      },
+      "canvas_png": {
+        "path": "test-photos/private/maxim-cloud-path-spike/parity/canvas/S17-06.png",
+        "sha256": "e26012d56fbda44ac72884ddc6d13b0a78ecf162f8f82b2d40b17b7835211dce"
+      },
+      "resampler": {
+        "mean_abs_delta": 1.4005,
+        "max_abs_delta": 60,
+        "grain_rated": 2.2347,
+        "grain_canvas": 2.0846,
+        "grain_ratio": 0.9328,
+        "pass": false
+      },
+      "gamma": {
+        "rated_gamma": 1,
+        "browser_gamma": 1,
+        "max_lut_delta": 0,
+        "rated_stats": {
+          "mean": 0.3729509341171362,
+          "p05": 0.13725490196078433,
+          "p25": 0.24313725490196078,
+          "p50": 0.33725490196078434,
+          "p75": 0.4980392156862745,
+          "p95": 0.6862745098039216,
+          "p99": 0.8313725490196079,
+          "shadowRatio": 0.12093607584635417,
+          "highlightRatio": 0.0025126139322916665,
+          "clipRatio": 0.00014241536458333334
+        },
+        "browser_stats": {
+          "mean": 0.3691493015663297,
+          "p05": 0.13725490196078433,
+          "p25": 0.23921568627450981,
+          "p50": 0.3333333333333333,
+          "p75": 0.49411764705882355,
+          "p95": 0.6784313725490196,
+          "p99": 0.807843137254902,
+          "shadowRatio": 0.12353006998697917,
+          "highlightRatio": 0.0007832845052083334,
+          "clipRatio": 0.0000762939453125
+        },
+        "pass": true
+      }
+    },
+    {
+      "id": "S17-07",
+      "natural": [5145, 3431],
+      "size": [1536, 1024],
+      "common_sha256": "6902afd19336247a348bf14f115b441a46dff8005586b841f6bb1943d42fd538",
+      "rated_input": {
+        "path": "test-photos/private/maxim-cloud-path-spike/inputs/S17-07-1536x1024.png",
+        "sha256": "8c1249d3769969b021fd067499c6a86f79cb69cb73fd2583966ccf084ef9538c"
+      },
+      "canvas_png": {
+        "path": "test-photos/private/maxim-cloud-path-spike/parity/canvas/S17-07.png",
+        "sha256": "c3694ed6ccf4e2f6c77e40f0d24c7367fdb81413aceb1c34dc3bbd8eaadb539e"
+      },
+      "resampler": {
+        "mean_abs_delta": 0.7987,
+        "max_abs_delta": 67,
+        "grain_rated": 0.8714,
+        "grain_canvas": 0.9521,
+        "grain_ratio": 1.0925,
+        "pass": false
+      },
+      "gamma": {
+        "rated_gamma": 1.8,
+        "browser_gamma": 1.8,
+        "max_lut_delta": 0,
+        "rated_stats": {
+          "mean": 0.09595415283048696,
+          "p05": 0,
+          "p25": 0.00784313725490196,
+          "p50": 0.03529411764705882,
+          "p75": 0.0784313725490196,
+          "p95": 0.5176470588235295,
+          "p99": 0.9098039215686274,
+          "shadowRatio": 0.8625137463343109,
+          "highlightRatio": 0.010624770894428152,
+          "clipRatio": 0.003562591642228739
+        },
+        "browser_stats": {
+          "mean": 0.09099154645362549,
+          "p05": 0,
+          "p25": 0.00392156862745098,
+          "p50": 0.03137254901960784,
+          "p75": 0.07058823529411765,
+          "p95": 0.5098039215686274,
+          "p99": 0.8980392156862745,
+          "shadowRatio": 0.864380956744868,
+          "highlightRatio": 0.009857267228739003,
+          "clipRatio": 0.0017641129032258064
+        },
+        "pass": true
+      }
+    },
+    {
+      "id": "S17-21",
+      "natural": [6016, 4000],
+      "size": [1528, 1016],
+      "common_sha256": "2169a2b9a6e02e95ac23d909e64743b60594d71bb45bfd88b2563e1464b6c730",
+      "rated_input": {
+        "path": "test-photos/private/maxim-cloud-path-spike/inputs/S17-21-1528x1016.png",
+        "sha256": "f25651aba271fc837153dae2643bca01271264710cc0fc158058f41b46ae7b46"
+      },
+      "canvas_png": {
+        "path": "test-photos/private/maxim-cloud-path-spike/parity/canvas/S17-21.png",
+        "sha256": "289829d2126d07ad651581c700c6e8cd6c5fb85012dadcbc621fe0e6a27f74cc"
+      },
+      "resampler": {
+        "mean_abs_delta": 1.3629,
+        "max_abs_delta": 84,
+        "grain_rated": 1.3697,
+        "grain_canvas": 1.79,
+        "grain_ratio": 1.3068,
+        "pass": false
+      },
+      "gamma": {
+        "rated_gamma": 1.7240243128472155,
+        "browser_gamma": 1.7240243128472155,
+        "max_lut_delta": 0,
+        "rated_stats": {
+          "mean": 0.10436227202277981,
+          "p05": 0.00392156862745098,
+          "p25": 0.043137254901960784,
+          "p50": 0.09803921568627451,
+          "p75": 0.15294117647058825,
+          "p95": 0.21568627450980393,
+          "p99": 0.37254901960784315,
+          "shadowRatio": 0.8513671875,
+          "highlightRatio": 0.0006663602941176471,
+          "clipRatio": 0.0002068014705882353
+        },
+        "browser_stats": {
+          "mean": 0.10292732212370229,
+          "p05": 0.00392156862745098,
+          "p25": 0.043137254901960784,
+          "p50": 0.09803921568627451,
+          "p75": 0.14901960784313725,
+          "p95": 0.21568627450980393,
+          "p99": 0.36470588235294116,
+          "shadowRatio": 0.856881893382353,
+          "highlightRatio": 0.0004308363970588235,
+          "clipRatio": 0.00013212316176470587
+        },
+        "pass": true
+      }
+    }
+  ]
+}
