@@ -760,16 +760,16 @@ Remove the "switched off" paragraph.
 
 #### Automated
 
-- [x] 4.1 Targeted unit tests pass
-- [x] 4.2 The full unit suite passes
-- [x] 4.3 Types and lint pass
-- [x] 4.4 Formatting holds
-- [x] 4.7 Phase 1's parity script, re-run against the app's MAXIM redraw and sampler, passes
+- [x] 4.1 Targeted unit tests pass — 419d400
+- [x] 4.2 The full unit suite passes — 419d400
+- [x] 4.3 Types and lint pass — 419d400
+- [x] 4.4 Formatting holds — 419d400
+- [x] 4.7 Phase 1's parity script, re-run against the app's MAXIM redraw and sampler, passes — 419d400
 
 #### Manual
 
 - [ ] 4.5 With `maxim` active locally, the Cloud panel shows one gamma slider with Local's Auto, and no strength slider or Provisional note
-- [ ] 4.6 The MAXIM landing FAQ wording reads true to the owner
+- [x] 4.6 The MAXIM landing FAQ wording reads true to the owner — accepted at 419d400face26efcaa979b9fedc6549a79c5aa9d
 
 ### Phase 5: Enhance UI — the gamma result and live re-tune
 

@@ -18,3 +18,9 @@ Add MAXIM ("Image Denoising" on Replicate, google-research/maxim) as a Cloud AI 
 2026-12-22: owner re-confirmed 1.3 at a1bb8f6 after the planning artifacts were committed; recorded as accepted at a1bb8f6ea8d4453bde79bd59fc427630403dfcda.
 
 2026-12-22: owner decision — review F1 (`reviews/impl-review-phase-2-3723c8a.md`): Phase 2's formatting gate is scoped to `tests/jobs.rls.test.ts`, because Prettier cannot parse SQL; plan.md Phase 2 Success Criteria.
+
+2026-12-22: owner confirmed 4.5 and 4.6 at 419d400; recorded as accepted at 419d400face26efcaa979b9fedc6549a79c5aa9d.
+
+2026-12-22: owner decision — review F1 and F2 (`reviews/impl-review-phase-4-419d400.md`): MAXIM's exact Auto sample runs only with the Cloud engine selected on the MAXIM path, once per photo; until then, and when it fails (with a Sentry warning), MAXIM's Auto uses the canvas sample. Fixed in the Phase 4 review-fix commit.
+
+2026-12-22: reopened 4.5 — was accepted at 419d400face26efcaa979b9fedc6549a79c5aa9d; changed: src/components/enhance/EnhanceWorkspace.tsx

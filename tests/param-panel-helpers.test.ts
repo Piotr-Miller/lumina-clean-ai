@@ -9,8 +9,11 @@ import {
   clampParamValue,
   formatParamValue,
   isBreadParams,
+  maximAutoStats,
+  needsMaximSample,
   withOverride,
 } from "@/components/enhance/param-panel-helpers";
+import type { LumaStats } from "@/lib/engines/types";
 
 describe("clampParamValue", () => {
   const range = { min: 1.0, max: 1.8 };
@@ -89,5 +92,60 @@ describe("the MAXIM panel range", () => {
       expect(clampParamValue(v, PARAM_RANGES.maxim.gamma)).toBe(clampParamValue(v, PARAM_RANGES.local.gamma));
     }
     expect(formatParamValue(1.35, PARAM_RANGES.maxim.gamma.step)).toBe("1.35");
+  });
+});
+
+// Phase 4 review F1: the full-size MAXIM sample costs about a second, so only a visitor on the
+// MAXIM path with the Cloud engine selected pays for it.
+describe("needsMaximSample", () => {
+  it("is true only on the MAXIM mode with the Cloud engine", () => {
+    expect(needsMaximSample("maxim", "cloud")).toBe(true);
+  });
+
+  it("is false for Local, on every mode", () => {
+    for (const mode of ["maxim", "bread", "generative", "unavailable"] as const) {
+      expect(needsMaximSample(mode, "local")).toBe(false);
+    }
+  });
+
+  it("is false for Cloud on every other mode", () => {
+    for (const mode of ["bread", "generative", "unavailable"] as const) {
+      expect(needsMaximSample(mode, "cloud")).toBe(false);
+    }
+  });
+});
+
+// Phase 4 review F2: MAXIM's Auto never shows a gamma computed for another photo, and a failed
+// exact sample falls back to the canvas sample instead of keeping a stale value.
+describe("maximAutoStats", () => {
+  const lumaAt = (p50: number): LumaStats => ({
+    mean: p50,
+    p05: 0,
+    p25: p50,
+    p50,
+    p75: p50,
+    p95: 0.5,
+    p99: 0.6,
+    shadowRatio: 0.5,
+    highlightRatio: 0,
+    clipRatio: 0,
+  });
+  const canvas = lumaAt(0.1);
+  const exact = lumaAt(0.12);
+
+  it("uses the exact sample when it ran and succeeded for this photo", () => {
+    expect(maximAutoStats({ url: "blob:a", stats: exact }, "blob:a", canvas)).toBe(exact);
+  });
+
+  it("falls back to the canvas sample before the exact one has run", () => {
+    expect(maximAutoStats(null, "blob:a", canvas)).toBe(canvas);
+  });
+
+  it("falls back to the canvas sample when the exact sample failed", () => {
+    expect(maximAutoStats({ url: "blob:a", stats: null }, "blob:a", canvas)).toBe(canvas);
+  });
+
+  it("never uses another photo's exact sample", () => {
+    expect(maximAutoStats({ url: "blob:old", stats: exact }, "blob:new", canvas)).toBe(canvas);
   });
 });
