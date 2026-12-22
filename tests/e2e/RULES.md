@@ -32,7 +32,7 @@ in this directory. Source: `.claude/skills/10x-e2e/references/e2e-quality-rules.
   are baked into `E2E_ALLOWED_OUTPUT_ORIGIN` and `E2E_OPENAI_BASE_URL` at serve
   startup. Only specs serialized through the chained projects in
   `playwright.config.ts` may bind it — today `north-star-cloud-result`, then
-  `chroma-postpass-on`, then `sunburst-generative-edit`. Under `fullyParallel`
+  `chroma-postpass-on`, then `sunburst-generative-edit`, then `maxim-denoise-path`. Under `fullyParallel`
   any other spec binding it would collide on the port: add it to the chain
   (and to the `chromium` project's `testIgnore`), never run it in parallel.
 - Ground every role/name in the actual app (read the component/page source or

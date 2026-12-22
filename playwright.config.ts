@@ -54,11 +54,12 @@ export default defineConfig({
       name: "chromium",
       use: { ...devices["Desktop Chrome"], storageState: "playwright/.auth/user.json" },
       dependencies: ["setup"],
-      // The three cloud happy-path specs live in their own chained projects below.
+      // The four cloud happy-path specs live in their own chained projects below.
       testIgnore: [
         "**/north-star-cloud-result.spec.ts",
         "**/chroma-postpass-on.spec.ts",
         "**/sunburst-generative-edit.spec.ts",
+        "**/maxim-denoise-path.spec.ts",
       ],
     },
     // Both cloud happy-path specs boot the one-shot fixture server on the FIXED
@@ -89,6 +90,15 @@ export default defineConfig({
       use: { ...devices["Desktop Chrome"], storageState: "playwright/.auth/user.json" },
       dependencies: ["setup", "chromium", "cloud-chroma"],
       testMatch: "**/sunburst-generative-edit.spec.ts",
+    },
+    // The MAXIM spec switches the active path to `maxim` and holds port 8787 (its
+    // fixture server), for the same reasons as the Sunburst spec, so it runs after
+    // that one (change `maxim-cloud-path`, Phase 6).
+    {
+      name: "cloud-maxim",
+      use: { ...devices["Desktop Chrome"], storageState: "playwright/.auth/user.json" },
+      dependencies: ["setup", "chromium", "cloud-chroma", "cloud-sunburst"],
+      testMatch: "**/maxim-denoise-path.spec.ts",
     },
   ],
 });

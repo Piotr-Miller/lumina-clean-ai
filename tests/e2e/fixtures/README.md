@@ -64,3 +64,43 @@ PY
 ```
 
 Check it with `exiftool -s -Make -Model -GPSLatitude -GPSLongitude tests/e2e/fixtures/exif-gps.jpg`.
+
+## `maxim-exif-gps-2048.jpg`, `maxim-output-dark.png`
+
+Synthetic images made in this repository for `maxim-denoise-path.spec.ts`
+(change `maxim-cloud-path`, Phase 6). They are not photographs and derive from
+no third-party material, so the test-photograph rule in `AGENTS.md` does not
+apply to them.
+
+- `maxim-exif-gps-2048.jpg` — the upload. A 2048 × 1536 RGB JPEG: a dark blue
+  `rgb(24, 28, 52)` background with one 512 × 384 amber `rgb(200, 170, 80)`
+  block, saved at quality 95 with 4:4:4 chroma. Its EXIF carries `Make`,
+  `Model` and the same GPS IFD as `exif-gps.jpg`. The long edge is over 1536 px,
+  so the MAXIM redraw must shrink it to 1536 × 1152, and it is dark enough that
+  Auto picks a gamma well above 1.0.
+- `maxim-output-dark.png` — the stubbed MAXIM output the fixture server returns.
+  A 384 × 288 RGB PNG with no ancillary chunks: a dark `rgb(20, 22, 40)`
+  background with one 96 × 72 `rgb(120, 100, 45)` block. The spec asserts the
+  rendered result is brighter than these pixels.
+
+Generated with Pillow 12.3.0 from the repository root:
+
+```bash
+python3 -I - <<'PY'
+from PIL import Image
+img = Image.new("RGB", (2048, 1536), (24, 28, 52))
+img.paste((200, 170, 80), (256, 256, 768, 640))
+exif = Image.Exif()
+exif[0x010F] = "LuminaClean E2E"
+exif[0x0110] = "Synthetic GPS fixture"
+gps = exif.get_ifd(0x8825)
+gps[1] = "N"; gps[2] = (52.0, 13.0, 37.0)
+gps[3] = "E"; gps[4] = (21.0, 0.0, 41.0)
+img.save("tests/e2e/fixtures/maxim-exif-gps-2048.jpg", "JPEG", quality=95, subsampling=0, exif=exif.tobytes())
+out = Image.new("RGB", (384, 288), (20, 22, 40))
+out.paste((120, 100, 45), (48, 48, 144, 120))
+out.save("tests/e2e/fixtures/maxim-output-dark.png", "PNG")
+PY
+```
+
+Check the upload with `exiftool -s -Make -Model -GPSLatitude -GPSLongitude -ImageSize tests/e2e/fixtures/maxim-exif-gps-2048.jpg`.
