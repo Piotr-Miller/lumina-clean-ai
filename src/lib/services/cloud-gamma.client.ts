@@ -13,6 +13,10 @@
  *    a failed job.
  *  - {@link createLatestGate} — latest-wins for out-of-order renders (a slider moved during a
  *    render, or Start over mid-render): only the newest render may publish.
+ *  - {@link createGammaPipeline} — the whole lifecycle `useCloudGamma` drives, with timers, object
+ *    URLs and the warning injected: a new result renders at once at the current gamma, a re-tune
+ *    after the debounce, every shown image (the fallback PNG included) gets its own object URL,
+ *    and a discard drops the payload.
  *
  * Kept free of `astro:env` and Supabase imports so it loads under Vitest's Node environment
  * (`tests/cloud-gamma.test.ts`).
@@ -89,6 +93,113 @@ export function createLatestGate(): { begin: () => number; cancel: () => void; i
       latest++;
     },
     isLatest: (token) => token === latest,
+  };
+}
+
+/** One render to show: the raw result and gamma it belongs to, and the image shown and downloaded. */
+export interface PublishedRender {
+  forBlob: Blob;
+  forGamma: number;
+  /** An object URL of `blob`, minted by the pipeline and revoked by it. */
+  afterUrl: string;
+  /** The gamma JPEG, or the raw MAXIM PNG on fallback. */
+  blob: Blob;
+  fallbackReason: string | null;
+}
+
+export interface GammaPipelineDeps {
+  /** How long a re-tune waits for the slider to settle. A new result does not wait. */
+  debounceMs: number;
+  /** Must not reject; the real one is {@link renderGammaResult}. */
+  render: (raw: RawCloudResult, gamma: number) => Promise<GammaOutcome>;
+  /** Receives each render to show, and null when the result is discarded. */
+  publish: (render: PublishedRender | null) => void;
+  /** Runs `fn` after `ms` and returns a function that cancels it. */
+  schedule: (fn: () => void, ms: number) => () => void;
+  createUrl: (blob: Blob) => string;
+  revokeUrl: (url: string) => void;
+  /** Called once per raw result whose gamma could not be applied. */
+  onFallback: (raw: RawCloudResult, reason: string) => void;
+}
+
+export interface GammaPipeline {
+  /** Show `raw` at `gamma`: at once for a result not yet rendered, after the debounce otherwise. */
+  request: (raw: RawCloudResult, gamma: number) => void;
+  /** Start over or no result: drop everything, revoke the shown URL and publish null. */
+  discard: () => void;
+  /** Unmount: as {@link GammaPipeline.discard}, without publishing. The pipeline stays usable. */
+  dispose: () => void;
+}
+
+/**
+ * The MAXIM result lifecycle behind `useCloudGamma` (plan.md Definitions, "MAXIM result" and
+ * "Live re-tune"; Phase 5 review F1–F3).
+ *
+ * - The first render of a raw result starts at once with the gamma the slider shows now, so a
+ *   move made before the result arrived is never published late (F1). Later moves of the same
+ *   result wait `debounceMs`, and only the last of several renders.
+ * - Latest wins: a render that finishes after a newer one began, or after a discard, is dropped
+ *   before its URL is minted.
+ * - Every published image gets its own object URL, the fallback PNG included, so the preview
+ *   never goes back to the signed storage URL (F2). The previous URL is revoked when the next is
+ *   published, and the shown one on discard or dispose.
+ * - A discard publishes null, so no payload of a discarded result stays referenced (F3).
+ * - The fallback warning fires once per raw result, keyed weakly.
+ */
+export function createGammaPipeline(deps: GammaPipelineDeps): GammaPipeline {
+  const gate = createLatestGate();
+  // The raw result a render has started for; a request for any other renders at once.
+  let startedFor: Blob | null = null;
+  let cancelPending: (() => void) | null = null;
+  let minted: string | null = null;
+  const warned = new WeakSet<Blob>();
+
+  const start = (raw: RawCloudResult, gamma: number) => {
+    cancelPending = null;
+    startedFor = raw.blob;
+    const token = gate.begin();
+    void deps.render(raw, gamma).then((outcome) => {
+      if (!gate.isLatest(token)) return;
+      if (!outcome.processed && !warned.has(raw.blob)) {
+        warned.add(raw.blob);
+        deps.onFallback(raw, outcome.fallbackReason ?? "gamma render failed");
+      }
+      const url = deps.createUrl(outcome.blob);
+      const prior = minted;
+      minted = url;
+      if (prior) deps.revokeUrl(prior);
+      deps.publish({
+        forBlob: raw.blob,
+        forGamma: gamma,
+        afterUrl: url,
+        blob: outcome.blob,
+        fallbackReason: outcome.fallbackReason,
+      });
+    });
+  };
+
+  const stop = () => {
+    cancelPending?.();
+    cancelPending = null;
+    gate.cancel();
+    startedFor = null;
+    if (minted) deps.revokeUrl(minted);
+    minted = null;
+  };
+
+  return {
+    request: (raw, gamma) => {
+      cancelPending?.();
+      const delay = startedFor === raw.blob ? deps.debounceMs : 0;
+      cancelPending = deps.schedule(() => {
+        start(raw, gamma);
+      }, delay);
+    },
+    discard: () => {
+      stop();
+      deps.publish(null);
+    },
+    dispose: stop,
   };
 }
 
