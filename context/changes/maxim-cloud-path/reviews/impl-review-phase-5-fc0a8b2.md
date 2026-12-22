@@ -84,3 +84,47 @@
 - **Acceptance state** — `acceptance-state.sh` exited 0. Rows 5.5 and 5.6 are pending by owner decision until the Phase 6 stub exists. Row 4.5 is pending because Phase 5 changed `EnhanceWorkspace.tsx` on its declared surface. The parameter panel wiring is unchanged between `7dd5a6f` and `fc0a8b2`. Row 4.6 is current.
 - **Mutation** — R6 maps to the new completed-result publication and readiness code through the plan's result and re-tune definitions. A Stryker run limited to `cloud-gamma.client.ts:62–92`, `useCloudGamma.ts:60–122`, and `EnhanceWorkspace.tsx:345–372` exited 0. It killed 14 mutants. Both survivors are covered by F4. The hook and workspace had 112 mutants without unit coverage, including result gating, fallback routing and cancellation. The Phase 6 stub is the planned browser verification of that wiring.
 - The implementation review filter selected 37 of 41 lessons. The relevant rules were visible fallback behavior and reliable display of a completed Cloud result.
+
+## Re-review 2 (2026-12-22)
+
+- **Scope**: Phase 5 (phases 1–9), fix commit only
+- **Session**: fresh
+- **Base**: `fc0a8b2149b9a721906df4df6797712de2d3ccfc` (previous round)
+- **Head**: `6b78d8aeef9319ad617e24a1eae950ed8dd30a89`
+- **Worktree**: excluded
+- **Checks ran at**: `6b78d8aeef9319ad617e24a1eae950ed8dd30a89`
+- **Manual acceptance**: 0 of 2 confirmed — pending: 5.5, 5.6
+- **Verdict**: NEEDS ATTENTION
+- **Findings**: 0 critical, 1 warning, 0 observations
+- **Closes**: F1, F2, F3, F4
+
+### F5 — An older render can publish while the newest setting is waiting
+
+- **Severity**: ⚠️ WARNING
+- **Impact**: 🔎 MEDIUM — real tradeoff; pause to reason through it
+- **Dimension**: Plan Adherence
+- **Location**: src/lib/services/cloud-gamma.client.ts:191
+- **Detail**: The Live re-tune definition requires a render to be discarded if gamma changes while it is in flight. `request()` cancels the previous timer but leaves the current render's token valid until the replacement timer calls `start()` (`:157–162,191–196`). I ran the committed pipeline with controlled timers and deferred renders. It published 1.0, started a re-tune to 1.2, then queued 1.8. Completing 1.2 during the 350 ms wait published 1.2 before 1.8 eventually replaced it. The workspace uses the published bytes for both preview and Download, so the intermediate exposure is visible and downloadable. The existing out-of-order test starts both renders before resolving them (`tests/cloud-gamma.test.ts:210`), which misses this interval.
+- **Fix**: Advance the publication token when a new request arrives and have its scheduled render use that token. Keep the last published image visible until the newest render completes. Assert that an older completion during the debounce never publishes.
+  - Strength: Discards stale work immediately while preserving the debounce and a visible result.
+  - Tradeoff: Publication validity follows requests, including those whose timer has yet to fire.
+  - Confidence: HIGH — reproduced against the committed pipeline with controlled timing.
+  - Blind spot: The browser duration depends on image decode and encode timing.
+- **Decision**: FIXED — owner decision 2026-12-22: `request()` now invalidates the render in flight (`gate.cancel()`) before it schedules the new one, so an older completion during the debounce is dropped before its URL is minted; the shown image stays until the newest render lands. Test written first and seen red on 6b78d8a (`expected [ 1, 1.2 ] to deeply equal [ 1 ]`): `createGammaPipeline drops a render in flight as soon as the slider moves again, keeping the shown image (F5)`, which also asserts only two URLs are minted.
+
+### Verification of F1–F4
+
+- **F1 — resolved for a slider change before result arrival.** The workspace now passes `maximParams.gamma` and the 350 ms delay (`EnhanceWorkspace.tsx:345–355`). The hook forwards the live value (`useCloudGamma.ts:80–86`), and the pipeline schedules a new blob at 0 ms. The unit test verifies that the first publication uses the requested 1.8 gamma (`tests/cloud-gamma.test.ts:185–193)). F5 covers the separate case where the slider moves after a render has started.
+- **F2 — resolved.** The pipeline mints the preview URL from the same outcome blob it publishes for Download (`cloud-gamma.client.ts:161–177`). The fallback test asserts that the cached raw PNG is passed to the URL factory and is also the downloadable payload (`tests/cloud-gamma.test.ts:224–235`). The signed URL goes through the hook only when disabled (`useCloudGamma.ts:96–98`).
+- **F3 — resolved.** Discard cancels the timer, invalidates the render, clears the remembered raw blob, revokes the active URL and publishes null (`cloud-gamma.client.ts:181–201`). Fallback deduplication uses a `WeakSet<Blob>` (`:155`). The discard unit test passed. A separate controlled probe finished an already-started render after discard and confirmed that the final publication stayed null.
+- **F4 — resolved.** The new test issues two tokens and asserts both are stale after cancellation (`tests/cloud-gamma.test.ts:113–120`). The independent Stryker run confirmed that this test kills both increment-to-decrement mutations from the first review.
+
+### Review Notes
+
+- **Bookkeeping in diff**: `context/changes/maxim-cloud-path/plan.md`, `context/changes/maxim-cloud-path/change.md`, and the committed first round of this report. The dated owner decision updates Phase 5 §§3–4 to use live gamma, an internal debounce, and a local raw fallback.
+- **5.1** — `npx vitest run tests/image-helpers.test.ts tests/cloud-gamma.test.ts` exited 0 with 33 tests in 2 files.
+- **5.2** — `npm run test:unit` exited 0 with 800 tests in 42 files.
+- **5.3** — `npm run typecheck && npm run lint` exited 0. ESLint reported 0 errors and 104 warnings.
+- **5.4** — `npm run build && grep -rl "gammaFallbackNote\|up to about 8 minutes" dist/client/_astro/` exited 0 in a clean source export. Both copy strings are in the emitted JavaScript chunk `EnhanceWorkspace.g4id8wmg.js`.
+- **Acceptance state** — `acceptance-state.sh` exited 0. Rows 5.5 and 5.6 remain pending until the Phase 6 stub, as the owner decided.
+- **Mutation** — R6 maps to publication of a completed Cloud result. Scoped Stryker on `cloud-gamma.client.ts:49–205` exited 0 with 60 killed, 4 survived and 1 without coverage. The survivors alter whitespace cleanup, truncation at exactly 160 characters, or revocation of a null URL, which does not identify a live object URL. The uncovered default warning reason is unreachable with the production renderer, which supplies a reason on fallback. No additional finding from these five mutants.
