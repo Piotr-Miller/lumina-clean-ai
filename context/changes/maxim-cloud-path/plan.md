@@ -747,24 +747,24 @@ Remove the "switched off" paragraph.
 
 #### Automated
 
-- [x] 3.1 Deno type check passes
-- [x] 3.2 Deno tests pass, including the new cases
-- [x] 3.3 The app's type check passes with the shared module
-- [x] 3.4 The unit suite passes
+- [x] 3.1 Deno type check passes — c6ea164
+- [x] 3.2 Deno tests pass, including the new cases — c6ea164
+- [x] 3.3 The app's type check passes with the shared module — c6ea164
+- [x] 3.4 The unit suite passes — c6ea164
 
 #### Manual
 
-- [ ] 3.5 A reviewer confirms Bread's create body and error mapping did not change
+- [x] 3.5 A reviewer confirms Bread's create body and error mapping did not change — accepted at c6ea164a9ef27fd19da8c9898858d76f83e48b15
 
 ### Phase 4: Enhance UI — MAXIM mode, upload and watchdog
 
 #### Automated
 
-- [ ] 4.1 Targeted unit tests pass
-- [ ] 4.2 The full unit suite passes
-- [ ] 4.3 Types and lint pass
-- [ ] 4.4 Formatting holds
-- [ ] 4.7 Phase 1's parity script, re-run against the app's MAXIM redraw and sampler, passes
+- [x] 4.1 Targeted unit tests pass
+- [x] 4.2 The full unit suite passes
+- [x] 4.3 Types and lint pass
+- [x] 4.4 Formatting holds
+- [x] 4.7 Phase 1's parity script, re-run against the app's MAXIM redraw and sampler, passes
 
 #### Manual
 

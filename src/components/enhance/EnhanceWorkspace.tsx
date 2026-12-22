@@ -2,12 +2,21 @@ import { useEffect, useRef, useState } from "react";
 import { CircleAlert, CloudUpload, RotateCcw, Sparkles } from "lucide-react";
 import { STRINGS } from "@/lib/enhance-strings";
 import { cancelCloudJob } from "@/lib/services/cloud-cancel.client";
-import { prepareSunburstUpload, type SubmitCloudJobOptions } from "@/lib/services/cloud-upload.client";
+import {
+  prepareMaximUpload,
+  prepareSunburstUpload,
+  type SubmitCloudJobOptions,
+} from "@/lib/services/cloud-upload.client";
 import type { ActiveCloudPath } from "@/types";
-import { convertResubmitPathId, isGenerativeEditPath } from "@/lib/cloud-path-mode";
-import type { BreadParams, EngineId, LocalParams, LumaStats } from "@/lib/engines/types";
-import { PARAM_RANGES, recommendParams } from "@/lib/engines/auto-params";
-import { sampleImageLuma } from "@/lib/engines/auto-params.client";
+import {
+  cloudPathMode,
+  convertResubmitPathId,
+  isGenerativeEditPath,
+  processingWatchdogMsFor,
+} from "@/lib/cloud-path-mode";
+import type { BreadParams, EngineId, LocalParams, LumaStats, MaximParams } from "@/lib/engines/types";
+import { PARAM_RANGES, recommendMaximGamma, recommendParams } from "@/lib/engines/auto-params";
+import { sampleImageLuma, sampleMaximLuma } from "@/lib/engines/auto-params.client";
 import { flattenToRgbJpeg } from "@/lib/engines/canvas-helpers";
 import { Button } from "@/components/ui/button";
 import { useBeforeUnloadWarning } from "@/components/hooks/useBeforeUnloadWarning";
@@ -23,7 +32,13 @@ import { DownloadButton } from "./DownloadButton";
 import { EngineToggle } from "./EngineToggle";
 import { ImageUploader } from "./ImageUploader";
 import { ParameterPanel } from "./ParameterPanel";
-import { withOverride, type BreadParamKey, type LocalParamKey, type ParamKey } from "./param-panel-helpers";
+import {
+  withOverride,
+  type BreadParamKey,
+  type LocalParamKey,
+  type MaximParamKey,
+  type ParamKey,
+} from "./param-panel-helpers";
 import { cn } from "@/lib/utils";
 
 interface EnhanceWorkspaceProps {
@@ -55,6 +70,7 @@ const BREAD_DEFAULTS: BreadParams = {
   gamma: PARAM_RANGES.cloud.gamma.default,
   strength: PARAM_RANGES.cloud.strength.default,
 };
+const MAXIM_DEFAULTS: MaximParams = { gamma: PARAM_RANGES.maxim.gamma.default };
 
 /** Local re-process debounce while a slider is dragged (full-res, no live preview). */
 const LOCAL_DEBOUNCE_MS = 350;
@@ -98,6 +114,9 @@ export default function EnhanceWorkspace({
   const [engine, setEngine] = useState<EngineId>("local");
   const [sourceFile, setSourceFile] = useState<File | null>(null);
   const cloudSubmit = useCloudSubmit(sourceFile);
+  // The active path's mode, keyed on its provider (change `maxim-cloud-path`): it picks the
+  // upload preparation, the panel and the processing watchdog (600 s on MAXIM, 300 s otherwise).
+  const cloudMode = cloudPathMode(activeCloudPath);
   const cloudJob = useCloudJob({
     url: supabaseUrl,
     anonKey: supabaseAnonKey,
@@ -105,6 +124,7 @@ export default function EnhanceWorkspace({
     jobId: cloudSubmit.jobId,
     sourceFileName: sourceFile?.name ?? null,
     chromaEnabled,
+    processingWatchdogMs: processingWatchdogMsFor(cloudMode),
   });
 
   // --- S-12 parameter + Auto state ---
@@ -114,6 +134,11 @@ export default function EnhanceWorkspace({
   const [localOverridden, setLocalOverridden] = useState<ReadonlySet<ParamKey>>(new Set());
   const [breadOverridden, setBreadOverridden] = useState<ReadonlySet<ParamKey>>(new Set());
   const [stats, setStats] = useState<LumaStats | null>(null);
+  // MAXIM path (change `maxim-cloud-path`): one gamma, its own overrides, and its own sample —
+  // a Pillow-exact Lanczos downscale of the full-size decode, not `sampleImageLuma`'s canvas one.
+  const [maximParams, setMaximParams] = useState<MaximParams>(MAXIM_DEFAULTS);
+  const [maximOverridden, setMaximOverridden] = useState<ReadonlySet<ParamKey>>(new Set());
+  const [maximStats, setMaximStats] = useState<LumaStats | null>(null);
   /** Intrinsic size of the upload, captured from the decode the analyze effect already performs (S-18). */
   const [sourceDims, setSourceDims] = useState<{ width: number; height: number } | null>(null);
 
@@ -129,6 +154,8 @@ export default function EnhanceWorkspace({
   // Gated on the provider, not the path id (final review F4): any `openai` path
   // gets the label, the consent, the EXIF-free redraw and the aspect refusal.
   const isSunburst = isGenerativeEditPath(activeCloudPath);
+  const isMaxim = cloudMode === "maxim";
+  // No path, or a provider this page has no mode for: create-job is never called.
   const cloudUnavailable = isCloudUnavailable(activeCloudPath);
   const [sunburstConsent, setSunburstConsent] = useState(false);
   const hideParameterPanel = engine === "cloud" && isSunburst;
@@ -162,11 +189,25 @@ export default function EnhanceWorkspace({
         setSourceDims({ width: img.naturalWidth, height: img.naturalHeight });
         const s = sampleImageLuma(img);
         setStats(s);
+        // MAXIM's Auto samples the full-size read through the Pillow-exact Lanczos port (owner
+        // decision 2026-12-22); only that mode pays for the extra read. A failure keeps MAXIM's
+        // current gamma and leaves Local's analysis untouched.
+        let ms: LumaStats | null = null;
+        if (isMaxim) {
+          try {
+            ms = sampleMaximLuma(img);
+          } catch {
+            ms = null;
+          }
+          setMaximStats(ms);
+        }
         if (autoOnRef.current) {
           setLocalParams(recommendParams(s, "local"));
           setBreadParams(recommendParams(s, "cloud"));
+          if (ms) setMaximParams({ gamma: recommendMaximGamma(ms) });
           setLocalOverridden(new Set());
           setBreadOverridden(new Set());
+          setMaximOverridden(new Set());
         }
       })
       .catch(() => {
@@ -175,7 +216,7 @@ export default function EnhanceWorkspace({
     return () => {
       cancelled = true;
     };
-  }, [sourceUrl]);
+  }, [sourceUrl, isMaxim]);
 
   // Keep the latest enhance fn reachable from the debounce effect without making
   // it a dep (the hook returns a fresh identity each render, which would
@@ -272,15 +313,19 @@ export default function EnhanceWorkspace({
 
   /**
    * The one place a Cloud submit is built: the path the page showed, plus Bread's
-   * params, or Sunburst's EXIF-free redraw and no params. With no active path
-   * (or before consent on Sunburst) it never calls create-job.
+   * params, or Sunburst's EXIF-free JPEG redraw and no params, or MAXIM's
+   * EXIF-free PNG redraw and no params (its gamma is applied to the result in the
+   * browser). With no active path, an unknown provider, or before consent on
+   * Sunburst it never calls create-job.
    */
   function submitCloud() {
-    if (activeCloudPath === null) return;
+    if (activeCloudPath === null || cloudUnavailable) return;
     if (isSunburst && !sunburstConsent) return;
     const options: SubmitCloudJobOptions = isSunburst
       ? { pathId: activeCloudPath.id, prepare: prepareSunburstUpload }
-      : { pathId: activeCloudPath.id, params: breadParams };
+      : isMaxim
+        ? { pathId: activeCloudPath.id, prepare: prepareMaximUpload }
+        : { pathId: activeCloudPath.id, params: breadParams };
     void cloudSubmit.submit(options);
   }
 
@@ -297,10 +342,13 @@ export default function EnhanceWorkspace({
     cloudSubmit.reset();
     setLocalParams(LOCAL_DEFAULTS);
     setBreadParams(BREAD_DEFAULTS);
+    setMaximParams(MAXIM_DEFAULTS);
     setLocalOverridden(new Set());
     setBreadOverridden(new Set());
+    setMaximOverridden(new Set());
     setAutoOn(true);
     setStats(null);
+    setMaximStats(null);
     setSourceDims(null);
     lastEnhancedRef.current = null;
     // Disarm a pending convert-retry so a fresh upload (null → file) can't
@@ -348,8 +396,10 @@ export default function EnhanceWorkspace({
     if (!stats) return;
     setLocalParams(recommendParams(stats, "local"));
     setBreadParams(recommendParams(stats, "cloud"));
+    if (maximStats) setMaximParams({ gamma: recommendMaximGamma(maximStats) });
     setLocalOverridden(new Set());
     setBreadOverridden(new Set());
+    setMaximOverridden(new Set());
   }
 
   /** Flip Auto; re-enabling it restores the recommendation for the current image. */
@@ -363,6 +413,9 @@ export default function EnhanceWorkspace({
     if (engine === "local") {
       setLocalParams((p) => ({ ...p, [key]: value }));
       setLocalOverridden((s) => withOverride(s, key as LocalParamKey));
+    } else if (isMaxim) {
+      setMaximParams((p) => ({ ...p, [key]: value }));
+      setMaximOverridden((s) => withOverride(s, key as MaximParamKey));
     } else {
       setBreadParams((p) => ({ ...p, [key]: value }));
       setBreadOverridden((s) => withOverride(s, key as BreadParamKey));
@@ -554,7 +607,7 @@ export default function EnhanceWorkspace({
                     {isSunburst && (
                       <p className="max-w-[60ch] text-center text-xs text-(--lc-dim)">{STRINGS.generative.warning}</p>
                     )}
-                    {/* Compare with the original shown in the slider. Sunburst can resize that
+                    {/* Compare with the original shown in the slider. Sunburst and MAXIM redraw that
                         photo locally before uploading it. Keep the note outside the slider. */}
                     {sourceDims !== null &&
                       shouldDiscloseResolution({
@@ -569,7 +622,7 @@ export default function EnhanceWorkspace({
                             sourceDims.height,
                             cloudWidth,
                             cloudHeight,
-                            isSunburst,
+                            isSunburst || isMaxim,
                           )}
                         </p>
                       )}
@@ -577,9 +630,9 @@ export default function EnhanceWorkspace({
                 ) : cloudPhase === "failed" ? (
                   <div className="flex flex-wrap justify-center gap-3">
                     {/* RGBA recovery: flatten alpha → RGB JPEG and re-submit (Phase 2). Bread
-                        only: it keys off Bread's torch error text, which a Sunburst row never
-                        holds, and the Sunburst redraw already flattened alpha. */}
-                    {cloudIsRgbaError && !isSunburst && (
+                        only: it keys off Bread's torch error text, which a Sunburst or MAXIM row
+                        never holds, and both of their redraws already flattened alpha. */}
+                    {cloudIsRgbaError && !isSunburst && !isMaxim && (
                       <Button
                         type="button"
                         variant="beam"
@@ -623,7 +676,11 @@ export default function EnhanceWorkspace({
                     {/* Progressive cold-start reassurance — only after the wait looks like a model boot. */}
                     {cloudColdStartHint && (
                       <p className="text-xs text-(--lc-faint)">
-                        {isSunburst ? STRINGS.generative.slowHint : STRINGS.workspace.coldStartHint}
+                        {isSunburst
+                          ? STRINGS.generative.slowHint
+                          : isMaxim
+                            ? STRINGS.maxim.coldStartHint
+                            : STRINGS.workspace.coldStartHint}
                       </p>
                     )}
                     {/* Single-job app, no queue: "Start over" mid-processing hard-cancels
@@ -641,15 +698,17 @@ export default function EnhanceWorkspace({
 
           {/* Both engines now have a working panel. Local sliders re-render the
               client result (debounced); Bread sliders/Auto only mutate state and
-              ride the next Apply POST — never an on-change request. Sunburst takes
-              no parameters, so Cloud on that path has no panel. */}
+              ride the next Apply POST — never an on-change request. MAXIM shows one
+              gamma slider that never reaches a request: it is applied to the result
+              in the browser. Sunburst takes no parameters, so Cloud on that path has
+              no panel. */}
           {!hideParameterPanel && (
             <ParameterPanel
               engine={engine}
-              params={engine === "local" ? localParams : breadParams}
-              ranges={engine === "local" ? PARAM_RANGES.local : PARAM_RANGES.cloud}
+              params={engine === "local" ? localParams : isMaxim ? maximParams : breadParams}
+              ranges={engine === "local" ? PARAM_RANGES.local : isMaxim ? PARAM_RANGES.maxim : PARAM_RANGES.cloud}
               auto={{ on: autoOn, onToggle: handleToggleAuto, onRecalculate: applyAuto }}
-              overridden={engine === "local" ? localOverridden : breadOverridden}
+              overridden={engine === "local" ? localOverridden : isMaxim ? maximOverridden : breadOverridden}
               onChange={handleParamChange}
               onRestoreAuto={applyAuto}
             />

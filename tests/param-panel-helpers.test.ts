@@ -72,4 +72,22 @@ describe("isBreadParams", () => {
     expect(isBreadParams({ gamma: 1.2, strength: 0.2 })).toBe(true);
     expect(isBreadParams({ gamma: 1.5, blur: 1.2 })).toBe(false);
   });
+
+  it("is false for MAXIM's gamma-only params, so the Provisional note never shows there (change maxim-cloud-path)", () => {
+    expect(isBreadParams({ gamma: 1.4 })).toBe(false);
+    expect(isBreadParams({ gamma: PARAM_RANGES.maxim.gamma.default })).toBe(false);
+  });
+});
+
+describe("the MAXIM panel range", () => {
+  it("is a single gamma slider", () => {
+    expect(Object.keys(PARAM_RANGES.maxim)).toEqual(["gamma"]);
+  });
+
+  it("clamps and formats exactly as Local's gamma does", () => {
+    for (const v of [0.5, 1.0, 1.37, 1.8, 2.4, Number.NaN]) {
+      expect(clampParamValue(v, PARAM_RANGES.maxim.gamma)).toBe(clampParamValue(v, PARAM_RANGES.local.gamma));
+    }
+    expect(formatParamValue(1.35, PARAM_RANGES.maxim.gamma.step)).toBe("1.35");
+  });
 });

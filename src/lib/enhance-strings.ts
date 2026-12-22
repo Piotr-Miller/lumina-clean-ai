@@ -16,7 +16,7 @@
  * failed to decode.") deliberately stay at their throw sites.
  */
 
-import { isGenerativeEditPath } from "@/lib/cloud-path-mode";
+import { cloudPathMode } from "@/lib/cloud-path-mode";
 import type { ActiveCloudPath } from "@/types";
 export const STRINGS = {
   /** `src/pages/index.astro` — page shell. */
@@ -125,6 +125,18 @@ export const STRINGS = {
     slowHint: "Cloud AI redraws the whole photo. This can take a little while.",
   },
 
+  /**
+   * The MAXIM path (change `maxim-cloud-path`): shown only while the active Cloud AI path's
+   * provider is `replicate-maxim`. NEW keys; no frozen locator moves.
+   */
+  maxim: {
+    /** Replaces the cold-boot hint: one cold MAXIM call took 460 s, and the watchdog allows 600 s. */
+    coldStartHint: "After a quiet period the first run can take up to about 8 minutes.",
+    /** Beside Download when the brightness could not be applied and the raw MAXIM result is shown (Phase 5). */
+    gammaFallbackNote:
+      "The brightness adjustment couldn't be applied in your browser, so this is the denoised photo without it.",
+  },
+
   /** `ImageUploader.tsx`. */
   uploader: {
     ctaStrong: "Click to upload",
@@ -172,15 +184,18 @@ export const STRINGS = {
     cloudSingleJobHint:
       "One photo at a time (no queue). Start over cancels this cloud job and deletes the photo you uploaded — if processing already began, it may still count toward today's shared cloud limit.",
     convertFailed: "We couldn't convert this image. Please try another photo.",
-    /** Shown beside Download when the result is smaller. Sunburst can resize the photo before upload. */
+    /**
+     * Shown beside Download when the result is smaller. Sunburst and MAXIM redraw the photo
+     * before upload, so the size shown is the original's, not the upload's.
+     */
     resolutionNote: (
       sourceWidth: number,
       sourceHeight: number,
       resultWidth: number,
       resultHeight: number,
-      isSunburst: boolean,
+      resizedBeforeUpload: boolean,
     ) =>
-      `${isSunburst ? "Original" : "Uploaded"} ${String(sourceWidth)}×${String(sourceHeight)} · result ${String(resultWidth)}×${String(resultHeight)}`,
+      `${resizedBeforeUpload ? "Original" : "Uploaded"} ${String(sourceWidth)}×${String(sourceHeight)} · result ${String(resultWidth)}×${String(resultHeight)}`,
   },
 
   /** `CloudSignInPrompt.tsx` — the anonymous Cloud gate. */
@@ -348,13 +363,38 @@ const SUNBURST_LANDING_OVERRIDES = {
 } as const;
 
 /**
+ * Landing answers that are untrue on the MAXIM path (change `maxim-cloud-path`), keyed by the
+ * base FAQ question they replace. Only these two change: the cold boot is longer than on Bread,
+ * and Cloud AI's photos are scaled to 1536 px with no Convert-to-RGB helper (it is Bread-only).
+ * The other answers, the upload/retention answer included, stay the base text.
+ */
+const MAXIM_LANDING_OVERRIDES = {
+  faqAnswers: {
+    "Which files can I upload?":
+      "JPG or PNG up to 25 MB. HEIC and RAW support is coming soon. For Cloud AI, photos larger than 1536 px on their long side are scaled down to 1536 px in your browser, so the result is at most 1536 px on its long side.",
+    "Why did my first cloud photo take a few minutes?":
+      "After a quiet period the AI model boots from cold, so the first run can take up to about 8 minutes. After that a photo usually takes about a minute.",
+  },
+} as const;
+
+/**
  * The How-it-works cards and FAQ items for the active Cloud AI path (or `null`).
- * Keyed on the provider, like the workspace (final review F4): any generative
- * path gets the Sunburst wording, which names OpenAI.
+ * Keyed on the provider's mode, like the workspace (final review F4): any
+ * generative path gets the Sunburst wording, which names OpenAI, and any
+ * `replicate-maxim` path the MAXIM answers. Bread, no path and an unknown
+ * provider render the existing text unchanged.
  */
 export function landingCopyFor(activeCloudPath: Pick<ActiveCloudPath, "provider"> | null) {
   const { howItWorks, faq } = STRINGS.landing;
-  if (!isGenerativeEditPath(activeCloudPath)) {
+  const mode = cloudPathMode(activeCloudPath);
+  if (mode === "maxim") {
+    const answers: Readonly<Record<string, string>> = MAXIM_LANDING_OVERRIDES.faqAnswers;
+    return {
+      cards: howItWorks.cards,
+      faqItems: faq.items.map((item) => (Object.hasOwn(answers, item.q) ? { q: item.q, a: answers[item.q] } : item)),
+    };
+  }
+  if (mode !== "generative") {
     return { cards: howItWorks.cards, faqItems: faq.items };
   }
   const [engines, ...restCards] = howItWorks.cards;

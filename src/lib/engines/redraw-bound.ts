@@ -1,4 +1,5 @@
 import { requestSize, type SunburstSizeRefusal } from "@/lib/services/sunburst-size";
+import { MAXIM_MAX_LONG_EDGE } from "@/lib/services/maxim";
 
 /**
  * The DOM-free arithmetic behind the Sunburst upload redraw (change
@@ -69,4 +70,22 @@ export function sunburstUploadPlan(
   const request = requestSize(size.width, size.height);
   if ("refused" in request) return { kind: "refused", reason: request.refused };
   return { kind: "redraw", size };
+}
+
+/**
+ * The size the MAXIM upload is drawn at ("Bread's size", change `maxim-cloud-path`): the long
+ * edge becomes `min(1536, source long edge)` and the aspect ratio is kept. The short side is
+ * rounded UP from the long side, as in {@link fitWithinPixels}, so the drawn aspect (long/short)
+ * never exceeds the source's. A photo within the bound is returned unchanged; it is never scaled
+ * up. Each side is at least 1 px.
+ */
+export function maximUploadSize(width: number, height: number, maxLongEdge: number = MAXIM_MAX_LONG_EDGE): PixelSize {
+  if (!Number.isInteger(width) || !Number.isInteger(height) || width <= 0 || height <= 0) {
+    throw new RangeError(`maximUploadSize: dimensions must be positive integers, got ${width}×${height}`);
+  }
+  const longIn = Math.max(width, height);
+  if (longIn <= maxLongEdge) return { width, height };
+  const shortIn = Math.min(width, height);
+  const short = Math.max(1, Math.ceil((maxLongEdge * shortIn) / longIn));
+  return width >= height ? { width: maxLongEdge, height: short } : { width: short, height: maxLongEdge };
 }

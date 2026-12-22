@@ -6,6 +6,7 @@ import { createBrowserClient } from "@/lib/supabase-browser";
 import { loadCloudResult } from "@/lib/services/cloud-result.client";
 import { maybePostprocessCloudResult } from "@/lib/services/cloud-result-postprocess.client";
 import { deriveDownloadName } from "@/lib/engines/image-helpers";
+import { MAXIM_PROCESSING_WATCHDOG_MS, PROCESSING_WATCHDOG_MS } from "@/lib/cloud-path-mode";
 import type { PhotoJobStatus } from "@/types";
 import {
   deriveCloudPhase,
@@ -69,6 +70,12 @@ export interface UseCloudJobArgs {
   sourceFileName: string | null;
   /** Server-resolved chroma post-pass gate (runtime secret via SSR prop); when false the pass is skipped. */
   chromaEnabled: boolean;
+  /**
+   * The processing budget, armed on the first `processing` event. Defaults to
+   * {@link PROCESSING_WATCHDOG_MS}; the workspace passes `processingWatchdogMsFor(mode)`,
+   * which is {@link MAXIM_PROCESSING_WATCHDOG_MS} on the MAXIM path.
+   */
+  processingWatchdogMs?: number;
 }
 
 /** Short TTL for the result read URL; re-minted on demand if it ever expires. */
@@ -86,7 +93,9 @@ const RESULT_URL_TTL_SECONDS = 300;
  *    working", so allow a much longer budget (ceiling + predict + callback +
  *    result fetch) before declaring a stall. Cold boots >300s were observed
  *    under platform load, so the budget is 300s (5 min) — above that tail with
- *    margin.
+ *    margin. The MAXIM path gets 600s (`MAXIM_PROCESSING_WATCHDOG_MS`): one cold
+ *    MAXIM call took 460s end to end. The caller picks the budget per path mode
+ *    (`processingWatchdogMs`).
  *
  * This `processing` budget is a UX-patience timeout (fail a truly-stuck job to a
  * clear retry), deliberately DECOUPLED from — and shorter than — the Edge
@@ -98,7 +107,10 @@ const RESULT_URL_TTL_SECONDS = 300;
  * (reassurance before fail; two-phase ordering; cold-boot floor).
  */
 export const QUEUED_WATCHDOG_MS = 30_000;
-export const PROCESSING_WATCHDOG_MS = 300_000;
+// The processing budgets live beside the path modes (`@/lib/cloud-path-mode`): 300 s by
+// default and 600 s for MAXIM, whose one measured cold call took 460 s end to end
+// (change `maxim-cloud-path`). Re-exported here so the timing tests keep their imports.
+export { MAXIM_PROCESSING_WATCHDOG_MS, PROCESSING_WATCHDOG_MS };
 /** Show the cold-start reassurance line if still waiting after this. */
 export const SLOW_HINT_MS = 25_000;
 const TIMEOUT_ENDPOINT = "/api/enhance/cloud/timeout";
@@ -141,6 +153,7 @@ export function useCloudJob({
   jobId,
   sourceFileName,
   chromaEnabled,
+  processingWatchdogMs = PROCESSING_WATCHDOG_MS,
 }: UseCloudJobArgs): CloudJobState {
   const [status, setStatus] = useState<PhotoJobStatus | null>(null);
   const [resultPath, setResultPath] = useState<string | null>(null);
@@ -205,7 +218,7 @@ export function useCloudJob({
       if (shouldArmProcessingBudget(next, sawProcessing)) {
         sawProcessing = true;
         if (timers.queued) clearTimeout(timers.queued); // pipeline engaged — swap to the cold-boot budget
-        timers.processing = setTimeout(failByTimeout, PROCESSING_WATCHDOG_MS);
+        timers.processing = setTimeout(failByTimeout, processingWatchdogMs);
       }
       if (isTerminalStatus(next)) {
         terminal = true;
@@ -309,7 +322,7 @@ export function useCloudJob({
       }
       void client.realtime.disconnect();
     };
-  }, [url, anonKey, accessToken, jobId]);
+  }, [url, anonKey, accessToken, jobId, processingWatchdogMs]);
 
   // On `succeeded`, mint a signed read URL for the result and load it into the
   // render-ready bundle (dimensions + Blob). Separate effect so it reacts to

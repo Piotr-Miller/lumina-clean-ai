@@ -1,5 +1,5 @@
 import { STRINGS } from "@/lib/enhance-strings";
-import { redrawToSrgbJpeg, redrawUprightJpeg } from "@/lib/engines/canvas-helpers";
+import { redrawToMaximPng, redrawToSrgbJpeg, redrawUprightJpeg } from "@/lib/engines/canvas-helpers";
 import {
   SUNBURST_REDRAW_JPEG_QUALITY,
   SUNBURST_REDRAW_MAX_PIXELS,
@@ -17,7 +17,8 @@ import type { CreatePhotoJobRequest, CreatePhotoJobResponse } from "@/types";
  *
  *   0. Prepare the file: by default an EXIF-oriented JPEG (tag 2–8) is redrawn
  *      upright, because Bread ignores the tag; on the Sunburst path the caller
- *      passes {@link prepareSunburstUpload}, which redraws every photo. This
+ *      passes {@link prepareSunburstUpload}, and on the MAXIM path
+ *      {@link prepareMaximUpload}, each of which redraws every photo. This
  *      runs BEFORE the POST, which spends a daily-cap slot — a preparation
  *      failure must cost nothing.
  *   1. POST {fileExtension, mimeType, pathId} to the create-job route → returns an
@@ -111,6 +112,17 @@ async function prepareUpload(file: File): Promise<File> {
  */
 export function prepareSunburstUpload(file: File): Promise<File> {
   return redrawToSrgbJpeg(file, { maxPixels: SUNBURST_REDRAW_MAX_PIXELS, quality: SUNBURST_REDRAW_JPEG_QUALITY });
+}
+
+/**
+ * The MAXIM path's preparation (change `maxim-cloud-path`): EVERY photo is redrawn upright to an
+ * EXIF-free PNG at Bread's size (long edge at most 1536 px) by the Pillow-exact Lanczos port, so
+ * no EXIF or GPS data leaves the browser and MAXIM sees the input the owner rated. A redraw
+ * failure stops before create-job, so it costs no cap slot. The request carries no params: the
+ * gamma is applied in the browser to MAXIM's output.
+ */
+export function prepareMaximUpload(file: File): Promise<File> {
+  return redrawToMaximPng(file);
 }
 
 /** What one cloud submission carries besides the file. */

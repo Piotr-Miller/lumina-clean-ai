@@ -2,7 +2,7 @@
  * Pure helpers for the parameter panel (S-12) — DOM-free so they're unit-tested
  * under vitest's `node` environment. Keep all panel value math here.
  */
-import type { LocalParams, BreadParams } from "@/lib/engines/types";
+import type { BreadParams, LocalParams, MaximParams } from "@/lib/engines/types";
 
 /** Slider range descriptor (a slice of `PARAM_RANGES`). */
 export interface ParamRange {
@@ -30,7 +30,11 @@ export function formatParamValue(value: number, step: number): string {
 /** Parameter keys, per engine — the panel iterates these. */
 export type LocalParamKey = keyof LocalParams;
 export type BreadParamKey = "gamma" | "strength";
-export type ParamKey = LocalParamKey | BreadParamKey;
+export type MaximParamKey = keyof MaximParams;
+export type ParamKey = LocalParamKey | BreadParamKey | MaximParamKey;
+
+/** The parameter set the panel shows: Local's, Bread's or MAXIM's (gamma only). */
+export type PanelParams = LocalParams | BreadParams | MaximParams;
 
 /** Return a new override set with `key` added (immutable; never mutates input). */
 export function withOverride<K extends string>(prev: ReadonlySet<K>, key: K): Set<K> {
@@ -39,7 +43,10 @@ export function withOverride<K extends string>(prev: ReadonlySet<K>, key: K): Se
   return next;
 }
 
-/** Type guard: does a params object carry Bread's `provisional` flag? */
-export function isBreadParams(params: LocalParams | BreadParams): params is BreadParams {
+/**
+ * Type guard: does a params object carry Bread's `provisional` flag? MAXIM's gamma-only set is
+ * not Bread's, so the Provisional note never shows on the MAXIM path.
+ */
+export function isBreadParams(params: PanelParams): params is BreadParams {
   return "strength" in params;
 }
