@@ -439,11 +439,11 @@ The browser applies the rated gamma to the MAXIM output, shows it in the slider 
 
 **File**: `src/components/hooks/useCloudGamma.ts`
 
-**Intent**: Given the raw result and the debounced gamma, publish the latest render and discard stale ones. It manages its own object URLs (revoke-prior) and sends a Sentry warning on fallback, naming the consequence ("the result is shown without brightening").
+**Intent**: Given the raw result and the slider's live gamma, publish the latest render and discard stale ones. The first render of each result starts at once with the current gamma; later moves wait the debounce (owner decision 2026-12-22, Phase 5 review F1). It manages its own object URLs (revoke-prior), shows a fallback from its own object URL of the cached raw PNG (owner decision 2026-12-22, review F2), drops the published payload on Start over (review F3) and sends a Sentry warning on fallback, naming the consequence ("the result is shown without brightening").
 
 **Contract**:
 
-- Input: `{ enabled, blob, width, height, gamma }`.
+- Input: `{ enabled, afterUrl, blob, width, height, gamma, debounceMs }` (`afterUrl` for the pass-through, `debounceMs` = Local's 350 ms; owner decision 2026-12-22).
 - Output: `{ afterUrl, blob, fallbackReason, rendering }`.
 - `enabled: false` passes the input through untouched, so Bread and Sunburst are unchanged.
 
@@ -451,7 +451,7 @@ The browser applies the rated gamma to the MAXIM output, shows it in the slider 
 
 **File**: `src/components/enhance/EnhanceWorkspace.tsx`
 
-**Intent**: On the maxim mode, feed `cloudJob`'s raw result and `useDebouncedValue(maximParams, LOCAL_DEBOUNCE_MS).gamma` into `useCloudGamma`. The slider and Download use its output.
+**Intent**: On the maxim mode, feed `cloudJob`'s raw result, `maximParams.gamma` and `LOCAL_DEBOUNCE_MS` into `useCloudGamma`, which debounces re-tunes itself (owner decision 2026-12-22, Phase 5 review F1; was `useDebouncedValue(maximParams, LOCAL_DEBOUNCE_MS).gamma`). The slider and Download use its output.
 
 **Contract**:
 
@@ -775,10 +775,10 @@ Remove the "switched off" paragraph.
 
 #### Automated
 
-- [x] 5.1 Targeted unit tests pass
-- [x] 5.2 The full unit suite passes
-- [x] 5.3 Types and lint pass
-- [x] 5.4 The production build contains the new copy
+- [x] 5.1 Targeted unit tests pass — fc0a8b2
+- [x] 5.2 The full unit suite passes — fc0a8b2
+- [x] 5.3 Types and lint pass — fc0a8b2
+- [x] 5.4 The production build contains the new copy — fc0a8b2
 
 #### Manual
 

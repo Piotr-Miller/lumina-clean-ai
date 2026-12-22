@@ -342,14 +342,16 @@ export default function EnhanceWorkspace({
   // MAXIM's result is its raw output with the current gamma, applied in the browser and
   // re-applied when the slider settles, never with a request (change `maxim-cloud-path`,
   // Phase 5). On every other path the hook passes `useCloudJob`'s result through untouched.
-  const debouncedMaximGamma = useDebouncedValue(maximParams, LOCAL_DEBOUNCE_MS).gamma;
   const cloudShown = useCloudGamma({
     enabled: isMaxim,
     afterUrl: cloudAfterUrl,
     blob: cloudBlob,
     width: cloudWidth,
     height: cloudHeight,
-    gamma: debouncedMaximGamma,
+    // The live value: a new result renders at once with it, and a re-tune waits Local's debounce
+    // (Phase 5 review F1).
+    gamma: maximParams.gamma,
+    debounceMs: LOCAL_DEBOUNCE_MS,
   });
   const cloudShownUrl = cloudShown.afterUrl;
   const cloudShownBlob = cloudShown.blob;

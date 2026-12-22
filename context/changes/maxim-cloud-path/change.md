@@ -28,3 +28,7 @@ Add MAXIM ("Image Denoising" on Replicate, google-research/maxim) as a Cloud AI 
 2026-12-22: owner re-confirmed 4.5 at 7dd5a6f after the review fixes (new screenshot); recorded as accepted at 7dd5a6f35d9c57d90976de874929ada61afb521f.
 
 2026-12-22: reopened 4.5 — was accepted at 7dd5a6f35d9c57d90976de874929ada61afb521f; changed: src/components/enhance/EnhanceWorkspace.tsx (Phase 5 wires the gamma result; the panel code is unchanged)
+
+2026-12-22: send intent send:review resolved delivered by the owner
+
+2026-12-22: owner decision on the Phase 5 review (reviews/impl-review-phase-5-fc0a8b2.md): fix all four findings. F1: the first render of each MAXIM result uses the live gamma at once, later moves keep the 350 ms debounce, so `useCloudGamma` takes the live gamma and `debounceMs`. F2: the fallback shows the cached raw PNG through its own object URL. F3: Start over drops the published payload; the warning dedup is keyed weakly. F4: a two-token cancel test. plan.md Phase 5 §3 and §4 edited (owner decision 2026-12-22).
