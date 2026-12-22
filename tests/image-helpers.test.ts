@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { buildGammaLut, deriveDownloadName, MAX_FILE_BYTES, validateImageFile } from "@/lib/engines/image-helpers";
+import {
+  applyGammaLut,
+  buildGammaLut,
+  deriveDownloadName,
+  MAX_FILE_BYTES,
+  validateImageFile,
+} from "@/lib/engines/image-helpers";
 
 function makeFile(name: string, type: string, bytes = 8): File {
   return new File([new Uint8Array(bytes)], name, { type });
@@ -77,5 +83,29 @@ describe("deriveDownloadName", () => {
 
   it("handles a name with no extension", () => {
     expect(deriveDownloadName("vacation", "image/png")).toBe("luminaclean-vacation.png");
+  });
+});
+
+// change `maxim-cloud-path` Phase 5: the MAXIM result gets the gamma LUT in the browser, on a copy
+// of the cached raw pixels, so the slider can re-apply it without re-decoding.
+describe("applyGammaLut", () => {
+  const rgba = () => new Uint8ClampedArray([0, 64, 128, 7, 200, 255, 30, 255]);
+
+  it("maps R, G and B through the LUT and keeps alpha", () => {
+    const lut = buildGammaLut(1.6);
+    const out = applyGammaLut(rgba(), lut);
+    expect(Array.from(out)).toEqual([lut[0], lut[64], lut[128], 7, lut[200], lut[255], lut[30], 255]);
+    expect(out[1]).toBeGreaterThan(64);
+  });
+
+  it("returns a new array and leaves its input intact", () => {
+    const input = rgba();
+    const out = applyGammaLut(input, buildGammaLut(1.8));
+    expect(out).not.toBe(input);
+    expect(Array.from(input)).toEqual(Array.from(rgba()));
+  });
+
+  it("is the identity at γ = 1", () => {
+    expect(Array.from(applyGammaLut(rgba(), buildGammaLut(1)))).toEqual(Array.from(rgba()));
   });
 });

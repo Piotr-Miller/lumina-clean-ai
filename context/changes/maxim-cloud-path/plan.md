@@ -775,10 +775,10 @@ Remove the "switched off" paragraph.
 
 #### Automated
 
-- [ ] 5.1 Targeted unit tests pass
-- [ ] 5.2 The full unit suite passes
-- [ ] 5.3 Types and lint pass
-- [ ] 5.4 The production build contains the new copy
+- [x] 5.1 Targeted unit tests pass
+- [x] 5.2 The full unit suite passes
+- [x] 5.3 Types and lint pass
+- [x] 5.4 The production build contains the new copy
 
 #### Manual
 
