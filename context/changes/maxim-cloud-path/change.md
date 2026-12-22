@@ -1,0 +1,16 @@
+---
+change_id: maxim-cloud-path
+title: "MAXIM as the Replicate Cloud AI path in /admin/cloud, in place of Bread"
+status: implementing
+created: 2026-12-14
+updated: 2026-12-22
+archived_at: null
+---
+
+## Notes
+
+Add MAXIM ("Image Denoising" on Replicate, google-research/maxim) as a Cloud AI path chosen in /admin/cloud, replacing Bread as the Replicate path and sitting next to GPT-Image-2.6 Sunburst, which stays. Owner decision 2026-12-14 after maxim-denoise-spike: blind gate 2 PASS against Bread (8/8 vs bread-auto and bread-fixed, no MAXIM fidelity loss, context/changes/maxim-denoise-spike/evaluations/gate2.md); blind gate 1 FAIL against control-full stands (evaluations/gate.md). Owner: "remis to nie porazka, maxim ma zastapic Bread"; "gpt-2.6 nie usuwamy tylko bedziemy operowac w admin panelu jaki silnik jest na stronie". Open points for planning: tiling orchestration in the Edge Function (one T4 call cannot hold a 9.8 MP frame; 1024 tiles, about $0.07–0.19 a photo), output size (Bread's 1536 cap vs full frame, tied to the unresolved full-size S17-05 sky loss), Local gamma LUT applied after MAXIM (gate 2 does not isolate the denoise from the gamma), a providers.ts registry entry, a cloud_paths provider/path migration, cost caps and USD estimate, and the MAXIM weights licence.
+
+2026-12-22: owner decision — Phase 1 took the stop branch, and the owner chose a deterministic pipeline. The upload and MAXIM's Auto sampler both use a Pillow-exact Lanczos on a full-size decode read 1:1 in strips. The revised gamma rule for the re-measure is ΔLUT ≤ 2, with the highlight-guard decision unchanged. plan.md: Definitions, Critical Implementation Details, Phase 1 Overview, What We're NOT Doing, Phase 4 (new row 4.7), Performance Considerations.
+
+2026-12-22: owner confirmed 1.3 (`evaluations/parity.md`, branch stop) at 23480b6. Not recorded: the preflight returned "plan.md absent at HEAD" because plan.md stays in the carry.

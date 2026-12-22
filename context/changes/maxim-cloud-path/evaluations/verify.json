@@ -1,0 +1,722 @@
+{
+  "set_id": "maxim-recipe-verify-1",
+  "set_digest": "f1b037df74427830144f385983e8f95c1593b379afbb9aab23b795fb11fcd976",
+  "key_sha256": "fda62fb3ae55b0507123ad933580f65adae13e41628cc748d5382f759d8ea685",
+  "rated_on": "2026-12-22",
+  "arms": {
+    "bread-auto": "gate 2's bread-auto",
+    "bread-fixed": "gate 2's bread-fixed",
+    "control-full": "Local gamma, no denoise, Lanczos to Bread's size",
+    "maxim-gamma": "gate 2's shown image: 1024 tiles over the full frame, Local gamma, Lanczos",
+    "one-call": "Lanczos to Bread's size, one MAXIM call, Local gamma LUT"
+  },
+  "parts": {
+    "part1": {
+      "verdict": "HOLDS",
+      "one_call_preferred_or_tied": 8,
+      "one_call_fidelity_loss": []
+    },
+    "part2": {
+      "verdict": "EXPOSURE ALONE PASSES",
+      "control_preferred_or_tied": {
+        "bread-auto": 8,
+        "bread-fixed": 8
+      },
+      "control_fidelity_loss": []
+    },
+    "part3": {
+      "verdict": "NO CONSISTENT PREFERENCE",
+      "maxim_preferred": 1,
+      "ties": 7,
+      "control_preferred": 0,
+      "maxim_fidelity_loss": []
+    }
+  },
+  "rows": [
+    {
+      "photo": "S17-01",
+      "treatment": "control-full",
+      "reference": "bread-auto",
+      "pair": "p30",
+      "part": "part2",
+      "treatment_side": "B",
+      "preference": "treatment-clear",
+      "treatment_fidelity": {
+        "level": "none",
+        "crops": [],
+        "reason": ""
+      },
+      "reference_fidelity": {
+        "level": "significant",
+        "crops": [
+          {
+            "x": 19,
+            "y": 42,
+            "w": 1478,
+            "h": 933
+          }
+        ],
+        "reason": "za mocne rozjasnienie"
+      }
+    },
+    {
+      "photo": "S17-01",
+      "treatment": "control-full",
+      "reference": "bread-fixed",
+      "pair": "p14",
+      "part": "part2",
+      "treatment_side": "A",
+      "preference": "treatment-clear",
+      "treatment_fidelity": {
+        "level": "none",
+        "crops": [],
+        "reason": ""
+      },
+      "reference_fidelity": {
+        "level": "significant",
+        "crops": [
+          {
+            "x": 13,
+            "y": 19,
+            "w": 1507,
+            "h": 1003
+          }
+        ],
+        "reason": "za mocne rozjasnienie"
+      }
+    },
+    {
+      "photo": "S17-01",
+      "treatment": "maxim-gamma",
+      "reference": "control-full",
+      "pair": "p18",
+      "part": "part3",
+      "treatment_side": "A",
+      "preference": "tie",
+      "treatment_fidelity": {
+        "level": "none",
+        "crops": [],
+        "reason": ""
+      },
+      "reference_fidelity": {
+        "level": "none",
+        "crops": [],
+        "reason": ""
+      }
+    },
+    {
+      "photo": "S17-01",
+      "treatment": "one-call",
+      "reference": "maxim-gamma",
+      "pair": "p23",
+      "part": "part1",
+      "treatment_side": "B",
+      "preference": "treatment-slight",
+      "treatment_fidelity": {
+        "level": "none",
+        "crops": [],
+        "reason": ""
+      },
+      "reference_fidelity": {
+        "level": "none",
+        "crops": [],
+        "reason": ""
+      }
+    },
+    {
+      "photo": "S17-02",
+      "treatment": "control-full",
+      "reference": "bread-auto",
+      "pair": "p02",
+      "part": "part2",
+      "treatment_side": "A",
+      "preference": "treatment-clear",
+      "treatment_fidelity": {
+        "level": "none",
+        "crops": [],
+        "reason": ""
+      },
+      "reference_fidelity": {
+        "level": "significant",
+        "crops": [
+          {
+            "x": 8,
+            "y": 16,
+            "w": 1508,
+            "h": 859
+          }
+        ],
+        "reason": "za mocne rzojaśnienie"
+      }
+    },
+    {
+      "photo": "S17-02",
+      "treatment": "control-full",
+      "reference": "bread-fixed",
+      "pair": "p22",
+      "part": "part2",
+      "treatment_side": "A",
+      "preference": "treatment-clear",
+      "treatment_fidelity": {
+        "level": "none",
+        "crops": [],
+        "reason": ""
+      },
+      "reference_fidelity": {
+        "level": "minor",
+        "crops": [],
+        "reason": ""
+      }
+    },
+    {
+      "photo": "S17-02",
+      "treatment": "maxim-gamma",
+      "reference": "control-full",
+      "pair": "p07",
+      "part": "part3",
+      "treatment_side": "A",
+      "preference": "tie",
+      "treatment_fidelity": {
+        "level": "none",
+        "crops": [],
+        "reason": ""
+      },
+      "reference_fidelity": {
+        "level": "none",
+        "crops": [],
+        "reason": ""
+      }
+    },
+    {
+      "photo": "S17-02",
+      "treatment": "one-call",
+      "reference": "maxim-gamma",
+      "pair": "p32",
+      "part": "part1",
+      "treatment_side": "A",
+      "preference": "tie",
+      "treatment_fidelity": {
+        "level": "none",
+        "crops": [],
+        "reason": ""
+      },
+      "reference_fidelity": {
+        "level": "none",
+        "crops": [],
+        "reason": ""
+      }
+    },
+    {
+      "photo": "S17-03",
+      "treatment": "control-full",
+      "reference": "bread-auto",
+      "pair": "p13",
+      "part": "part2",
+      "treatment_side": "B",
+      "preference": "treatment-clear",
+      "treatment_fidelity": {
+        "level": "none",
+        "crops": [],
+        "reason": ""
+      },
+      "reference_fidelity": {
+        "level": "significant",
+        "crops": [
+          {
+            "x": 7,
+            "y": 10,
+            "w": 1512,
+            "h": 1010
+          }
+        ],
+        "reason": "za mocne rozjasnienie"
+      }
+    },
+    {
+      "photo": "S17-03",
+      "treatment": "control-full",
+      "reference": "bread-fixed",
+      "pair": "p27",
+      "part": "part2",
+      "treatment_side": "A",
+      "preference": "treatment-slight",
+      "treatment_fidelity": {
+        "level": "none",
+        "crops": [],
+        "reason": ""
+      },
+      "reference_fidelity": {
+        "level": "none",
+        "crops": [],
+        "reason": ""
+      }
+    },
+    {
+      "photo": "S17-03",
+      "treatment": "maxim-gamma",
+      "reference": "control-full",
+      "pair": "p01",
+      "part": "part3",
+      "treatment_side": "A",
+      "preference": "tie",
+      "treatment_fidelity": {
+        "level": "none",
+        "crops": [],
+        "reason": ""
+      },
+      "reference_fidelity": {
+        "level": "none",
+        "crops": [],
+        "reason": ""
+      }
+    },
+    {
+      "photo": "S17-03",
+      "treatment": "one-call",
+      "reference": "maxim-gamma",
+      "pair": "p06",
+      "part": "part1",
+      "treatment_side": "A",
+      "preference": "tie",
+      "treatment_fidelity": {
+        "level": "none",
+        "crops": [],
+        "reason": ""
+      },
+      "reference_fidelity": {
+        "level": "none",
+        "crops": [],
+        "reason": ""
+      }
+    },
+    {
+      "photo": "S17-04",
+      "treatment": "control-full",
+      "reference": "bread-auto",
+      "pair": "p12",
+      "part": "part2",
+      "treatment_side": "A",
+      "preference": "treatment-clear",
+      "treatment_fidelity": {
+        "level": "none",
+        "crops": [],
+        "reason": ""
+      },
+      "reference_fidelity": {
+        "level": "significant",
+        "crops": [
+          {
+            "x": 33,
+            "y": 32,
+            "w": 1461,
+            "h": 1075
+          }
+        ],
+        "reason": "za mocne rozjasnienie"
+      }
+    },
+    {
+      "photo": "S17-04",
+      "treatment": "control-full",
+      "reference": "bread-fixed",
+      "pair": "p04",
+      "part": "part2",
+      "treatment_side": "B",
+      "preference": "treatment-clear",
+      "treatment_fidelity": {
+        "level": "none",
+        "crops": [],
+        "reason": ""
+      },
+      "reference_fidelity": {
+        "level": "significant",
+        "crops": [
+          {
+            "x": 16,
+            "y": 22,
+            "w": 1497,
+            "h": 1116
+          }
+        ],
+        "reason": "za mocne rozjasnienie"
+      }
+    },
+    {
+      "photo": "S17-04",
+      "treatment": "maxim-gamma",
+      "reference": "control-full",
+      "pair": "p16",
+      "part": "part3",
+      "treatment_side": "B",
+      "preference": "treatment-slight",
+      "treatment_fidelity": {
+        "level": "none",
+        "crops": [],
+        "reason": ""
+      },
+      "reference_fidelity": {
+        "level": "none",
+        "crops": [],
+        "reason": ""
+      }
+    },
+    {
+      "photo": "S17-04",
+      "treatment": "one-call",
+      "reference": "maxim-gamma",
+      "pair": "p20",
+      "part": "part1",
+      "treatment_side": "B",
+      "preference": "treatment-slight",
+      "treatment_fidelity": {
+        "level": "none",
+        "crops": [],
+        "reason": ""
+      },
+      "reference_fidelity": {
+        "level": "none",
+        "crops": [],
+        "reason": ""
+      }
+    },
+    {
+      "photo": "S17-05",
+      "treatment": "control-full",
+      "reference": "bread-auto",
+      "pair": "p28",
+      "part": "part2",
+      "treatment_side": "B",
+      "preference": "treatment-clear",
+      "treatment_fidelity": {
+        "level": "none",
+        "crops": [],
+        "reason": ""
+      },
+      "reference_fidelity": {
+        "level": "significant",
+        "crops": [
+          {
+            "x": 46,
+            "y": 57,
+            "w": 1066,
+            "h": 1425
+          }
+        ],
+        "reason": "za mocne rozjasnienie"
+      }
+    },
+    {
+      "photo": "S17-05",
+      "treatment": "control-full",
+      "reference": "bread-fixed",
+      "pair": "p08",
+      "part": "part2",
+      "treatment_side": "A",
+      "preference": "treatment-clear",
+      "treatment_fidelity": {
+        "level": "none",
+        "crops": [],
+        "reason": ""
+      },
+      "reference_fidelity": {
+        "level": "significant",
+        "crops": [
+          {
+            "x": 11,
+            "y": 6,
+            "w": 1117,
+            "h": 1512
+          }
+        ],
+        "reason": "za mocne rozjasnienie"
+      }
+    },
+    {
+      "photo": "S17-05",
+      "treatment": "maxim-gamma",
+      "reference": "control-full",
+      "pair": "p31",
+      "part": "part3",
+      "treatment_side": "A",
+      "preference": "tie",
+      "treatment_fidelity": {
+        "level": "none",
+        "crops": [],
+        "reason": ""
+      },
+      "reference_fidelity": {
+        "level": "none",
+        "crops": [],
+        "reason": ""
+      }
+    },
+    {
+      "photo": "S17-05",
+      "treatment": "one-call",
+      "reference": "maxim-gamma",
+      "pair": "p03",
+      "part": "part1",
+      "treatment_side": "A",
+      "preference": "treatment-slight",
+      "treatment_fidelity": {
+        "level": "none",
+        "crops": [],
+        "reason": ""
+      },
+      "reference_fidelity": {
+        "level": "none",
+        "crops": [],
+        "reason": ""
+      }
+    },
+    {
+      "photo": "S17-06",
+      "treatment": "control-full",
+      "reference": "bread-auto",
+      "pair": "p25",
+      "part": "part2",
+      "treatment_side": "B",
+      "preference": "treatment-slight",
+      "treatment_fidelity": {
+        "level": "none",
+        "crops": [],
+        "reason": ""
+      },
+      "reference_fidelity": {
+        "level": "minor",
+        "crops": [],
+        "reason": ""
+      }
+    },
+    {
+      "photo": "S17-06",
+      "treatment": "control-full",
+      "reference": "bread-fixed",
+      "pair": "p19",
+      "part": "part2",
+      "treatment_side": "B",
+      "preference": "treatment-slight",
+      "treatment_fidelity": {
+        "level": "none",
+        "crops": [],
+        "reason": ""
+      },
+      "reference_fidelity": {
+        "level": "minor",
+        "crops": [],
+        "reason": ""
+      }
+    },
+    {
+      "photo": "S17-06",
+      "treatment": "maxim-gamma",
+      "reference": "control-full",
+      "pair": "p11",
+      "part": "part3",
+      "treatment_side": "A",
+      "preference": "tie",
+      "treatment_fidelity": {
+        "level": "none",
+        "crops": [],
+        "reason": ""
+      },
+      "reference_fidelity": {
+        "level": "none",
+        "crops": [],
+        "reason": ""
+      }
+    },
+    {
+      "photo": "S17-06",
+      "treatment": "one-call",
+      "reference": "maxim-gamma",
+      "pair": "p05",
+      "part": "part1",
+      "treatment_side": "A",
+      "preference": "tie",
+      "treatment_fidelity": {
+        "level": "none",
+        "crops": [],
+        "reason": ""
+      },
+      "reference_fidelity": {
+        "level": "none",
+        "crops": [],
+        "reason": ""
+      }
+    },
+    {
+      "photo": "S17-07",
+      "treatment": "control-full",
+      "reference": "bread-auto",
+      "pair": "p24",
+      "part": "part2",
+      "treatment_side": "A",
+      "preference": "treatment-clear",
+      "treatment_fidelity": {
+        "level": "none",
+        "crops": [],
+        "reason": ""
+      },
+      "reference_fidelity": {
+        "level": "significant",
+        "crops": [
+          {
+            "x": 14,
+            "y": 11,
+            "w": 585,
+            "h": 556
+          }
+        ],
+        "reason": "za mocne rozjasnienie"
+      }
+    },
+    {
+      "photo": "S17-07",
+      "treatment": "control-full",
+      "reference": "bread-fixed",
+      "pair": "p21",
+      "part": "part2",
+      "treatment_side": "A",
+      "preference": "treatment-slight",
+      "treatment_fidelity": {
+        "level": "none",
+        "crops": [],
+        "reason": ""
+      },
+      "reference_fidelity": {
+        "level": "minor",
+        "crops": [],
+        "reason": ""
+      }
+    },
+    {
+      "photo": "S17-07",
+      "treatment": "maxim-gamma",
+      "reference": "control-full",
+      "pair": "p09",
+      "part": "part3",
+      "treatment_side": "A",
+      "preference": "tie",
+      "treatment_fidelity": {
+        "level": "none",
+        "crops": [],
+        "reason": ""
+      },
+      "reference_fidelity": {
+        "level": "none",
+        "crops": [],
+        "reason": ""
+      }
+    },
+    {
+      "photo": "S17-07",
+      "treatment": "one-call",
+      "reference": "maxim-gamma",
+      "pair": "p26",
+      "part": "part1",
+      "treatment_side": "A",
+      "preference": "treatment-slight",
+      "treatment_fidelity": {
+        "level": "none",
+        "crops": [],
+        "reason": ""
+      },
+      "reference_fidelity": {
+        "level": "none",
+        "crops": [],
+        "reason": ""
+      }
+    },
+    {
+      "photo": "S17-21",
+      "treatment": "control-full",
+      "reference": "bread-auto",
+      "pair": "p17",
+      "part": "part2",
+      "treatment_side": "A",
+      "preference": "treatment-clear",
+      "treatment_fidelity": {
+        "level": "none",
+        "crops": [],
+        "reason": ""
+      },
+      "reference_fidelity": {
+        "level": "severe",
+        "crops": [
+          {
+            "x": 2,
+            "y": 11,
+            "w": 1503,
+            "h": 986
+          }
+        ],
+        "reason": "za mocne rozjasnienie"
+      }
+    },
+    {
+      "photo": "S17-21",
+      "treatment": "control-full",
+      "reference": "bread-fixed",
+      "pair": "p10",
+      "part": "part2",
+      "treatment_side": "B",
+      "preference": "treatment-clear",
+      "treatment_fidelity": {
+        "level": "none",
+        "crops": [],
+        "reason": ""
+      },
+      "reference_fidelity": {
+        "level": "significant",
+        "crops": [
+          {
+            "x": 1,
+            "y": 2,
+            "w": 612,
+            "h": 567
+          }
+        ],
+        "reason": "za mocne rozjasnienie"
+      }
+    },
+    {
+      "photo": "S17-21",
+      "treatment": "maxim-gamma",
+      "reference": "control-full",
+      "pair": "p29",
+      "part": "part3",
+      "treatment_side": "A",
+      "preference": "tie",
+      "treatment_fidelity": {
+        "level": "none",
+        "crops": [],
+        "reason": ""
+      },
+      "reference_fidelity": {
+        "level": "none",
+        "crops": [],
+        "reason": ""
+      }
+    },
+    {
+      "photo": "S17-21",
+      "treatment": "one-call",
+      "reference": "maxim-gamma",
+      "pair": "p15",
+      "part": "part1",
+      "treatment_side": "B",
+      "preference": "treatment-slight",
+      "treatment_fidelity": {
+        "level": "none",
+        "crops": [],
+        "reason": ""
+      },
+      "reference_fidelity": {
+        "level": "none",
+        "crops": [],
+        "reason": ""
+      }
+    }
+  ]
+}

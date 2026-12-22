@@ -1,0 +1,599 @@
+{
+  "viewer": "compare-s20",
+  "version": 1,
+  "kind": "gate",
+  "set_id": "maxim-recipe-verify-1",
+  "set_digest": "f1b037df74427830144f385983e8f95c1593b379afbb9aab23b795fb11fcd976",
+  "rated_on": "2026-12-22",
+  "ratings": [
+    {
+      "pair_id": "p01",
+      "quality": "tie",
+      "fidelity": {
+        "A": {
+          "level": "none",
+          "crops": [],
+          "reason": ""
+        },
+        "B": {
+          "level": "none",
+          "crops": [],
+          "reason": ""
+        }
+      }
+    },
+    {
+      "pair_id": "p02",
+      "quality": "A-clear",
+      "fidelity": {
+        "A": {
+          "level": "none",
+          "crops": [],
+          "reason": ""
+        },
+        "B": {
+          "level": "significant",
+          "crops": [
+            {
+              "x": 8,
+              "y": 16,
+              "w": 1508,
+              "h": 859
+            }
+          ],
+          "reason": "za mocne rzojaśnienie"
+        }
+      }
+    },
+    {
+      "pair_id": "p03",
+      "quality": "A-slight",
+      "fidelity": {
+        "A": {
+          "level": "none",
+          "crops": [],
+          "reason": ""
+        },
+        "B": {
+          "level": "none",
+          "crops": [],
+          "reason": ""
+        }
+      }
+    },
+    {
+      "pair_id": "p04",
+      "quality": "B-clear",
+      "fidelity": {
+        "A": {
+          "level": "significant",
+          "crops": [
+            {
+              "x": 16,
+              "y": 22,
+              "w": 1497,
+              "h": 1116
+            }
+          ],
+          "reason": "za mocne rozjasnienie"
+        },
+        "B": {
+          "level": "none",
+          "crops": [],
+          "reason": ""
+        }
+      }
+    },
+    {
+      "pair_id": "p05",
+      "quality": "tie",
+      "fidelity": {
+        "A": {
+          "level": "none",
+          "crops": [],
+          "reason": ""
+        },
+        "B": {
+          "level": "none",
+          "crops": [],
+          "reason": ""
+        }
+      }
+    },
+    {
+      "pair_id": "p06",
+      "quality": "tie",
+      "fidelity": {
+        "A": {
+          "level": "none",
+          "crops": [],
+          "reason": ""
+        },
+        "B": {
+          "level": "none",
+          "crops": [],
+          "reason": ""
+        }
+      }
+    },
+    {
+      "pair_id": "p07",
+      "quality": "tie",
+      "fidelity": {
+        "A": {
+          "level": "none",
+          "crops": [],
+          "reason": ""
+        },
+        "B": {
+          "level": "none",
+          "crops": [],
+          "reason": ""
+        }
+      }
+    },
+    {
+      "pair_id": "p08",
+      "quality": "A-clear",
+      "fidelity": {
+        "A": {
+          "level": "none",
+          "crops": [],
+          "reason": ""
+        },
+        "B": {
+          "level": "significant",
+          "crops": [
+            {
+              "x": 11,
+              "y": 6,
+              "w": 1117,
+              "h": 1512
+            }
+          ],
+          "reason": "za mocne rozjasnienie"
+        }
+      }
+    },
+    {
+      "pair_id": "p09",
+      "quality": "tie",
+      "fidelity": {
+        "A": {
+          "level": "none",
+          "crops": [],
+          "reason": ""
+        },
+        "B": {
+          "level": "none",
+          "crops": [],
+          "reason": ""
+        }
+      }
+    },
+    {
+      "pair_id": "p10",
+      "quality": "B-clear",
+      "fidelity": {
+        "A": {
+          "level": "significant",
+          "crops": [
+            {
+              "x": 1,
+              "y": 2,
+              "w": 612,
+              "h": 567
+            }
+          ],
+          "reason": "za mocne rozjasnienie"
+        },
+        "B": {
+          "level": "none",
+          "crops": [],
+          "reason": ""
+        }
+      }
+    },
+    {
+      "pair_id": "p11",
+      "quality": "tie",
+      "fidelity": {
+        "A": {
+          "level": "none",
+          "crops": [],
+          "reason": ""
+        },
+        "B": {
+          "level": "none",
+          "crops": [],
+          "reason": ""
+        }
+      }
+    },
+    {
+      "pair_id": "p12",
+      "quality": "A-clear",
+      "fidelity": {
+        "A": {
+          "level": "none",
+          "crops": [],
+          "reason": ""
+        },
+        "B": {
+          "level": "significant",
+          "crops": [
+            {
+              "x": 33,
+              "y": 32,
+              "w": 1461,
+              "h": 1075
+            }
+          ],
+          "reason": "za mocne rozjasnienie"
+        }
+      }
+    },
+    {
+      "pair_id": "p13",
+      "quality": "B-clear",
+      "fidelity": {
+        "A": {
+          "level": "significant",
+          "crops": [
+            {
+              "x": 7,
+              "y": 10,
+              "w": 1512,
+              "h": 1010
+            }
+          ],
+          "reason": "za mocne rozjasnienie"
+        },
+        "B": {
+          "level": "none",
+          "crops": [],
+          "reason": ""
+        }
+      }
+    },
+    {
+      "pair_id": "p14",
+      "quality": "A-clear",
+      "fidelity": {
+        "A": {
+          "level": "none",
+          "crops": [],
+          "reason": ""
+        },
+        "B": {
+          "level": "significant",
+          "crops": [
+            {
+              "x": 13,
+              "y": 19,
+              "w": 1507,
+              "h": 1003
+            }
+          ],
+          "reason": "za mocne rozjasnienie"
+        }
+      }
+    },
+    {
+      "pair_id": "p15",
+      "quality": "B-slight",
+      "fidelity": {
+        "A": {
+          "level": "none",
+          "crops": [],
+          "reason": ""
+        },
+        "B": {
+          "level": "none",
+          "crops": [],
+          "reason": ""
+        }
+      }
+    },
+    {
+      "pair_id": "p16",
+      "quality": "B-slight",
+      "fidelity": {
+        "A": {
+          "level": "none",
+          "crops": [],
+          "reason": ""
+        },
+        "B": {
+          "level": "none",
+          "crops": [],
+          "reason": ""
+        }
+      }
+    },
+    {
+      "pair_id": "p17",
+      "quality": "A-clear",
+      "fidelity": {
+        "A": {
+          "level": "none",
+          "crops": [],
+          "reason": ""
+        },
+        "B": {
+          "level": "severe",
+          "crops": [
+            {
+              "x": 2,
+              "y": 11,
+              "w": 1503,
+              "h": 986
+            }
+          ],
+          "reason": "za mocne rozjasnienie"
+        }
+      }
+    },
+    {
+      "pair_id": "p18",
+      "quality": "tie",
+      "fidelity": {
+        "A": {
+          "level": "none",
+          "crops": [],
+          "reason": ""
+        },
+        "B": {
+          "level": "none",
+          "crops": [],
+          "reason": ""
+        }
+      }
+    },
+    {
+      "pair_id": "p19",
+      "quality": "B-slight",
+      "fidelity": {
+        "A": {
+          "level": "minor",
+          "crops": [],
+          "reason": ""
+        },
+        "B": {
+          "level": "none",
+          "crops": [],
+          "reason": ""
+        }
+      }
+    },
+    {
+      "pair_id": "p20",
+      "quality": "B-slight",
+      "fidelity": {
+        "A": {
+          "level": "none",
+          "crops": [],
+          "reason": ""
+        },
+        "B": {
+          "level": "none",
+          "crops": [],
+          "reason": ""
+        }
+      }
+    },
+    {
+      "pair_id": "p21",
+      "quality": "A-slight",
+      "fidelity": {
+        "A": {
+          "level": "none",
+          "crops": [],
+          "reason": ""
+        },
+        "B": {
+          "level": "minor",
+          "crops": [],
+          "reason": ""
+        }
+      }
+    },
+    {
+      "pair_id": "p22",
+      "quality": "A-clear",
+      "fidelity": {
+        "A": {
+          "level": "none",
+          "crops": [],
+          "reason": ""
+        },
+        "B": {
+          "level": "minor",
+          "crops": [],
+          "reason": ""
+        }
+      }
+    },
+    {
+      "pair_id": "p23",
+      "quality": "B-slight",
+      "fidelity": {
+        "A": {
+          "level": "none",
+          "crops": [],
+          "reason": ""
+        },
+        "B": {
+          "level": "none",
+          "crops": [],
+          "reason": ""
+        }
+      }
+    },
+    {
+      "pair_id": "p24",
+      "quality": "A-clear",
+      "fidelity": {
+        "A": {
+          "level": "none",
+          "crops": [],
+          "reason": ""
+        },
+        "B": {
+          "level": "significant",
+          "crops": [
+            {
+              "x": 14,
+              "y": 11,
+              "w": 585,
+              "h": 556
+            }
+          ],
+          "reason": "za mocne rozjasnienie"
+        }
+      }
+    },
+    {
+      "pair_id": "p25",
+      "quality": "B-slight",
+      "fidelity": {
+        "A": {
+          "level": "minor",
+          "crops": [],
+          "reason": ""
+        },
+        "B": {
+          "level": "none",
+          "crops": [],
+          "reason": ""
+        }
+      }
+    },
+    {
+      "pair_id": "p26",
+      "quality": "A-slight",
+      "fidelity": {
+        "A": {
+          "level": "none",
+          "crops": [],
+          "reason": ""
+        },
+        "B": {
+          "level": "none",
+          "crops": [],
+          "reason": ""
+        }
+      }
+    },
+    {
+      "pair_id": "p27",
+      "quality": "A-slight",
+      "fidelity": {
+        "A": {
+          "level": "none",
+          "crops": [],
+          "reason": ""
+        },
+        "B": {
+          "level": "none",
+          "crops": [],
+          "reason": ""
+        }
+      }
+    },
+    {
+      "pair_id": "p28",
+      "quality": "B-clear",
+      "fidelity": {
+        "A": {
+          "level": "significant",
+          "crops": [
+            {
+              "x": 46,
+              "y": 57,
+              "w": 1066,
+              "h": 1425
+            }
+          ],
+          "reason": "za mocne rozjasnienie"
+        },
+        "B": {
+          "level": "none",
+          "crops": [],
+          "reason": ""
+        }
+      }
+    },
+    {
+      "pair_id": "p29",
+      "quality": "tie",
+      "fidelity": {
+        "A": {
+          "level": "none",
+          "crops": [],
+          "reason": ""
+        },
+        "B": {
+          "level": "none",
+          "crops": [],
+          "reason": ""
+        }
+      }
+    },
+    {
+      "pair_id": "p30",
+      "quality": "B-clear",
+      "fidelity": {
+        "A": {
+          "level": "significant",
+          "crops": [
+            {
+              "x": 19,
+              "y": 42,
+              "w": 1478,
+              "h": 933
+            }
+          ],
+          "reason": "za mocne rozjasnienie"
+        },
+        "B": {
+          "level": "none",
+          "crops": [],
+          "reason": ""
+        }
+      }
+    },
+    {
+      "pair_id": "p31",
+      "quality": "tie",
+      "fidelity": {
+        "A": {
+          "level": "none",
+          "crops": [],
+          "reason": ""
+        },
+        "B": {
+          "level": "none",
+          "crops": [],
+          "reason": ""
+        }
+      }
+    },
+    {
+      "pair_id": "p32",
+      "quality": "tie",
+      "fidelity": {
+        "A": {
+          "level": "none",
+          "crops": [],
+          "reason": ""
+        },
+        "B": {
+          "level": "none",
+          "crops": [],
+          "reason": ""
+        }
+      }
+    }
+  ]
+}
