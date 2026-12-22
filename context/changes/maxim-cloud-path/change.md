@@ -16,3 +16,5 @@ Add MAXIM ("Image Denoising" on Replicate, google-research/maxim) as a Cloud AI 
 2026-12-22: owner confirmed 1.3 (`evaluations/parity.md`, branch stop) at 23480b6. Not recorded: the preflight returned "plan.md absent at HEAD" because plan.md stays in the carry.
 
 2026-12-22: owner re-confirmed 1.3 at a1bb8f6 after the planning artifacts were committed; recorded as accepted at a1bb8f6ea8d4453bde79bd59fc427630403dfcda.
+
+2026-12-22: owner decision — review F1 (`reviews/impl-review-phase-2-3723c8a.md`): Phase 2's formatting gate is scoped to `tests/jobs.rls.test.ts`, because Prettier cannot parse SQL; plan.md Phase 2 Success Criteria.

@@ -11,12 +11,15 @@
  * `fetch`, `sleep`, env, the callback URL — arrives through {@link ProviderDeps},
  * so `deno test` can drive it with fakes.
  *
- * Two providers are registered, matching the `provider` CHECK on `cloud_paths`:
- * `replicate` (Bread, async, completes through `/callback`) and `openai`
- * (GPT-Image-2.6 Sunburst, sync, change `gpt-image-26-sunburst-delivery`).
+ * Three providers are registered, matching the `provider` CHECK on `cloud_paths`:
+ * - `replicate` (Bread, async, completes through `/callback`);
+ * - `replicate-maxim` (MAXIM "Image Denoising", async, the same Replicate code
+ *   with its own version and input; change `maxim-cloud-path`);
+ * - `openai` (GPT-Image-2.6 Sunburst, sync, change `gpt-image-26-sunburst-delivery`).
  */
 import type { JobErrorCode, PhotoJob } from "@/types";
 import { BREAD_VERSION, buildBreadInput } from "../../../src/lib/services/bread.ts";
+import { buildMaximInput, MAXIM_VERSION } from "../../../src/lib/services/maxim.ts";
 import { classifyStartFailure, type StartFailureCode } from "../../../src/lib/services/replicate-webhook.ts";
 import { createPredictionWithBurstRetry, REPLICATE_PREDICTIONS_URL } from "./replicate-create.ts";
 import {
@@ -188,83 +191,119 @@ interface ReplicatePrepared {
   callbackUrl: string;
 }
 
-/** Bread on Replicate: an async provider that completes through `/callback`. */
-export const replicateProvider: CloudProvider<ReplicatePrepared> = {
+/** What distinguishes one Replicate model from another; everything else is shared. */
+export interface ReplicatePredictionSpec {
+  /** Matches `cloud_paths.provider`. */
+  id: string;
+  /** The pinned model version, sent in the create body and recorded as the job's `model_version`. */
+  version: string;
+  /** The prediction `input` for one job, from its signed source URL. */
+  buildInput(sourceUrl: string, job: PhotoJob): unknown;
+}
+
+/**
+ * A Replicate prediction provider: an async provider that completes through
+ * `/callback`. `prepare`, the create call (webhook, burst retry, bounded error
+ * detail, `ProviderStartError` classification) and `cancel` are the same for
+ * every Replicate model; only the version and the input differ.
+ */
+export function replicatePredictionProvider(spec: ReplicatePredictionSpec): CloudProvider<ReplicatePrepared> {
+  return {
+    id: spec.id,
+    mode: "async",
+
+    prepare(job, deps) {
+      const token = deps.env("REPLICATE_API_TOKEN");
+      if (!token) {
+        return Promise.reject(new Error("REPLICATE_API_TOKEN not set"));
+      }
+      const callbackUrl = deps.callbackUrl(job.id);
+      try {
+        assertHttpsCallback(callbackUrl, deps.env);
+      } catch (err) {
+        return Promise.reject(err);
+      }
+      return Promise.resolve({ token, callbackUrl });
+    },
+
+    async start(job, deps, { token, callbackUrl }) {
+      const body: Record<string, unknown> = {
+        version: spec.version,
+        input: spec.buildInput(deps.sourceUrl, job),
+      };
+      if (callbackUrl.startsWith("https://")) {
+        body.webhook = callbackUrl;
+        body.webhook_events_filter = ["completed"];
+      } else {
+        // Only reachable with the opt-in set — prepare() threw otherwise.
+        deps.warn(
+          `enhance/start: callback URL ${callbackUrl} is not HTTPS and ${ALLOW_WEBHOOKLESS_ENV} is set — ` +
+            `creating prediction without a webhook. The job will NOT complete on its own; it stalls until a ` +
+            `watchdog times it out. Set EDGE_FUNCTION_URL to a public HTTPS tunnel to receive callbacks.`,
+        );
+      }
+
+      const res = await createPredictionWithBurstRetry(token, body, {
+        timeoutMs: REPLICATE_CALL_TIMEOUT_MS,
+        fetchImpl: deps.fetch,
+        sleep: deps.sleep,
+        warn: deps.warn,
+      });
+      if (!res.ok) {
+        // The body can echo the signed source URL: it is read under a byte cap, its
+        // URL queries and tokens are redacted and only a bounded slice is kept
+        // (impl review phase 3, F2/F6 siblings).
+        const detail = await boundedErrorDetail(res);
+        // A Replicate 429 (provider rate limit, distinct from our caps) → provider_rate_limited.
+        throw new ProviderStartError(
+          `Replicate predictions.create failed (${res.status}): ${detail}`,
+          classifyStartFailure(res.status),
+        );
+      }
+      const prediction = JSON.parse(
+        new TextDecoder().decode(await readBodyCapped(res, REPLICATE_MAX_RESPONSE_BYTES, "Replicate prediction")),
+      ) as { id?: string };
+      if (!prediction.id) {
+        throw new Error("Replicate response missing prediction id");
+      }
+      return { kind: "async", predictionId: prediction.id, modelVersion: spec.version };
+    },
+
+    async cancel(predictionId, deps) {
+      const token = deps.env("REPLICATE_API_TOKEN");
+      if (!token) return "no_token";
+      const res = await deps.fetch(`${REPLICATE_PREDICTIONS_URL}/${encodeURIComponent(predictionId)}/cancel`, {
+        method: "POST",
+        headers: { Authorization: `Bearer ${token}` },
+        signal: AbortSignal.timeout(REPLICATE_CALL_TIMEOUT_MS),
+      });
+      if (!res.ok) {
+        throw new Error(`Replicate predictions.cancel failed (${res.status})`);
+      }
+      return "canceled";
+    },
+  };
+}
+
+/** Bread on Replicate. */
+export const replicateProvider = replicatePredictionProvider({
   id: "replicate",
-  mode: "async",
+  version: BREAD_VERSION,
+  // S-12: per-job Bread params ride the persisted row; null → the locked defaults.
+  buildInput: (sourceUrl, job) =>
+    buildBreadInput(sourceUrl, { gamma: job.gamma ?? undefined, strength: job.strength ?? undefined }),
+});
 
-  prepare(job, deps) {
-    const token = deps.env("REPLICATE_API_TOKEN");
-    if (!token) {
-      return Promise.reject(new Error("REPLICATE_API_TOKEN not set"));
-    }
-    const callbackUrl = deps.callbackUrl(job.id);
-    try {
-      assertHttpsCallback(callbackUrl, deps.env);
-    } catch (err) {
-      return Promise.reject(err);
-    }
-    return Promise.resolve({ token, callbackUrl });
-  },
-
-  async start(job, deps, { token, callbackUrl }) {
-    const body: Record<string, unknown> = {
-      version: BREAD_VERSION,
-      // S-12: per-job Bread params ride the persisted row; null → the locked defaults.
-      input: buildBreadInput(deps.sourceUrl, { gamma: job.gamma ?? undefined, strength: job.strength ?? undefined }),
-    };
-    if (callbackUrl.startsWith("https://")) {
-      body.webhook = callbackUrl;
-      body.webhook_events_filter = ["completed"];
-    } else {
-      // Only reachable with the opt-in set — prepare() threw otherwise.
-      deps.warn(
-        `enhance/start: callback URL ${callbackUrl} is not HTTPS and ${ALLOW_WEBHOOKLESS_ENV} is set — ` +
-          `creating prediction without a webhook. The job will NOT complete on its own; it stalls until a ` +
-          `watchdog times it out. Set EDGE_FUNCTION_URL to a public HTTPS tunnel to receive callbacks.`,
-      );
-    }
-
-    const res = await createPredictionWithBurstRetry(token, body, {
-      timeoutMs: REPLICATE_CALL_TIMEOUT_MS,
-      fetchImpl: deps.fetch,
-      sleep: deps.sleep,
-      warn: deps.warn,
-    });
-    if (!res.ok) {
-      // The body can echo the signed source URL: it is read under a byte cap, its
-      // URL queries and tokens are redacted and only a bounded slice is kept
-      // (impl review phase 3, F2/F6 siblings).
-      const detail = await boundedErrorDetail(res);
-      // A Replicate 429 (provider rate limit, distinct from our caps) → provider_rate_limited.
-      throw new ProviderStartError(
-        `Replicate predictions.create failed (${res.status}): ${detail}`,
-        classifyStartFailure(res.status),
-      );
-    }
-    const prediction = JSON.parse(
-      new TextDecoder().decode(await readBodyCapped(res, REPLICATE_MAX_RESPONSE_BYTES, "Replicate prediction")),
-    ) as { id?: string };
-    if (!prediction.id) {
-      throw new Error("Replicate response missing prediction id");
-    }
-    return { kind: "async", predictionId: prediction.id, modelVersion: BREAD_VERSION };
-  },
-
-  async cancel(predictionId, deps) {
-    const token = deps.env("REPLICATE_API_TOKEN");
-    if (!token) return "no_token";
-    const res = await deps.fetch(`${REPLICATE_PREDICTIONS_URL}/${encodeURIComponent(predictionId)}/cancel`, {
-      method: "POST",
-      headers: { Authorization: `Bearer ${token}` },
-      signal: AbortSignal.timeout(REPLICATE_CALL_TIMEOUT_MS),
-    });
-    if (!res.ok) {
-      throw new Error(`Replicate predictions.cancel failed (${res.status})`);
-    }
-    return "canceled";
-  },
-};
+/**
+ * MAXIM "Image Denoising" on Replicate (change `maxim-cloud-path`). It takes no
+ * per-job parameters: the browser applies the gamma to the result, so the
+ * job's `gamma` and `strength` are not sent.
+ */
+export const maximProvider = replicatePredictionProvider({
+  id: "replicate-maxim",
+  version: MAXIM_VERSION,
+  buildInput: (sourceUrl) => buildMaximInput(sourceUrl),
+});
 
 interface OpenAiPrepared {
   apiKey: string;
@@ -425,6 +464,7 @@ export const openaiProvider: CloudProvider<OpenAiPrepared> = {
 /** Every provider the Edge Function can run, keyed by `cloud_paths.provider`. */
 export const PROVIDERS: Readonly<Record<string, CloudProvider>> = {
   [replicateProvider.id]: replicateProvider as CloudProvider,
+  [maximProvider.id]: maximProvider as CloudProvider,
   [openaiProvider.id]: openaiProvider as CloudProvider,
 };
 
