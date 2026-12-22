@@ -14,3 +14,5 @@ Add MAXIM ("Image Denoising" on Replicate, google-research/maxim) as a Cloud AI 
 2026-12-22: owner decision — Phase 1 took the stop branch, and the owner chose a deterministic pipeline. The upload and MAXIM's Auto sampler both use a Pillow-exact Lanczos on a full-size decode read 1:1 in strips. The revised gamma rule for the re-measure is ΔLUT ≤ 2, with the highlight-guard decision unchanged. plan.md: Definitions, Critical Implementation Details, Phase 1 Overview, What We're NOT Doing, Phase 4 (new row 4.7), Performance Considerations.
 
 2026-12-22: owner confirmed 1.3 (`evaluations/parity.md`, branch stop) at 23480b6. Not recorded: the preflight returned "plan.md absent at HEAD" because plan.md stays in the carry.
+
+2026-12-22: owner re-confirmed 1.3 at a1bb8f6 after the planning artifacts were committed; recorded as accepted at a1bb8f6ea8d4453bde79bd59fc427630403dfcda.

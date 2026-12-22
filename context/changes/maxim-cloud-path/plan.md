@@ -729,7 +729,7 @@ Remove the "switched off" paragraph.
 
 #### Manual
 
-- [ ] 1.3 The owner reads `parity.md` and confirms the branch it names
+- [x] 1.3 The owner reads `parity.md` and confirms the branch it names — accepted at a1bb8f6ea8d4453bde79bd59fc427630403dfcda
 
 ### Phase 2: Database — the `maxim` path, disabled
 
