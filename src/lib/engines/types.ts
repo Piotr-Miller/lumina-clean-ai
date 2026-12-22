@@ -59,6 +59,15 @@ export interface BreadParams {
   provisional?: boolean;
 }
 
+/**
+ * Recommended/active MAXIM path parameters (change `maxim-cloud-path`). The gamma is applied in
+ * the browser to MAXIM's output; MAXIM itself takes no parameters.
+ */
+export interface MaximParams {
+  /** Gamma lift applied after the denoise (Local's range, 1.0 = no lift). */
+  gamma: number;
+}
+
 /** Output of an enhancement pass. The blob is the full-resolution result. */
 export interface EnhanceResult {
   blob: Blob;

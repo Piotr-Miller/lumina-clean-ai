@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   fitWithinPixels,
+  maximUploadSize,
   SUNBURST_REDRAW_JPEG_QUALITY,
   SUNBURST_REDRAW_MAX_PIXELS,
   sunburstUploadPlan,
@@ -176,5 +177,60 @@ describe("redraw quality", () => {
   it("uses its own 0.95, leaving the shared JPEG_QUALITY at 0.92", () => {
     expect(SUNBURST_REDRAW_JPEG_QUALITY).toBe(0.95);
     expect(JPEG_QUALITY).toBe(0.92);
+  });
+});
+
+/**
+ * The MAXIM upload size (change `maxim-cloud-path`, Definitions "MAXIM upload size"): the long
+ * edge becomes `min(1536, source long edge)`, the aspect is kept, and the short side is rounded
+ * up so the drawn aspect never exceeds the source's. Never an upscale.
+ */
+describe("maximUploadSize", () => {
+  it.each([
+    // Every row of the plan's Definitions.
+    [4032, 3024, 1536, 1152],
+    [3024, 4032, 1152, 1536],
+    [1536, 1024, 1536, 1024],
+    [1200, 800, 1200, 800],
+    [6000, 1000, 1536, 256],
+    [1, 1, 1, 1],
+  ])("%i×%i → %i×%i", (w, h, ew, eh) => {
+    expect(maximUploadSize(w, h)).toEqual({ width: ew, height: eh });
+  });
+
+  it("rounds the short side up, so the aspect never grows", () => {
+    // 3840×2221: 1536 × 2221 / 3840 = 888.4 → 889, not 888.
+    expect(maximUploadSize(3840, 2221)).toEqual({ width: 1536, height: 889 });
+    // 3072×4080: 1536 × 3072 / 4080 = 1156.52 → 1157.
+    expect(maximUploadSize(3072, 4080)).toEqual({ width: 1157, height: 1536 });
+    for (const [w, h] of [
+      [3840, 2221],
+      [3072, 4080],
+      [5145, 3431],
+      [6016, 4000],
+      [8000, 3],
+    ]) {
+      const s = maximUploadSize(w, h);
+      const aspectIn = Math.max(w, h) / Math.min(w, h);
+      const aspectOut = Math.max(s.width, s.height) / Math.min(s.width, s.height);
+      expect(aspectOut, `${String(w)}×${String(h)}`).toBeLessThanOrEqual(aspectIn);
+      expect(Math.max(s.width, s.height)).toBe(1536);
+    }
+  });
+
+  it("keeps a square square and never returns a side under 1 px", () => {
+    expect(maximUploadSize(2000, 2000)).toEqual({ width: 1536, height: 1536 });
+    expect(maximUploadSize(8000, 1)).toEqual({ width: 1536, height: 1 });
+  });
+
+  it("never upscales: a long edge of exactly 1536 or less is unchanged", () => {
+    expect(maximUploadSize(1536, 1536)).toEqual({ width: 1536, height: 1536 });
+    expect(maximUploadSize(1537, 1000)).toEqual({ width: 1536, height: 1000 });
+    expect(maximUploadSize(300, 1536)).toEqual({ width: 300, height: 1536 });
+  });
+
+  it("rejects a non-positive or non-integer size", () => {
+    expect(() => maximUploadSize(0, 10)).toThrow(RangeError);
+    expect(() => maximUploadSize(10.5, 10)).toThrow(RangeError);
   });
 });

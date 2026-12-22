@@ -1,0 +1,548 @@
+{
+  "measured_at": "2026-12-22T19:52:04.118Z",
+  "rules": {
+    "resampler": {
+      "maxMeanAbsDelta": 0.5,
+      "grainRatioMin": 0.9,
+      "grainRatioMax": 1.1
+    },
+    "gamma": {
+      "maxLutDelta": 2,
+      "sameHighlightGuard": true,
+      "highlightGuardClipRatio": 0.005
+    }
+  },
+  "verdict": {
+    "resampler": "PASS",
+    "gamma": "PASS",
+    "check_4_7": "PASS"
+  },
+  "env": {
+    "browser": "Chromium 151.0.7922.34 (Playwright 1.62.1, headless)",
+    "node": "v24.19.0",
+    "sharp": {
+      "aom": "3.13.1",
+      "archive": "3.8.2",
+      "cairo": "1.18.4",
+      "cgif": "0.5.0",
+      "exif": "0.6.25",
+      "expat": "2.7.3",
+      "ffi": "3.5.2",
+      "fontconfig": "2.17.1",
+      "freetype": "2.14.1",
+      "fribidi": "1.0.16",
+      "glib": "2.86.1",
+      "harfbuzz": "12.1.0",
+      "heif": "1.20.2",
+      "highway": "1.3.0",
+      "imagequant": "2.4.1",
+      "lcms": "2.17",
+      "mozjpeg": "0826579",
+      "pango": "1.57.0",
+      "pixman": "0.46.4",
+      "png": "1.6.50",
+      "proxy-libintl": "0.5",
+      "rsvg": "2.61.2",
+      "spng": "0.7.4",
+      "tiff": "4.7.1",
+      "vips": "8.17.3",
+      "webp": "1.6.0",
+      "xml2": "2.15.1",
+      "zlib-ng": "2.2.5",
+      "sharp": "0.34.5"
+    }
+  },
+  "provenance": {
+    "src/lib/engines/auto-params.client.ts": "805ca6bc9d0f37c23362fabb26612217f15ff66db88b1ce233832aa0b6fc3a48",
+    "src/lib/engines/auto-params.ts": "47bf30156dc28067955027e0e51e313f61b8621f6bd99bcbffc0573989462e32",
+    "src/lib/engines/image-helpers.ts": "c9f422fd3a5ae702169cc63f49e1e5f247740fe6b604103bb0585eeef948c8f1",
+    "scripts/spikes/maxim-denoise.py": "410871dfa716f6765c6f914d32d8527eef3482809b265f0e35532b7787b271e9",
+    "scripts/spikes/maxim-client-parity.ts": "a81c2cdcd7e54ed19dc0aede55259bd21f43b43d37f64d3c9a1fdf3140122deb",
+    "src/lib/engines/canvas-helpers.ts": "18d533a252682354b9dc19707ee3f6410e15e71e01ed627dfa57058702fd655e",
+    "src/lib/engines/lanczos.ts": "a0849e20dbc16b4d36df3167ee182c052e426bcd510cd49c6156178700b97ce9",
+    "src/lib/engines/redraw-bound.ts": "71661ee6f3a08c9f6dbdab84e14b1e2d8deede015c489bc753b4da1fddf55c1a"
+  },
+  "bundle_sha256": "735a7c3297c0aa18f3a27ac23e4536ff169f95fb96dd9f2eabb9611ac7cec40f",
+  "photos": [
+    {
+      "id": "S17-01",
+      "natural": [3840, 2560],
+      "size": [1536, 1024],
+      "common_sha256": "ccd091d867af927e92a4ef0d3289c88eccf0d014ffac490a43af559d231de1cb",
+      "rated_input": {
+        "path": "test-photos/private/maxim-cloud-path-spike/inputs/S17-01-1536x1024.png",
+        "sha256": "5810450274070efb42c0ecd014b63cd2598a522e8d25b64d45395e8aec2e1f51"
+      },
+      "canvas_png": {
+        "path": "test-photos/private/maxim-cloud-path-spike/parity/app/S17-01.png",
+        "sha256": "9bdcc9e5f5108a7249d3f1647cda407d599835fecac08c74f0baaee6e93fb3eb"
+      },
+      "resampler": {
+        "mean_abs_delta": 0,
+        "max_abs_delta": 0,
+        "identical_values": 4718592,
+        "total_values": 4718592,
+        "grain_rated": 1.4731,
+        "grain_canvas": 1.4731,
+        "grain_ratio": 1,
+        "pass": true
+      },
+      "gamma": {
+        "rated_gamma": 1.538559745194226,
+        "browser_gamma": 1.538559745194226,
+        "max_lut_delta": 0,
+        "rated_stats": {
+          "mean": 0.20002207948795342,
+          "p05": 0.00784313725490196,
+          "p25": 0.050980392156862744,
+          "p50": 0.1568627450980392,
+          "p75": 0.2901960784313726,
+          "p95": 0.5607843137254902,
+          "p99": 0.8627450980392157,
+          "shadowRatio": 0.5582443640029325,
+          "highlightRatio": 0.0022681451612903227,
+          "clipRatio": 0
+        },
+        "browser_stats": {
+          "mean": 0.20020435318555577,
+          "p05": 0.00784313725490196,
+          "p25": 0.050980392156862744,
+          "p50": 0.1568627450980392,
+          "p75": 0.2901960784313726,
+          "p95": 0.5568627450980392,
+          "p99": 0.8627450980392157,
+          "shadowRatio": 0.5577976081378299,
+          "highlightRatio": 0.002313966275659824,
+          "clipRatio": 0
+        },
+        "highlight_guard_rated": false,
+        "highlight_guard_browser": false,
+        "pass": true
+      },
+      "timing_ms": {
+        "sample": 1484.5,
+        "redraw": 1695.1
+      }
+    },
+    {
+      "id": "S17-02",
+      "natural": [3840, 2221],
+      "size": [1536, 888],
+      "common_sha256": "b19c789b32d7686c220330152b897f5257de2296133ed38a0659fdd8d29fc6f2",
+      "rated_input": {
+        "path": "test-photos/private/maxim-cloud-path-spike/inputs/S17-02-1536x888.png",
+        "sha256": "8a678e9766e50889f84be511f29516156797395cd1573727407ee3da1dea57cc"
+      },
+      "canvas_png": {
+        "path": "test-photos/private/maxim-cloud-path-spike/parity/app/S17-02.png",
+        "sha256": "831c1826fca46795d7af13b2936a64cf106bd2ff17df1345e5eb2ed9dff214ec"
+      },
+      "resampler": {
+        "mean_abs_delta": 0,
+        "max_abs_delta": 0,
+        "identical_values": 4091904,
+        "total_values": 4091904,
+        "grain_rated": 1.696,
+        "grain_canvas": 1.696,
+        "grain_ratio": 1,
+        "pass": true
+      },
+      "gamma": {
+        "rated_gamma": 1.0503538133075825,
+        "browser_gamma": 1.0388973069124416,
+        "max_lut_delta": 2,
+        "rated_stats": {
+          "mean": 0.3407929097525835,
+          "p05": 0.07450980392156863,
+          "p25": 0.16470588235294117,
+          "p50": 0.2823529411764706,
+          "p75": 0.5058823529411764,
+          "p95": 0.7372549019607844,
+          "p99": 0.803921568627451,
+          "shadowRatio": 0.2804779877533784,
+          "highlightRatio": 0.001029349662162162,
+          "clipRatio": 0.000019795185810810812
+        },
+        "browser_stats": {
+          "mean": 0.34089175630133833,
+          "p05": 0.07450980392156863,
+          "p25": 0.16470588235294117,
+          "p50": 0.28627450980392155,
+          "p75": 0.5058823529411764,
+          "p95": 0.7372549019607844,
+          "p99": 0.803921568627451,
+          "shadowRatio": 0.27793760557432434,
+          "highlightRatio": 0.0010161528716216217,
+          "clipRatio": 0.000013196790540540541
+        },
+        "highlight_guard_rated": false,
+        "highlight_guard_browser": false,
+        "pass": true
+      },
+      "timing_ms": {
+        "sample": 1078.6,
+        "redraw": 1657.2
+      }
+    },
+    {
+      "id": "S17-03",
+      "natural": [3840, 2560],
+      "size": [1536, 1024],
+      "common_sha256": "3fdc9647e9d04998b31350be2af94c4998212709167b60d8a70113307b552087",
+      "rated_input": {
+        "path": "test-photos/private/maxim-cloud-path-spike/inputs/S17-03-1536x1024.png",
+        "sha256": "1ac21e0cf3b63307da98000307a6b243088153361c7b58cf8cc3abd488cda525"
+      },
+      "canvas_png": {
+        "path": "test-photos/private/maxim-cloud-path-spike/parity/app/S17-03.png",
+        "sha256": "c0121b81e4c3a64533bd49c470da7ad0bbf461003bc3dbaf98a2f245b0e73f03"
+      },
+      "resampler": {
+        "mean_abs_delta": 0,
+        "max_abs_delta": 0,
+        "identical_values": 4718592,
+        "total_values": 4718592,
+        "grain_rated": 3.1337,
+        "grain_canvas": 3.1337,
+        "grain_ratio": 1,
+        "pass": true
+      },
+      "gamma": {
+        "rated_gamma": 1.2017870982944725,
+        "browser_gamma": 1.1880581320820962,
+        "max_lut_delta": 2,
+        "rated_stats": {
+          "mean": 0.27395979331982045,
+          "p05": 0.01568627450980392,
+          "p25": 0.08627450980392157,
+          "p50": 0.23529411764705882,
+          "p75": 0.403921568627451,
+          "p95": 0.6862745098039216,
+          "p99": 0.803921568627451,
+          "shadowRatio": 0.41888517228739003,
+          "highlightRatio": 0.0009507881231671554,
+          "clipRatio": 0
+        },
+        "browser_stats": {
+          "mean": 0.27418155403657074,
+          "p05": 0.01568627450980392,
+          "p25": 0.09019607843137255,
+          "p50": 0.23921568627450981,
+          "p75": 0.403921568627451,
+          "p95": 0.6823529411764706,
+          "p99": 0.8,
+          "shadowRatio": 0.41663421004398826,
+          "highlightRatio": 0.0009507881231671554,
+          "clipRatio": 0.00001718291788856305
+        },
+        "highlight_guard_rated": false,
+        "highlight_guard_browser": false,
+        "pass": true
+      },
+      "timing_ms": {
+        "sample": 1368.7,
+        "redraw": 1956.2
+      }
+    },
+    {
+      "id": "S17-04",
+      "natural": [4032, 3024],
+      "size": [1536, 1152],
+      "common_sha256": "9d5eb8cd0e2b809bf5f0de1a0bcd5faf509d1dc2349f0a671782c9d684aa5df8",
+      "rated_input": {
+        "path": "test-photos/private/maxim-cloud-path-spike/inputs/S17-04-1536x1152.png",
+        "sha256": "5a6bf87eed09cde4bb7455c67b72a4c0daf6c5238e832d775770248361fd0070"
+      },
+      "canvas_png": {
+        "path": "test-photos/private/maxim-cloud-path-spike/parity/app/S17-04.png",
+        "sha256": "86e34500fd0042114ffe6d518e3624e77490e45c07c794b0221abac9f96298e0"
+      },
+      "resampler": {
+        "mean_abs_delta": 0,
+        "max_abs_delta": 0,
+        "identical_values": 5308416,
+        "total_values": 5308416,
+        "grain_rated": 1.2238,
+        "grain_canvas": 1.2238,
+        "grain_ratio": 1,
+        "pass": true
+      },
+      "gamma": {
+        "rated_gamma": 1.1,
+        "browser_gamma": 1.1,
+        "max_lut_delta": 0,
+        "rated_stats": {
+          "mean": 0.21736924913194458,
+          "p05": 0.00392156862745098,
+          "p25": 0.023529411764705882,
+          "p50": 0.09411764705882353,
+          "p75": 0.13333333333333333,
+          "p95": 0.8823529411764706,
+          "p99": 0.9686274509803922,
+          "shadowRatio": 0.7666473388671875,
+          "highlightRatio": 0.0409393310546875,
+          "clipRatio": 0.005762736002604167
+        },
+        "browser_stats": {
+          "mean": 0.21784622092652164,
+          "p05": 0,
+          "p25": 0.023529411764705882,
+          "p50": 0.09411764705882353,
+          "p75": 0.1411764705882353,
+          "p95": 0.8784313725490196,
+          "p99": 0.9686274509803922,
+          "shadowRatio": 0.7595672607421875,
+          "highlightRatio": 0.039098103841145836,
+          "clipRatio": 0.00726318359375
+        },
+        "highlight_guard_rated": true,
+        "highlight_guard_browser": true,
+        "pass": true
+      },
+      "timing_ms": {
+        "sample": 1217.4,
+        "redraw": 1416.7
+      }
+    },
+    {
+      "id": "S17-05",
+      "natural": [3072, 4080],
+      "size": [1152, 1536],
+      "common_sha256": "1e6ee8f4b020657592c92a4cc33b507e536c715f599f30f18bab07b4107c1723",
+      "rated_input": {
+        "path": "test-photos/private/maxim-cloud-path-spike/inputs/S17-05-1152x1536.png",
+        "sha256": "bc79a14b601cfb39271de982f557bc46b9ad09e0930d8736f4ba21fed431ee30"
+      },
+      "canvas_png": {
+        "path": "test-photos/private/maxim-cloud-path-spike/parity/app/S17-05.png",
+        "sha256": "79ac1839b93148c2db183b3639507f828a15b7f60d1f2c9620079a1ee0fe5f72"
+      },
+      "resampler": {
+        "mean_abs_delta": 0,
+        "max_abs_delta": 0,
+        "identical_values": 5308416,
+        "total_values": 5308416,
+        "grain_rated": 1.2819,
+        "grain_canvas": 1.2819,
+        "grain_ratio": 1,
+        "pass": true
+      },
+      "gamma": {
+        "rated_gamma": 1.6735452937995066,
+        "browser_gamma": 1.64946872266011,
+        "max_lut_delta": 2,
+        "rated_stats": {
+          "mean": 0.20154071262572393,
+          "p05": 0.00392156862745098,
+          "p25": 0.050980392156862744,
+          "p50": 0.13333333333333333,
+          "p75": 0.25882352941176473,
+          "p95": 0.6941176470588235,
+          "p99": 0.8901960784313725,
+          "shadowRatio": 0.6093041612694301,
+          "highlightRatio": 0.008419689119170985,
+          "clipRatio": 0.0014572538860103627
+        },
+        "browser_stats": {
+          "mean": 0.20210643033119982,
+          "p05": 0.00784313725490196,
+          "p25": 0.050980392156862744,
+          "p50": 0.13725490196078433,
+          "p75": 0.2627450980392157,
+          "p95": 0.6980392156862745,
+          "p99": 0.8745098039215686,
+          "shadowRatio": 0.6076192114637305,
+          "highlightRatio": 0.005990932642487046,
+          "clipRatio": 0.0009411431347150259
+        },
+        "highlight_guard_rated": false,
+        "highlight_guard_browser": false,
+        "pass": true
+      },
+      "timing_ms": {
+        "sample": 842.4,
+        "redraw": 777.9
+      }
+    },
+    {
+      "id": "S17-06",
+      "natural": [4284, 5712],
+      "size": [1152, 1536],
+      "common_sha256": "b253caa1bcfd05979f5dc01a5e45208578f778e399673070cfa2d6671ea36377",
+      "rated_input": {
+        "path": "test-photos/private/maxim-cloud-path-spike/inputs/S17-06-1152x1536.png",
+        "sha256": "116a18b926ed04b3d6ad6736a46f1357fa2fb60c357189c8ccc37f438b0ed046"
+      },
+      "canvas_png": {
+        "path": "test-photos/private/maxim-cloud-path-spike/parity/app/S17-06.png",
+        "sha256": "12d4125d696f235a75d372f93452ab464532bb6d59f34f437a12ce5d123ee10f"
+      },
+      "resampler": {
+        "mean_abs_delta": 0,
+        "max_abs_delta": 0,
+        "identical_values": 5308416,
+        "total_values": 5308416,
+        "grain_rated": 2.2347,
+        "grain_canvas": 2.2347,
+        "grain_ratio": 1,
+        "pass": true
+      },
+      "gamma": {
+        "rated_gamma": 1,
+        "browser_gamma": 1,
+        "max_lut_delta": 0,
+        "rated_stats": {
+          "mean": 0.3729509341171362,
+          "p05": 0.13725490196078433,
+          "p25": 0.24313725490196078,
+          "p50": 0.33725490196078434,
+          "p75": 0.4980392156862745,
+          "p95": 0.6862745098039216,
+          "p99": 0.8313725490196079,
+          "shadowRatio": 0.12093607584635417,
+          "highlightRatio": 0.0025126139322916665,
+          "clipRatio": 0.00014241536458333334
+        },
+        "browser_stats": {
+          "mean": 0.37299296061197923,
+          "p05": 0.1411764705882353,
+          "p25": 0.24313725490196078,
+          "p50": 0.33725490196078434,
+          "p75": 0.4980392156862745,
+          "p95": 0.6862745098039216,
+          "p99": 0.8235294117647058,
+          "shadowRatio": 0.11725870768229167,
+          "highlightRatio": 0.002105712890625,
+          "clipRatio": 0.00020345052083333334
+        },
+        "highlight_guard_rated": false,
+        "highlight_guard_browser": false,
+        "pass": true
+      },
+      "timing_ms": {
+        "sample": 1400.6,
+        "redraw": 1670.5
+      }
+    },
+    {
+      "id": "S17-07",
+      "natural": [5145, 3431],
+      "size": [1536, 1024],
+      "common_sha256": "6902afd19336247a348bf14f115b441a46dff8005586b841f6bb1943d42fd538",
+      "rated_input": {
+        "path": "test-photos/private/maxim-cloud-path-spike/inputs/S17-07-1536x1024.png",
+        "sha256": "8c1249d3769969b021fd067499c6a86f79cb69cb73fd2583966ccf084ef9538c"
+      },
+      "canvas_png": {
+        "path": "test-photos/private/maxim-cloud-path-spike/parity/app/S17-07.png",
+        "sha256": "995c3627bf3f602519e8813a6292ac1c577c23c98e26f1dbf583694a031ff549"
+      },
+      "resampler": {
+        "mean_abs_delta": 0,
+        "max_abs_delta": 0,
+        "identical_values": 4718592,
+        "total_values": 4718592,
+        "grain_rated": 0.8714,
+        "grain_canvas": 0.8714,
+        "grain_ratio": 1,
+        "pass": true
+      },
+      "gamma": {
+        "rated_gamma": 1.8,
+        "browser_gamma": 1.8,
+        "max_lut_delta": 0,
+        "rated_stats": {
+          "mean": 0.09595415283048696,
+          "p05": 0,
+          "p25": 0.00784313725490196,
+          "p50": 0.03529411764705882,
+          "p75": 0.0784313725490196,
+          "p95": 0.5176470588235295,
+          "p99": 0.9098039215686274,
+          "shadowRatio": 0.8625137463343109,
+          "highlightRatio": 0.010624770894428152,
+          "clipRatio": 0.003562591642228739
+        },
+        "browser_stats": {
+          "mean": 0.0955178639454315,
+          "p05": 0,
+          "p25": 0.00784313725490196,
+          "p50": 0.03529411764705882,
+          "p75": 0.07450980392156863,
+          "p95": 0.5176470588235295,
+          "p99": 0.9137254901960784,
+          "shadowRatio": 0.8627313966275659,
+          "highlightRatio": 0.010916880498533725,
+          "clipRatio": 0.0038661565249266863
+        },
+        "highlight_guard_rated": false,
+        "highlight_guard_browser": false,
+        "pass": true
+      },
+      "timing_ms": {
+        "sample": 1239.7,
+        "redraw": 901.8
+      }
+    },
+    {
+      "id": "S17-21",
+      "natural": [6016, 4000],
+      "size": [1528, 1016],
+      "common_sha256": "2169a2b9a6e02e95ac23d909e64743b60594d71bb45bfd88b2563e1464b6c730",
+      "rated_input": {
+        "path": "test-photos/private/maxim-cloud-path-spike/inputs/S17-21-1528x1016.png",
+        "sha256": "f25651aba271fc837153dae2643bca01271264710cc0fc158058f41b46ae7b46"
+      },
+      "canvas_png": {
+        "path": "test-photos/private/maxim-cloud-path-spike/parity/app/S17-21.png",
+        "sha256": "65657049e537719c5c204fc222651a53c4e5f81649ac2f3bd1585a9fb879ff17"
+      },
+      "resampler": {
+        "mean_abs_delta": 0,
+        "max_abs_delta": 0,
+        "identical_values": 4657344,
+        "total_values": 4657344,
+        "grain_rated": 1.3697,
+        "grain_canvas": 1.3697,
+        "grain_ratio": 1,
+        "pass": true
+      },
+      "gamma": {
+        "rated_gamma": 1.7240243128472155,
+        "browser_gamma": 1.7240243128472155,
+        "max_lut_delta": 0,
+        "rated_stats": {
+          "mean": 0.10436227202277981,
+          "p05": 0.00392156862745098,
+          "p25": 0.043137254901960784,
+          "p50": 0.09803921568627451,
+          "p75": 0.15294117647058825,
+          "p95": 0.21568627450980393,
+          "p99": 0.37254901960784315,
+          "shadowRatio": 0.8513671875,
+          "highlightRatio": 0.0006663602941176471,
+          "clipRatio": 0.0002068014705882353
+        },
+        "browser_stats": {
+          "mean": 0.10444289756343718,
+          "p05": 0.00392156862745098,
+          "p25": 0.043137254901960784,
+          "p50": 0.09803921568627451,
+          "p75": 0.15294117647058825,
+          "p95": 0.21568627450980393,
+          "p99": 0.3764705882352941,
+          "shadowRatio": 0.8518439797794117,
+          "highlightRatio": 0.0006548713235294117,
+          "clipRatio": 0.00023552389705882353
+        },
+        "highlight_guard_rated": false,
+        "highlight_guard_browser": false,
+        "pass": true
+      },
+      "timing_ms": {
+        "sample": 1278,
+        "redraw": 1141.9
+      }
+    }
+  ]
+}

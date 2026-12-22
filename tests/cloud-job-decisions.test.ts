@@ -301,9 +301,16 @@ describe("isCloudUnavailable", () => {
     expect(CLOUD_UNAVAILABLE_MESSAGE).toBe(STRINGS.uploadErrors.route.cloud_paused);
   });
 
-  it("any active path is available", () => {
-    expect(isCloudUnavailable({ id: "bread" })).toBe(false);
-    expect(isCloudUnavailable({ id: "sunburst" })).toBe(false);
+  it("an active path with a known provider is available", () => {
+    expect(isCloudUnavailable({ provider: "replicate" })).toBe(false);
+    expect(isCloudUnavailable({ provider: "openai" })).toBe(false);
+    expect(isCloudUnavailable({ provider: "replicate-maxim" })).toBe(false);
+  });
+
+  it("an active path with a provider this page does not know is unavailable (change maxim-cloud-path)", () => {
+    for (const provider of ["replicate_maxim", "Replicate-MAXIM", "stability", "", "toString", "__proto__"]) {
+      expect(isCloudUnavailable({ provider }), provider).toBe(true);
+    }
   });
 });
 

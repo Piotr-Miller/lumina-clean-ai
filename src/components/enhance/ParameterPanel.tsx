@@ -1,6 +1,6 @@
 import { RotateCcw, Sparkles } from "lucide-react";
 import { STRINGS } from "@/lib/enhance-strings";
-import type { BreadParams, EngineId, LocalParams } from "@/lib/engines/types";
+import type { EngineId } from "@/lib/engines/types";
 import { Button } from "@/components/ui/button";
 import { Slider } from "@/components/ui/slider";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
@@ -9,6 +9,7 @@ import {
   clampParamValue,
   formatParamValue,
   isBreadParams,
+  type PanelParams,
   type ParamKey,
   type ParamRange,
 } from "./param-panel-helpers";
@@ -16,8 +17,8 @@ import {
 interface ParameterPanelProps {
   /** Active engine — selects which parameter set is shown. */
   engine: EngineId;
-  /** Current values for the active engine. */
-  params: LocalParams | BreadParams;
+  /** Current values for the active engine (on Cloud: Bread's, or MAXIM's gamma only). */
+  params: PanelParams;
   /** Per-key ranges for the active engine (a slice of `PARAM_RANGES`). */
   ranges: Record<string, ParamRange>;
   /** Auto-mode controls. */

@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { STRINGS } from "@/lib/enhance-strings";
-import { prepareSunburstUpload, submitCloudJob } from "@/lib/services/cloud-upload.client";
+import { prepareMaximUpload, prepareSunburstUpload, submitCloudJob } from "@/lib/services/cloud-upload.client";
 import { UploadRefusedError } from "@/lib/engines/redraw-bound";
 import { exifApp1, jfifApp0, jpegBytes, orientedJpegBytes, tiff, type Bytes } from "./helpers/jpeg-bytes";
 
@@ -9,7 +9,8 @@ const redrawUprightJpeg = vi.hoisted(() => vi.fn<(file: File) => Promise<File>>(
 const redrawToSrgbJpeg = vi.hoisted(() =>
   vi.fn<(file: File, opts: { maxPixels: number; quality: number }) => Promise<File>>(),
 );
-vi.mock("@/lib/engines/canvas-helpers", () => ({ redrawUprightJpeg, redrawToSrgbJpeg }));
+const redrawToMaximPng = vi.hoisted(() => vi.fn<(file: File) => Promise<File>>());
+vi.mock("@/lib/engines/canvas-helpers", () => ({ redrawUprightJpeg, redrawToSrgbJpeg, redrawToMaximPng }));
 
 const ENDPOINT = "/api/enhance/cloud/create-job";
 
@@ -48,6 +49,7 @@ function putInit(fetchMock: ReturnType<typeof vi.fn>): RequestInit {
 beforeEach(() => {
   redrawUprightJpeg.mockReset();
   redrawToSrgbJpeg.mockReset();
+  redrawToMaximPng.mockReset();
 });
 
 afterEach(() => {
@@ -425,6 +427,47 @@ describe("the Sunburst path (change gpt-image-26-sunburst-delivery)", () => {
     vi.spyOn(console, "warn").mockImplementation(() => undefined);
     const prepare = vi.fn().mockRejectedValue(new Error("Canvas could not encode the image."));
     await expect(submitCloudJob(jpeg(), { pathId: "sunburst", prepare })).rejects.toThrow(
+      STRINGS.uploadErrors.prepareFailed,
+    );
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+});
+
+describe("the MAXIM path (change maxim-cloud-path)", () => {
+  it("redraws every photo, PUTs the PNG, and sends no gamma or strength", async () => {
+    const fetchMock = okFetch("job-m");
+    const redrawn = new File([new Uint8Array([9, 9, 9])], "night.png", { type: "image/png" });
+    redrawToMaximPng.mockResolvedValue(redrawn);
+    const original = jpeg();
+
+    await expect(submitCloudJob(original, { pathId: "maxim", prepare: prepareMaximUpload })).resolves.toEqual({
+      jobId: "job-m",
+    });
+
+    expect(redrawToMaximPng).toHaveBeenCalledWith(original);
+    const [, postInit] = fetchMock.mock.calls[0] as [string, RequestInit];
+    const body = JSON.parse(postInit.body as string) as Record<string, unknown>;
+    expect(body).toEqual({ fileExtension: "png", mimeType: "image/png", pathId: "maxim" });
+    expect(body).not.toHaveProperty("gamma");
+    expect(body).not.toHaveProperty("strength");
+    expect(putInit(fetchMock).body).toBe(redrawn);
+    expect((putInit(fetchMock).headers as Record<string, string>)["Content-Type"]).toBe("image/png");
+  });
+
+  it("redraws a PNG too, never sending the original bytes", async () => {
+    okFetch();
+    const redrawn = new File([new Uint8Array([8, 8])], "shot.png", { type: "image/png" });
+    redrawToMaximPng.mockResolvedValue(redrawn);
+    const original = png();
+    await expect(prepareMaximUpload(original)).resolves.toBe(redrawn);
+    expect(redrawToMaximPng).toHaveBeenCalledWith(original);
+  });
+
+  it("a redraw failure stops before create-job with the preparation copy, so no cap slot is spent", async () => {
+    const fetchMock = okFetch();
+    vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    redrawToMaximPng.mockRejectedValue(new Error("Canvas 2D context unavailable."));
+    await expect(submitCloudJob(jpeg(), { pathId: "maxim", prepare: prepareMaximUpload })).rejects.toThrow(
       STRINGS.uploadErrors.prepareFailed,
     );
     expect(fetchMock).not.toHaveBeenCalled();

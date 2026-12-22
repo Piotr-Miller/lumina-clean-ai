@@ -16,7 +16,7 @@ import { readFileSync, readdirSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { computeLumaStats, PARAM_RANGES, recommendParams } from "@/lib/engines/auto-params";
+import { computeLumaStats, PARAM_RANGES, recommendMaximGamma, recommendParams } from "@/lib/engines/auto-params";
 import type { LumaStats } from "@/lib/engines/types";
 
 const EPS = 1e-9;
@@ -211,5 +211,31 @@ describe("recommendParams — oracle (committed fixtures)", () => {
     for (const f of hot) {
       expect(recommendParams(f.stats, "local").gamma).toBeLessThanOrEqual(1.5);
     }
+  });
+});
+
+/**
+ * MAXIM's Auto (change `maxim-cloud-path`, Definitions "Auto gamma (MAXIM)"): Local's gamma
+ * range and Local Auto's gamma rule, unchanged. Only the sampler feeding it differs.
+ */
+describe("MAXIM Auto gamma", () => {
+  it("has exactly Local's gamma range", () => {
+    expect(PARAM_RANGES.maxim.gamma).toEqual(PARAM_RANGES.local.gamma);
+    expect(PARAM_RANGES.maxim.gamma).toEqual({ min: 1.0, max: 1.8, step: 0.05, default: 1.5 });
+  });
+
+  it("equals Local Auto's gamma on every committed fixture and across a p50 sweep", () => {
+    const sweep = [0.01, 0.03, 0.06, 0.1, 0.15, 0.2, 0.3, 0.45, 0.6, 0.9].map((p50) =>
+      statsWith({ p50, p95: 0.5, clipRatio: 0, shadowRatio: 0.5 }),
+    );
+    const guarded = [statsWith({ p50: 0.05, clipRatio: 0.00726 }), statsWith({ p50: 0.05, p95: 0.9 })];
+    for (const stats of [...fixtures.map((f) => f.stats), ...sweep, ...guarded]) {
+      expect(recommendMaximGamma(stats)).toBe(recommendParams(stats, "local").gamma);
+    }
+  });
+
+  it("keeps the highlight guard: clipRatio > 0.005 caps it at 1.1", () => {
+    expect(recommendMaximGamma(statsWith({ p50: 0.02, clipRatio: 0.00726 }))).toBeLessThanOrEqual(1.1 + EPS);
+    expect(recommendMaximGamma(statsWith({ p50: 0.02, clipRatio: 0.005 }))).toBe(1.8);
   });
 });

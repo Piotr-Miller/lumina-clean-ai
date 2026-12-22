@@ -1,5 +1,6 @@
 import { STRINGS } from "@/lib/enhance-strings";
-import type { JobErrorCode, PhotoJob, PhotoJobStatus } from "@/types";
+import { cloudPathMode } from "@/lib/cloud-path-mode";
+import type { ActiveCloudPath, JobErrorCode, PhotoJob, PhotoJobStatus } from "@/types";
 
 /** Coarse render phase the workspace gates on (derived from the live job state). */
 export type CloudJobPhase = "idle" | "processing" | "succeeded" | "failed";
@@ -183,10 +184,12 @@ export function deriveDisplayError(input: CloudDisplayErrorInput): string | null
 
 /**
  * Whether Cloud AI is unavailable on this page: no path was active and enabled
- * when the page rendered, or the server could not read it. The workspace then
- * shows {@link CLOUD_UNAVAILABLE_MESSAGE} in Cloud's Process area and never
- * calls create-job (change `gpt-image-26-sunburst-delivery`, Definitions).
+ * when the page rendered, the server could not read it, or the active path's
+ * provider is one this page has no mode for (change `maxim-cloud-path`). The
+ * workspace then shows {@link CLOUD_UNAVAILABLE_MESSAGE} in Cloud's Process area
+ * and never calls create-job (change `gpt-image-26-sunburst-delivery`,
+ * Definitions), so an unknown provider never gets Bread's raw-bytes upload.
  */
-export function isCloudUnavailable(activeCloudPath: { id: string } | null): activeCloudPath is null {
-  return activeCloudPath === null;
+export function isCloudUnavailable(activeCloudPath: Pick<ActiveCloudPath, "provider"> | null): boolean {
+  return cloudPathMode(activeCloudPath) === "unavailable";
 }

@@ -15,15 +15,25 @@
  */
 import type { BreadParams, LocalParams, LumaStats } from "./types";
 
+/** Local's gamma range, shared with MAXIM's (change `maxim-cloud-path`): one object, so they cannot drift. */
+const LOCAL_GAMMA_RANGE = { min: 1.0, max: 1.8, step: 0.05, default: 1.5 } as const;
+
 /** Per-engine, per-parameter slider/validator bounds + Auto-less default. */
 export const PARAM_RANGES = {
   local: {
-    gamma: { min: 1.0, max: 1.8, step: 0.05, default: 1.5 },
+    gamma: LOCAL_GAMMA_RANGE,
     blur: { min: 0.0, max: 2.0, step: 0.1, default: 1.2 },
   },
   cloud: {
     gamma: { min: 1.0, max: 1.5, step: 0.05, default: 1.2 },
     strength: { min: 0.0, max: 0.2, step: 0.05, default: 0.2 },
+  },
+  /**
+   * The MAXIM path (change `maxim-cloud-path`): one gamma slider with exactly Local's range. The
+   * gamma is applied in the browser to MAXIM's output, never sent to create-job.
+   */
+  maxim: {
+    gamma: LOCAL_GAMMA_RANGE,
   },
 } as const;
 
@@ -157,4 +167,14 @@ export function recommendParams(stats: LumaStats, engine: "local" | "cloud"): Lo
     gamma = Math.min(gamma, 1.1);
   }
   return { gamma, strength, provisional: true };
+}
+
+/**
+ * MAXIM's Auto gamma (change `maxim-cloud-path`, Definitions "Auto gamma (MAXIM)"): Local Auto's
+ * gamma rule, unchanged. The workspace feeds it `sampleMaximLuma` stats — a ≤ 512 px Pillow-exact
+ * Lanczos downscale of the full-size decode — not canvas `sampleImageLuma` stats, so on one photo
+ * it can differ from Local's Auto by one p50 level (owner decision 2026-12-22).
+ */
+export function recommendMaximGamma(stats: LumaStats): number {
+  return recommendParams(stats, "local").gamma;
 }
