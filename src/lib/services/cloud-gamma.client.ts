@@ -138,8 +138,9 @@ export interface GammaPipeline {
  * - The first render of a raw result starts at once with the gamma the slider shows now, so a
  *   move made before the result arrived is never published late (F1). Later moves of the same
  *   result wait `debounceMs`, and only the last of several renders.
- * - Latest wins: a render that finishes after a newer one began, or after a discard, is dropped
- *   before its URL is minted.
+ * - Latest wins: a render that finishes after a newer request, or after a discard, is dropped
+ *   before its URL is minted, even while the newer one still waits out the debounce (F5). The
+ *   shown image stays until the newest render lands.
  * - Every published image gets its own object URL, the fallback PNG included, so the preview
  *   never goes back to the signed storage URL (F2). The previous URL is revoked when the next is
  *   published, and the shown one on discard or dispose.
@@ -190,6 +191,9 @@ export function createGammaPipeline(deps: GammaPipelineDeps): GammaPipeline {
   return {
     request: (raw, gamma) => {
       cancelPending?.();
+      // A render in flight is for an older setting now: drop it at once, while the shown image
+      // stays until the newest render lands (Phase 5 re-review F5).
+      gate.cancel();
       const delay = startedFor === raw.blob ? deps.debounceMs : 0;
       cancelPending = deps.schedule(() => {
         start(raw, gamma);

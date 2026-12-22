@@ -221,6 +221,28 @@ describe("createGammaPipeline", () => {
     expect(h.published.filter((p) => p !== null).map((p) => p.forGamma)).toEqual([1.7]);
   });
 
+  it("drops a render in flight as soon as the slider moves again, keeping the shown image (F5)", async () => {
+    const h = harness({ deferred: true });
+    const raw = result();
+    const ignored: GammaOutcome = { blob: raw.blob, processed: true, fallbackReason: null };
+    h.pipeline.request(raw, 1.0);
+    await h.runTimers();
+    h.pending[0](ignored);
+    await flushPromises();
+    h.pipeline.request(raw, 1.2);
+    await h.runTimers();
+    h.pipeline.request(raw, 1.8);
+    // The 1.2 render finishes while 1.8 waits out the debounce: it must never show or download.
+    h.pending[1](ignored);
+    await flushPromises();
+    expect(h.published.map((p) => p?.forGamma)).toEqual([1.0]);
+    await h.runTimers();
+    h.pending[2](ignored);
+    await flushPromises();
+    expect(h.published.map((p) => p?.forGamma)).toEqual([1.0, 1.8]);
+    expect(h.minted).toHaveLength(2);
+  });
+
   it("shows a fallback from the cached raw PNG through its own object URL, never the signed URL (F2)", async () => {
     const h = harness({ fail: true });
     const raw = result();
