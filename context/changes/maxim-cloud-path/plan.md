@@ -217,7 +217,7 @@ on conflict (id) do nothing;
 
 - The migration applies on a clean local database: `npx supabase db reset` — not run: writes
 - The integration suite passes, including the new cases: `npx vitest run tests/jobs.rls.test.ts` — not run: needs the local Supabase stack after `db reset` (writes)
-- Formatting holds: `npx prettier --check supabase/migrations/20261222120000_maxim_path.sql tests/jobs.rls.test.ts` — not run: needs Phase 2 output
+- Formatting holds: `npx prettier --check tests/jobs.rls.test.ts` — not run: needs Phase 2 output (owner decision 2026-12-22, review F1: Prettier has no SQL parser and the repo has no SQL formatter, so the migration is checked by 2.1 alone)
 
 #### Manual Verification:
 
@@ -735,22 +735,22 @@ Remove the "switched off" paragraph.
 
 #### Automated
 
-- [x] 2.1 The migration applies on a clean local database
-- [x] 2.2 The integration suite passes, including the new cases
-- [x] 2.3 Formatting holds
+- [x] 2.1 The migration applies on a clean local database — 3723c8a
+- [x] 2.2 The integration suite passes, including the new cases — 3723c8a
+- [x] 2.3 Formatting holds — 3723c8a
 
 #### Manual
 
-- [ ] 2.4 After `db reset`, `/admin/cloud` lists `maxim` as disabled, with provider `replicate-maxim`, and Bread is still active
+- [x] 2.4 After `db reset`, `/admin/cloud` lists `maxim` as disabled, with provider `replicate-maxim`, and Bread is still active — accepted at 3723c8a1043ad2b67aff28541200b3707ddcdcc9
 
 ### Phase 3: Edge — the `replicate-maxim` provider
 
 #### Automated
 
-- [ ] 3.1 Deno type check passes
-- [ ] 3.2 Deno tests pass, including the new cases
-- [ ] 3.3 The app's type check passes with the shared module
-- [ ] 3.4 The unit suite passes
+- [x] 3.1 Deno type check passes
+- [x] 3.2 Deno tests pass, including the new cases
+- [x] 3.3 The app's type check passes with the shared module
+- [x] 3.4 The unit suite passes
 
 #### Manual
 

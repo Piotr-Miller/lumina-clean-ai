@@ -13,19 +13,24 @@
  * A fake `jobs` row stands in for the database; providers are fakes, except
  * where the real `replicateProvider` is driven through an injected `fetch`.
  */
-import { assert, assertEquals } from "jsr:@std/assert@^1.0.8";
+import { assert, assertEquals, assertStrictEquals } from "jsr:@std/assert@^1.0.8";
 import type { MarkJobFailedCommand, PhotoJob, RecordJobPredictionCommand } from "@/types";
-import { BREAD_VERSION } from "../../../src/lib/services/bread.ts";
+import { BREAD_GAMMA, BREAD_STRENGTH, BREAD_VERSION } from "../../../src/lib/services/bread.ts";
+import { MAXIM_VERSION } from "../../../src/lib/services/maxim.ts";
 import type { CompletionInput } from "./complete.ts";
 import { BILLING_LIMIT_ALERT, MAX_B64_JSON_CHARS, MAX_RESPONSE_BYTES } from "./openai-images.ts";
 import { jpegHeader, PLAN_BILLING_LIMIT_CODES, pngB64 } from "./openai-test-images.ts";
 import {
   type CloudProvider,
+  maximProvider,
   openaiProvider,
   type ProviderDeps,
   type ProviderStartDeps,
+  PROVIDERS,
   replicateProvider,
+  resolveProvider,
 } from "./providers.ts";
+import { REPLICATE_PREDICTIONS_URL } from "./replicate-create.ts";
 import { LOOKUP_TIMEOUT_MS, runStart, type StartCoreDeps } from "./start-core.ts";
 
 const JOB_ID = "job-1";
@@ -85,7 +90,13 @@ function fakeProvider(
 }
 
 function harness(
-  opts: { provider?: string; registry?: Record<string, CloudProvider>; status?: PhotoJob["status"] } = {},
+  opts: {
+    provider?: string;
+    registry?: Record<string, CloudProvider>;
+    status?: PhotoJob["status"];
+    /** Fields of the job row that differ from `makeJob`, on both the read and the claimed row. */
+    job?: Partial<PhotoJob>;
+  } = {},
 ) {
   const row = { status: opts.status ?? ("queued" as PhotoJob["status"]), sourceDeleted: false, marker: false };
   const calls = {
@@ -119,7 +130,7 @@ function harness(
   const deps: StartCoreDeps = {
     readJob: () => {
       calls.reads++;
-      return Promise.resolve({ job: makeJob(row.status), provider: opts.provider ?? "fake-async" });
+      return Promise.resolve({ job: { ...makeJob(row.status), ...opts.job }, provider: opts.provider ?? "fake-async" });
     },
     timeoutSignal: (ms) => {
       calls.timeouts.push(ms);
@@ -144,7 +155,7 @@ function harness(
       if (row.status !== "queued") return Promise.resolve(null);
       row.status = "processing";
       row.marker = true;
-      return Promise.resolve(makeJob("processing"));
+      return Promise.resolve({ ...makeJob("processing"), ...opts.job });
     },
     recordPrediction: (cmd) => {
       calls.recorded.push(cmd);
@@ -175,20 +186,27 @@ function harness(
   return { deps, row, calls, controller, providerDeps };
 }
 
-/** A fetch stub for the real Replicate provider. */
+/** A fetch stub for the real Replicate providers. `bodies` holds each JSON request body, parsed. */
 function replicateFetch(...responses: (() => Response)[]) {
   const urls: string[] = [];
+  const inits: (RequestInit | undefined)[] = [];
+  const bodies: unknown[] = [];
   let i = 0;
-  const fetchImpl = ((url: string | URL | Request) => {
+  const fetchImpl = ((url: string | URL | Request, init?: RequestInit) => {
     urls.push(String(url));
+    inits.push(init);
+    if (typeof init?.body === "string") bodies.push(JSON.parse(init.body));
     return Promise.resolve(responses[Math.min(i++, responses.length - 1)]());
   }) as typeof fetch;
-  return { fetchImpl, urls };
+  return { fetchImpl, urls, inits, bodies };
 }
 
-/** `token: null` = no REPLICATE_API_TOKEN configured. */
+/** `token: null` = no REPLICATE_API_TOKEN configured. Registers both Replicate providers. */
 function withReplicate(h: ReturnType<typeof harness>, fetchImpl: typeof fetch, token: string | null = "r8-token") {
-  h.deps.registry = { replicate: replicateProvider as CloudProvider };
+  h.deps.registry = {
+    replicate: replicateProvider as CloudProvider,
+    "replicate-maxim": maximProvider as CloudProvider,
+  };
   h.deps.providerDeps.fetch = fetchImpl;
   h.deps.providerDeps.env = (name) => (name === "REPLICATE_API_TOKEN" ? (token ?? undefined) : undefined);
 }
@@ -333,6 +351,92 @@ Deno.test("a non-HTTPS callback fails in prepare unless the local opt-in is set"
   assertEquals(res.status, 500);
   assertEquals(h.calls.claims, 0);
   assertEquals(h.calls.failed[0].fromStatus, "queued");
+});
+
+// --- MAXIM on Replicate (change `maxim-cloud-path`) ------------------------
+
+const SIGNED_SOURCE = "https://signed.example/source.jpg";
+const CALLBACK = `https://fn.example/callback?jobId=${JOB_ID}`;
+
+Deno.test("the registry resolves replicate-maxim to the async MAXIM provider, and replicate stays Bread", () => {
+  const maxim = resolveProvider(PROVIDERS, "replicate-maxim");
+  assertStrictEquals(maxim, maximProvider as CloudProvider);
+  assertEquals(maxim?.mode, "async");
+  assertStrictEquals(resolveProvider(PROVIDERS, "replicate"), replicateProvider as CloudProvider);
+});
+
+Deno.test("a MAXIM start sends exactly the rated body, no gamma or strength, and records MAXIM's version", async () => {
+  // The row carries Bread-style params; MAXIM must not send them (the browser applies the gamma).
+  const h = harness({ provider: "replicate-maxim", job: { path_id: "maxim", gamma: 1.35, strength: 0.1 } });
+  const f = replicateFetch(() => new Response(JSON.stringify({ id: "pred-m1" }), { status: 201 }));
+  withReplicate(h, f.fetchImpl);
+  const res = await runStart(JOB_ID, h.deps);
+  assertEquals(res.status, 200);
+  assertEquals(f.urls, [REPLICATE_PREDICTIONS_URL]);
+  assertEquals(f.bodies, [
+    {
+      version: MAXIM_VERSION,
+      input: { model: "Image Denoising", image: SIGNED_SOURCE },
+      webhook: CALLBACK,
+      webhook_events_filter: ["completed"],
+    },
+  ]);
+  assertEquals(h.calls.recorded, [{ jobId: JOB_ID, replicatePredictionId: "pred-m1", modelVersion: MAXIM_VERSION }]);
+  assertEquals(h.calls.failed, []);
+  assert(h.row.marker);
+});
+
+Deno.test("Bread's create body is unchanged by the factory: per-job params, then the locked defaults", async () => {
+  const withParams = harness({ provider: "replicate", job: { gamma: 1.35, strength: 0.1 } });
+  const f1 = replicateFetch(() => new Response(JSON.stringify({ id: "pred-b1" }), { status: 201 }));
+  withReplicate(withParams, f1.fetchImpl);
+  assertEquals((await runStart(JOB_ID, withParams.deps)).status, 200);
+
+  const defaults = harness({ provider: "replicate" });
+  const f2 = replicateFetch(() => new Response(JSON.stringify({ id: "pred-b2" }), { status: 201 }));
+  withReplicate(defaults, f2.fetchImpl);
+  assertEquals((await runStart(JOB_ID, defaults.deps)).status, 200);
+
+  const bread = (gamma: number, strength: number) => ({
+    version: BREAD_VERSION,
+    input: { image: SIGNED_SOURCE, gamma, strength },
+    webhook: CALLBACK,
+    webhook_events_filter: ["completed"],
+  });
+  assertEquals(f1.bodies, [bread(1.35, 0.1)]);
+  assertEquals(f2.bodies, [bread(BREAD_GAMMA, BREAD_STRENGTH)]);
+  assertEquals(withParams.calls.recorded[0].modelVersion, BREAD_VERSION);
+});
+
+Deno.test("a MAXIM cancel posts to the prediction's cancel URL with the token; no token cancels nothing", async () => {
+  const h = harness();
+  const f = replicateFetch(() => new Response("{}", { status: 200 }));
+  h.providerDeps.fetch = f.fetchImpl;
+  h.providerDeps.env = (name) => (name === "REPLICATE_API_TOKEN" ? "r8-token" : undefined);
+  const cancel = maximProvider.cancel;
+  assert(cancel, "MAXIM is async, so it can be canceled");
+  assertEquals(await cancel("pred-m1", h.providerDeps), "canceled");
+  assertEquals(f.urls, [`${REPLICATE_PREDICTIONS_URL}/pred-m1/cancel`]);
+  assertEquals(f.inits[0]?.method, "POST");
+  assertEquals(new Headers(f.inits[0]?.headers).get("Authorization"), "Bearer r8-token");
+
+  h.providerDeps.env = () => undefined;
+  assertEquals(await cancel("pred-m1", h.providerDeps), "no_token");
+  assertEquals(f.urls.length, 1, "no request without a token");
+});
+
+Deno.test("a missing Replicate token fails MAXIM in prepare, before the claim, and releases the slot", async () => {
+  const h = harness({ provider: "replicate-maxim", job: { path_id: "maxim" } });
+  const f = replicateFetch();
+  withReplicate(h, f.fetchImpl, null);
+  const res = await runStart(JOB_ID, h.deps);
+  assertEquals(res.status, 500);
+  assertEquals(h.calls.claims, 0);
+  assertEquals(h.calls.signs, 0);
+  assertEquals(h.row.marker, false);
+  assertEquals(f.urls, []);
+  assertEquals(h.calls.failed[0].fromStatus, "queued");
+  assertEquals(h.calls.failed[0].errorCode, "start_failed");
 });
 
 Deno.test("async: recording returns false → cancel receives the returned id (review F2)", async () => {
