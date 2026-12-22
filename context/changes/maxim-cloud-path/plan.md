@@ -735,9 +735,9 @@ Remove the "switched off" paragraph.
 
 #### Automated
 
-- [ ] 2.1 The migration applies on a clean local database
-- [ ] 2.2 The integration suite passes, including the new cases
-- [ ] 2.3 Formatting holds
+- [x] 2.1 The migration applies on a clean local database
+- [x] 2.2 The integration suite passes, including the new cases
+- [x] 2.3 Formatting holds
 
 #### Manual
 

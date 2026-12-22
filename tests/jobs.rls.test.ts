@@ -186,7 +186,19 @@ const SUNBURST_SEED = {
   est_cost_usd: 0.21,
 } as const;
 
-/** Put Bread back as the one active path and Sunburst back to its seed, with the given settings. */
+/** MAXIM as migration 20261222120000 seeds it: disabled, inactive, $0.02, 3/day, 30/month. */
+const MAXIM_SEED = {
+  provider: "replicate-maxim",
+  enabled: false,
+  is_active: false,
+  daily_cap: 3,
+  monthly_cap: 30,
+  daily_budget_usd: null,
+  monthly_budget_usd: null,
+  est_cost_usd: 0.02,
+} as const;
+
+/** Put Bread back as the one active path and Sunburst and MAXIM back to their seeds, with the given settings. */
 async function applyPolicy(settings: Record<string, unknown>): Promise<void> {
   // Any other path loses the active flag first: the partial unique index allows one.
   const { error } = await withGatewayRetry(() =>
@@ -194,6 +206,7 @@ async function applyPolicy(settings: Record<string, unknown>): Promise<void> {
   );
   if (error) throw new Error(`applyPolicy: clearing other active paths: ${error.message}`);
   await setPath("sunburst", SUNBURST_SEED);
+  await setPath("maxim", MAXIM_SEED);
   await setPath("bread", BREAD_BASELINE);
   await setSettings(settings);
 }
@@ -206,6 +219,8 @@ async function applyPolicy(settings: Record<string, unknown>): Promise<void> {
  * one this file left behind (its `afterAll` restores the same seed).
  */
 let migratedPaths: Record<string, unknown>[] = [];
+/** The `maxim` row as migration 20261222120000 left it, read with `migratedPaths` and for the same reason. */
+let migratedMaxim: Record<string, unknown> | null = null;
 
 beforeAll(async () => {
   const { data, error } = await withGatewayRetry(() =>
@@ -217,6 +232,15 @@ beforeAll(async () => {
   );
   if (error) throw new Error(`reading the migrated paths: ${error.message}`);
   migratedPaths = data;
+  const maxim = await withGatewayRetry(() =>
+    supabaseAdmin
+      .from("cloud_paths")
+      .select("id, label, provider, enabled, is_active, daily_cap, monthly_cap, est_cost_usd::text")
+      .eq("id", "maxim")
+      .maybeSingle(),
+  );
+  if (maxim.error) throw new Error(`reading the migrated maxim path: ${maxim.error.message}`);
+  migratedMaxim = maxim.data;
 });
 
 beforeEach(async () => {
@@ -1691,6 +1715,60 @@ describe("Sunburst path and the maintainer pause bypass (admit_cloud_job p_bypas
     const paused = await admit(supabaseAdmin, user.id);
     expect(paused).toMatchObject({ error: null, data: "paused" });
     expect(await jobExists(paused.jobId)).toBe(false);
+  });
+});
+
+/**
+ * The MAXIM path (change `maxim-cloud-path`, migration 20261222120000): one more
+ * CHECK value and a row seeded disabled. It ships dark, so admission must refuse
+ * it until the owner enables and activates it.
+ */
+describe("MAXIM path (migration 20261222120000)", () => {
+  const created: TestUser[] = [];
+
+  afterEach(async () => {
+    for (const u of created) {
+      await deleteTestUser(u.id);
+    }
+    created.length = 0;
+  });
+
+  it("(a) seeds maxim disabled and inactive on replicate-maxim at $0.02, 3/day, 30/month", () => {
+    // The pre-fixture snapshot: what the migration seeded, not what applyPolicy wrote.
+    expect(migratedMaxim).toEqual({
+      id: "maxim",
+      label: "MAXIM denoise (Replicate)",
+      provider: "replicate-maxim",
+      enabled: false,
+      is_active: false,
+      daily_cap: 3,
+      monthly_cap: 30,
+      est_cost_usd: "0.0200",
+    });
+  });
+
+  it("(b) the provider CHECK admits replicate-maxim and rejects a near-miss value", async () => {
+    // Another row takes the new value: the CHECK, not the seed insert alone, admits it.
+    // SUNBURST_SEED carries the provider, so the next applyPolicy restores `openai`.
+    const admitted = await supabaseAdmin
+      .from("cloud_paths")
+      .update({ provider: "replicate-maxim" })
+      .eq("id", "sunburst");
+    expect(admitted.error).toBeNull();
+
+    for (const bogus of ["replicate_maxim", "maxim", "Replicate-MAXIM"]) {
+      const res = await supabaseAdmin.from("cloud_paths").update({ provider: bogus }).eq("id", "maxim");
+      expect(res.error?.code, bogus).toBe("23514");
+    }
+  });
+
+  it("(c) admission with p_path_id 'maxim' answers no_path while the row is disabled, and inserts nothing", async () => {
+    const user = await createTestUser("maxim-disabled");
+    created.push(user);
+
+    const res = await admit(supabaseAdmin, user.id, { pathId: "maxim" });
+    expect(res).toMatchObject({ error: null, data: "no_path" });
+    expect(await jobExists(res.jobId)).toBe(false);
   });
 });
 
