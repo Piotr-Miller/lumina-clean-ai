@@ -1,110 +1,204 @@
 import { describe, expect, it, vi } from "vitest";
-import { assertDispatchInert } from "./e2e/helpers/dispatch-preflight";
+import { assertDispatchInert, readEnvValue, type DispatchPreflightDeps } from "./e2e/helpers/dispatch-preflight";
 import type { CliRunner } from "./e2e/helpers/supabase-cli";
 
 /**
  * Pins the cloud specs' dispatch preflight (tests/e2e/helpers/dispatch-preflight.ts)
- * with an injected CLI runner and URL, so neither a database nor a browser is needed
- * (change `cloud-e2e-teardown-guards`, Phase 2). The rule it protects: a cloud spec
- * never submits a job on a stack whose Vault could dispatch it to a paid provider,
- * and a stack it cannot verify counts as unsafe, never as safe.
+ * with an injected CLI runner, URL and `.dev.vars`, so neither a database nor a
+ * browser is needed (change `cloud-e2e-teardown-guards`, Phase 2, and plan review
+ * F1/F4). The rule it protects: a cloud spec never submits a job on a stack whose
+ * Vault could dispatch it to a paid provider, it checks the same stack the app
+ * writes to, and a stack it cannot verify counts as unsafe, never as safe.
  */
 const LOCAL = "http://127.0.0.1:54321";
 const CALLER = "some-cloud.spec.ts";
+const SECRET = "sb_secret_DO_NOT_LEAK";
 
-function runnerPrinting(stdout: string) {
-  return vi.fn<CliRunner>(() => Promise.resolve({ stdout }));
+function statusEnv(apiUrl: string | null): string {
+  const lines = [
+    `ANON_KEY="anon-${SECRET}"`,
+    `SERVICE_ROLE_KEY="${SECRET}"`,
+    `DB_URL="postgresql://postgres:postgres@127.0.0.1:54322/postgres"`,
+  ];
+  if (apiUrl !== null) lines.splice(1, 0, `API_URL="${apiUrl}"`);
+  return `${lines.join("\n")}\n`;
 }
 
-function bareArray(names: string[]): string {
-  return `Connecting to local database...\n${JSON.stringify(names.map((name) => ({ name })))}`;
+function bareArray(rows: unknown[]): string {
+  return `Connecting to local database...\n${JSON.stringify(rows)}`;
 }
 
-describe("assertDispatchInert", () => {
-  it("passes when the Vault names neither dispatch secret, reading names only", async () => {
-    const run = runnerPrinting(bareArray([]));
-    await expect(assertDispatchInert(CALLER, { run, supabaseUrl: LOCAL })).resolves.toBeUndefined();
-    expect(run).toHaveBeenCalledTimes(1);
-    const sql = run.mock.calls[0][0].at(-1) ?? "";
-    expect(sql).toMatch(/from vault\.secrets/);
-    expect(sql).toMatch(/^select name from /);
+function named(names: string[]): string {
+  return bareArray(names.map((name) => ({ name })));
+}
+
+interface Setup {
+  status?: string | Error;
+  query?: string | Error;
+  devVars?: string | Error;
+  supabaseUrl?: string | undefined;
+}
+
+/** A runner that answers `status -o env` and `db query`, with the rest of the deps. */
+function deps(setup: Setup = {}): DispatchPreflightDeps & { run: ReturnType<typeof vi.fn<CliRunner>> } {
+  const status = setup.status ?? statusEnv(LOCAL);
+  const query = setup.query ?? named([]);
+  const devVars = setup.devVars ?? `SUPABASE_URL=${LOCAL}\nSUPABASE_SERVICE_ROLE_KEY=${SECRET}\n`;
+  const answer = (out: string | Error) =>
+    out instanceof Error ? Promise.reject(out) : Promise.resolve({ stdout: out });
+  const run = vi.fn<CliRunner>((args) => answer(args[0] === "status" ? status : query));
+  return {
+    run,
+    supabaseUrl: "supabaseUrl" in setup ? setup.supabaseUrl : LOCAL,
+    readDevVars: () => (devVars instanceof Error ? Promise.reject(devVars) : Promise.resolve(devVars)),
+  };
+}
+
+async function failure(d: DispatchPreflightDeps): Promise<Error> {
+  const error = await assertDispatchInert(CALLER, d).then(
+    () => null,
+    (e: unknown) => e as Error,
+  );
+  if (!error) throw new Error("expected the preflight to fail");
+  expect(error.message).toContain(CALLER);
+  expect(error.message).not.toContain(SECRET);
+  return error;
+}
+
+function queryCalls(run: ReturnType<typeof vi.fn<CliRunner>>) {
+  return run.mock.calls.filter(([args]) => args[0] === "db");
+}
+
+describe("assertDispatchInert — the Vault", () => {
+  it("passes when one stack is in use and the Vault names neither dispatch secret, reading names only", async () => {
+    const d = deps();
+    await expect(assertDispatchInert(CALLER, d)).resolves.toBeUndefined();
+    const [query] = queryCalls(d.run);
+    expect(query[0].slice(0, 5)).toEqual(["db", "query", "--local", "-o", "json"]);
+    const sql = query[0].at(-1) ?? "";
+    expect(sql).toMatch(/^select name from vault\.secrets/);
     expect(sql).not.toMatch(/decrypted_secret/);
-    expect(run.mock.calls[0][0].slice(0, 5)).toEqual(["db", "query", "--local", "-o", "json"]);
   });
 
   it.each(["edge_function_url", "db_webhook_secret"])("fails when only %s is present, and names it", async (name) => {
     const other = name === "edge_function_url" ? "db_webhook_secret" : "edge_function_url";
-    const error = await assertDispatchInert(CALLER, {
-      run: runnerPrinting(bareArray([name])),
-      supabaseUrl: LOCAL,
-    }).catch((e: unknown) => e as Error);
-    expect(error).toBeInstanceOf(Error);
-    expect(error?.message).toContain(CALLER);
-    expect(error?.message).toContain(`holds "${name}".`);
-    expect(error?.message).not.toContain(`holds "${other}"`);
-    expect(error?.message).toMatch(/paid provider/);
-    expect(error?.message).toMatch(/neither edge_function_url nor db_webhook_secret/);
+    const error = await failure(deps({ query: named([name]) }));
+    expect(error.message).toContain(`holds "${name}".`);
+    expect(error.message).not.toContain(`holds "${other}"`);
+    expect(error.message).toMatch(/paid provider/);
+    expect(error.message).toMatch(/neither edge_function_url nor db_webhook_secret/);
   });
 
   it("fails when both are present, and names both", async () => {
-    await expect(
-      assertDispatchInert(CALLER, {
-        run: runnerPrinting(bareArray(["db_webhook_secret", "edge_function_url"])),
-        supabaseUrl: LOCAL,
-      }),
-    ).rejects.toThrow(/holds "edge_function_url" and "db_webhook_secret"/);
+    const error = await failure(deps({ query: named(["db_webhook_secret", "edge_function_url"]) }));
+    expect(error.message).toContain('holds "db_webhook_secret" and "edge_function_url"');
   });
 
   it("parses the { rows } wrapper the CLI prints when it detects an agent", async () => {
     const wrapped = (names: string[]) =>
       `Connecting to local database...\n${JSON.stringify({ boundary: "b", rows: names.map((name) => ({ name })), warning: "w" })}`;
-    await expect(
-      assertDispatchInert(CALLER, { run: runnerPrinting(wrapped([])), supabaseUrl: LOCAL }),
-    ).resolves.toBeUndefined();
-    await expect(
-      assertDispatchInert(CALLER, { run: runnerPrinting(wrapped(["edge_function_url"])), supabaseUrl: LOCAL }),
-    ).rejects.toThrow(/holds "edge_function_url"/);
+    await expect(assertDispatchInert(CALLER, deps({ query: wrapped([]) }))).resolves.toBeUndefined();
+    const error = await failure(deps({ query: wrapped(["edge_function_url"]) }));
+    expect(error.message).toContain('holds "edge_function_url"');
   });
 
-  it("fails, never passes, when the CLI fails", async () => {
-    const run = vi.fn<CliRunner>(() =>
-      Promise.reject(Object.assign(new Error("exit 1"), { stderr: "failed to connect to postgres" })),
+  it("fails on a row with no name, [{}], instead of reading it as an empty Vault", async () => {
+    const error = await failure(deps({ query: bareArray([{}]) }));
+    expect(error.message).toMatch(/returned 1 row\(s\), at least one without a string name/);
+  });
+
+  it("fails on a row whose name is not a string", async () => {
+    const error = await failure(deps({ query: bareArray([{ name: 5 }]) }));
+    expect(error.message).toMatch(/without a string name/);
+  });
+
+  it("fails, never passes, when the Vault query fails", async () => {
+    const error = await failure(
+      deps({ query: Object.assign(new Error("exit 1"), { stderr: "failed to connect to postgres" }) }),
     );
-    await expect(assertDispatchInert(CALLER, { run, supabaseUrl: LOCAL })).rejects.toThrow(
-      /Supabase CLI failed.*failed to connect to postgres/,
-    );
+    expect(error.message).toMatch(/Supabase CLI failed.*failed to connect to postgres/);
   });
 
   it("fails, never passes, when the output carries no JSON", async () => {
-    await expect(
-      assertDispatchInert(CALLER, { run: runnerPrinting("Connecting to local database...\n"), supabaseUrl: LOCAL }),
-    ).rejects.toThrow(/no JSON/);
+    const error = await failure(deps({ query: "Connecting to local database...\n" }));
+    expect(error.message).toMatch(/no JSON/);
   });
 
   it("fails on a JSON object that is not the { rows } wrapper", async () => {
-    await expect(
-      assertDispatchInert(CALLER, { run: runnerPrinting('{"boundary":"b"}'), supabaseUrl: LOCAL }),
-    ).rejects.toThrow(/neither a row array nor \{ rows \}/);
+    const error = await failure(deps({ query: '{"boundary":"b"}' }));
+    expect(error.message).toMatch(/neither a row array nor \{ rows \}/);
+  });
+});
+
+describe("assertDispatchInert — one stack", () => {
+  it("fails on a port mismatch between the CLI's stack and SUPABASE_URL, before reading the Vault", async () => {
+    const d = deps({ status: statusEnv("http://127.0.0.1:64321") });
+    const error = await failure(d);
+    expect(error.message).toMatch(
+      /more than one stack: the Supabase CLI checks http:\/\/127\.0\.0\.1:64321, SUPABASE_URL is http:\/\/127\.0\.0\.1:54321/,
+    );
+    expect(queryCalls(d.run)).toHaveLength(0);
+  });
+
+  it("fails when .dev.vars sends the Worker to another stack", async () => {
+    const d = deps({ devVars: 'SUPABASE_URL="http://127.0.0.1:55321"\n' });
+    const error = await failure(d);
+    expect(error.message).toMatch(/\.dev\.vars sends the Worker to http:\/\/127\.0\.0\.1:55321/);
+    expect(queryCalls(d.run)).toHaveLength(0);
+  });
+
+  it("fails when the hosts differ even on one port (localhost is not 127.0.0.1)", async () => {
+    const error = await failure(deps({ supabaseUrl: "http://localhost:54321" }));
+    expect(error.message).toMatch(/more than one stack/);
+  });
+
+  it("fails closed when .dev.vars is missing", async () => {
+    const error = await failure(deps({ devVars: Object.assign(new Error("ENOENT"), { code: "ENOENT" }) }));
+    expect(error.message).toMatch(/\.dev\.vars is missing or unreadable/);
+  });
+
+  it("fails closed when .dev.vars has no SUPABASE_URL", async () => {
+    const error = await failure(deps({ devVars: `SUPABASE_KEY=${SECRET}\n` }));
+    expect(error.message).toMatch(/\.dev\.vars has no SUPABASE_URL/);
+  });
+
+  it("fails closed when supabase status reports no API_URL, and prints none of its other values", async () => {
+    const error = await failure(deps({ status: statusEnv(null) }));
+    expect(error.message).toMatch(/reported no API_URL/);
+  });
+
+  it("fails closed when supabase status fails, without echoing its output", async () => {
+    const error = await failure(
+      deps({ status: Object.assign(new Error(`Command failed\n${SECRET}`), { code: 1, stderr: SECRET }) }),
+    );
+    expect(error.message).toMatch(/`supabase status` failed \(exit 1\)/);
   });
 
   it("refuses a remote URL without running the CLI, even with E2E_ALLOW_REMOTE_SUPABASE=1", async () => {
     vi.stubEnv("E2E_ALLOW_REMOTE_SUPABASE", "1");
     try {
-      const run = runnerPrinting(bareArray([]));
-      await expect(assertDispatchInert(CALLER, { run, supabaseUrl: "https://abcdefgh.supabase.co" })).rejects.toThrow(
-        /refuses SUPABASE_URL host "abcdefgh\.supabase\.co"/,
-      );
-      expect(run).not.toHaveBeenCalled();
+      const d = deps({ supabaseUrl: "https://abcdefgh.supabase.co" });
+      const error = await failure(d);
+      expect(error.message).toMatch(/refuses SUPABASE_URL host "abcdefgh\.supabase\.co"/);
+      expect(d.run).not.toHaveBeenCalled();
     } finally {
       vi.unstubAllEnvs();
     }
   });
 
   it("refuses a missing SUPABASE_URL without running the CLI", async () => {
-    const run = runnerPrinting(bareArray([]));
-    await expect(assertDispatchInert(CALLER, { run, supabaseUrl: undefined })).rejects.toThrow(
-      /SUPABASE_URL is missing/,
-    );
-    expect(run).not.toHaveBeenCalled();
+    const d = deps({ supabaseUrl: undefined });
+    const error = await failure(d);
+    expect(error.message).toMatch(/SUPABASE_URL is missing/);
+    expect(d.run).not.toHaveBeenCalled();
+  });
+});
+
+describe("readEnvValue", () => {
+  it("reads a plain, quoted or exported value, and only the named line", () => {
+    expect(readEnvValue("A=1\nSUPABASE_URL=http://x:1\n", "SUPABASE_URL")).toBe("http://x:1");
+    expect(readEnvValue('SUPABASE_URL="http://x:1"', "SUPABASE_URL")).toBe("http://x:1");
+    expect(readEnvValue("export SUPABASE_URL='http://x:1'\r\n", "SUPABASE_URL")).toBe("http://x:1");
+    expect(readEnvValue("MY_SUPABASE_URL=http://y:2", "SUPABASE_URL")).toBeUndefined();
   });
 });

@@ -199,6 +199,36 @@ describe("runTeardown", () => {
     );
   });
 
+  it("reports a step that never settles as timed out, and still runs the steps after it", async () => {
+    const ran: string[] = [];
+    const error = await runTeardown(
+      CALLER,
+      [
+        { label: "restore cloud_paths", run: () => (ran.push("restore"), Promise.resolve()) },
+        { label: "close fixture", run: () => (ran.push("close"), new Promise<void>(() => undefined)) },
+        { label: "delete job", run: () => (ran.push("delete"), Promise.resolve()) },
+      ],
+      { timeoutMs: 20 },
+    ).catch((e: unknown) => e as Error);
+    expect(ran).toEqual(["restore", "close", "delete"]);
+    expect(error?.message).toBe(`${CALLER}: teardown failed in 1 step(s):\n- close fixture: timed out after 0.02 s`);
+  });
+
+  it("reports a step that throws synchronously, and runs the rest", async () => {
+    const ran: string[] = [];
+    const error = await runTeardown(CALLER, [
+      {
+        label: "close fixture",
+        run: () => {
+          throw new Error("sync boom");
+        },
+      },
+      { label: "delete job", run: () => (ran.push("delete"), Promise.resolve()) },
+    ]).catch((e: unknown) => e as Error);
+    expect(ran).toEqual(["delete"]);
+    expect(error?.message).toContain("- close fixture: sync boom");
+  });
+
   it("resolves when every step succeeds", async () => {
     await expect(runTeardown(CALLER, [{ label: "a", run: () => Promise.resolve() }])).resolves.toBeUndefined();
   });

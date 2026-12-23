@@ -79,8 +79,10 @@ timeout alert with retry actions replaces the spinner"`).
   `edge_function_url` and `db_webhook_secret`. The specs stub the pipeline and
   rely on it staying inert. The preflight reads the local Vault's secret
   names through the pinned CLI (`helpers/supabase-cli.ts`), never their values,
-  and fails the file when either name is present or the stack cannot be
-  verified. There is no skip switch. Today six specs call it:
+  and fails the file when the Vault returns any row or the stack cannot be
+  verified. It first proves there is ONE stack: the CLI's `supabase status`
+  API URL, `SUPABASE_URL` and the Worker's `.dev.vars` `SUPABASE_URL` must have
+  the same origin (scheme, host and port). There is no skip switch. Today six specs call it:
   `north-star-cloud-result`, `chroma-postpass-on`, `sunburst-generative-edit`,
   `maxim-denoise-path`, `cloud-stall-surfaces-timeout` and
   `cloud-upload-orientation`.
@@ -93,8 +95,15 @@ timeout alert with retry actions replaces the spinner"`).
   and restore the paths. Every step runs even when an earlier one fails, and
   one error lists every failure. The restore writes only rows that differ from
   the snapshot on the seven policy fields, the originally active row first, so
-  an untouched row keeps its `revision`. Today: `sunburst-generative-edit` and
-  `maxim-denoise-path`.
+  an untouched row keeps its `revision`. The restore is the FIRST step, and
+  `runTeardown` bounds every step with a timeout, so a stalled close cannot
+  starve it. Today: `sunburst-generative-edit` and `maxim-denoise-path`.
+- **A path-switching spec needs exclusive use of the local stack.** The restore
+  compares against its own snapshot, so any other writer of `cloud_paths`
+  during the run gets reverted: a second Playwright invocation, or a hand edit
+  in the local `/admin/cloud`. The project chain in `playwright.config.ts`
+  serializes these specs within one invocation; running two invocations
+  against one stack is unsupported.
 
 ### Cleanup correlation (load-bearing)
 

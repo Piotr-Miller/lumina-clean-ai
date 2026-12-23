@@ -128,12 +128,21 @@ test.describe("MAXIM path: an EXIF-free PNG of at most 1536 px leaves the browse
   let fixture: FixtureServer | null = null;
   let originalPaths: PathRow[] | null = null;
 
-  // Cleanup — every step runs, whatever fails before it, and every error is
-  // reported (helpers/teardown.ts): close the fixture server, delete exactly the captured job row
-  // and its storage prefix, then restore only the cloud_paths rows this test
-  // changed, the originally active one first (helpers/cloud-paths.ts).
+  // Cleanup — every step runs, whatever fails or stalls before it, and every
+  // error is reported (helpers/teardown.ts). The shared state goes first: restore
+  // only the cloud_paths rows this test changed, the originally active one first
+  // (helpers/cloud-paths.ts); then close the fixture server, and delete exactly the
+  // captured job row and its storage prefix.
   test.afterEach(async () => {
     await runTeardown(SPEC, [
+      {
+        label: "restore cloud_paths",
+        run: async () => {
+          const snapshot = originalPaths;
+          originalPaths = null;
+          if (snapshot) await restoreCloudPaths(SPEC, snapshot);
+        },
+      },
       {
         label: "close the fixture server",
         run: async () => {
@@ -148,14 +157,6 @@ test.describe("MAXIM path: an EXIF-free PNG of at most 1536 px leaves the browse
           const id = jobId;
           jobId = null;
           if (id) await deleteCapturedJob(adminClient(), id);
-        },
-      },
-      {
-        label: "restore cloud_paths",
-        run: async () => {
-          const snapshot = originalPaths;
-          originalPaths = null;
-          if (snapshot) await restoreCloudPaths(SPEC, snapshot);
         },
       },
     ]);

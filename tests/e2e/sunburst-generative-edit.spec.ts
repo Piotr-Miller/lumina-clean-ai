@@ -88,12 +88,21 @@ test.describe("Risk #1 (sync path) + consent: a consented Sunburst edit renders 
   let stub: OpenAiStub | null = null;
   let originalPaths: PathRow[] | null = null;
 
-  // Cleanup — every step runs, whatever fails before it, and every error is
-  // reported (helpers/teardown.ts): close the OpenAI stub, delete exactly the captured job row
-  // and its storage prefix, then restore only the cloud_paths rows this test
-  // changed, the originally active one first (helpers/cloud-paths.ts).
+  // Cleanup — every step runs, whatever fails or stalls before it, and every
+  // error is reported (helpers/teardown.ts). The shared state goes first: restore
+  // only the cloud_paths rows this test changed, the originally active one first
+  // (helpers/cloud-paths.ts); then close the OpenAI stub, and delete exactly the
+  // captured job row and its storage prefix.
   test.afterEach(async () => {
     await runTeardown(SPEC, [
+      {
+        label: "restore cloud_paths",
+        run: async () => {
+          const snapshot = originalPaths;
+          originalPaths = null;
+          if (snapshot) await restoreCloudPaths(SPEC, snapshot);
+        },
+      },
       {
         label: "close the OpenAI stub",
         run: async () => {
@@ -108,14 +117,6 @@ test.describe("Risk #1 (sync path) + consent: a consented Sunburst edit renders 
           const id = jobId;
           jobId = null;
           if (id) await deleteCapturedJob(adminClient(), id);
-        },
-      },
-      {
-        label: "restore cloud_paths",
-        run: async () => {
-          const snapshot = originalPaths;
-          originalPaths = null;
-          if (snapshot) await restoreCloudPaths(SPEC, snapshot);
         },
       },
     ]);
