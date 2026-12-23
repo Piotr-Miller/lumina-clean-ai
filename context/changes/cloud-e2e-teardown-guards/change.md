@@ -1,7 +1,7 @@
 ---
 change_id: cloud-e2e-teardown-guards
 title: "Cloud E2E specs restore only what they changed, and refuse a live dispatch"
-status: implementing
+status: implemented
 created: 2026-12-23
 updated: 2026-12-23
 archived_at: null
