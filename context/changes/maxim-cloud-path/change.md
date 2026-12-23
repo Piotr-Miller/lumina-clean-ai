@@ -44,3 +44,5 @@ Add MAXIM ("Image Denoising" on Replicate, google-research/maxim) as a Cloud AI 
 2026-12-23: owner decision — after PR #416 rebase-merged, every Progress commit suffix, the nine `accepted at` revisions (1.3, 2.4, 3.5, 4.5, 4.6, 5.5, 5.6, 6.3, 7.4) and the Phase 1 commit pointer in Critical Implementation Details were repointed from branch SHAs to their tree-identical master SHAs. plan.md: Progress and Critical Implementation Details.
 
 2026-12-23: owner confirmed 8.3–8.6 in substance (`evaluations/rollout.md`). They are to be recorded at a master SHA after the rollout PR merges, not at a branch commit.
+
+2026-12-23: after PR #417 rebase-merged, 8.1 and 8.2 were repointed from 129ce3c to 5194bb7 (identical tree). The owner's confirmation of 8.3–8.6 is recorded at 64ce425f67c94cfc2baa2fd0ccdcf0b155865ea8, #417's tip on master.
