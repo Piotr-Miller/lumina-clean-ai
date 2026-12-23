@@ -6,7 +6,8 @@
  * closing a stub skipped the job cleanup and the `cloud_paths` restore, and the
  * `{ error }` a Supabase call returned was ignored. `runTeardown` runs each step,
  * collects every failure, and then throws one error listing `label: message` for
- * each (change `cloud-e2e-teardown-guards`, Phase 3).
+ * each (change `cloud-e2e-teardown-guards`, Phase 3). Each step is bounded by a
+ * timeout, so one that never settles is reported and the runner moves on.
  */
 import type { adminClient } from "./env";
 
@@ -15,13 +16,46 @@ export interface TeardownStep {
   run: () => Promise<void>;
 }
 
-export async function runTeardown(caller: string, steps: TeardownStep[]): Promise<void> {
+/** How long one step may take before the runner reports it and moves on (plan review F3). */
+export const TEARDOWN_STEP_TIMEOUT_MS = 10_000;
+
+class StepTimeout extends Error {}
+
+/** Settles with the step, or rejects with StepTimeout after `ms`. A timed-out step keeps running unawaited. */
+function withTimeout(run: () => Promise<void>, ms: number): Promise<void> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => {
+      reject(new StepTimeout());
+    }, ms);
+  });
+  return Promise.race([Promise.resolve().then(run), timeout]).finally(() => {
+    clearTimeout(timer);
+  });
+}
+
+/**
+ * Runs each step in order, each bounded by `timeoutMs`, so a step that never
+ * settles cannot use up the hook's time before the later steps run. Put the
+ * step that protects shared state (the `cloud_paths` restore) first.
+ */
+export async function runTeardown(
+  caller: string,
+  steps: TeardownStep[],
+  { timeoutMs = TEARDOWN_STEP_TIMEOUT_MS }: { timeoutMs?: number } = {},
+): Promise<void> {
   const failures: string[] = [];
   for (const step of steps) {
     try {
-      await step.run();
+      await withTimeout(step.run, timeoutMs);
     } catch (err) {
-      failures.push(`${step.label}: ${err instanceof Error ? err.message : String(err)}`);
+      const message =
+        err instanceof StepTimeout
+          ? `timed out after ${timeoutMs / 1000} s`
+          : err instanceof Error
+            ? err.message
+            : String(err);
+      failures.push(`${step.label}: ${message}`);
     }
   }
   if (failures.length > 0) {

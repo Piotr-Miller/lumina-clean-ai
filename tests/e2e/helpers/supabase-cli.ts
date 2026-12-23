@@ -19,7 +19,8 @@ import { promisify } from "node:util";
 export type CliRunner = (args: string[]) => Promise<{ stdout: string }>;
 
 const execFileAsync = promisify(execFile);
-const repoRoot = fileURLToPath(new URL("../../../", import.meta.url));
+/** The repository root: the CLI runs from here, and `.dev.vars` lives here. */
+export const repoRoot = fileURLToPath(new URL("../../../", import.meta.url));
 
 /**
  * The pinned CLI from this checkout, run by this Node binary, from the repository

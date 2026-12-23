@@ -13,6 +13,14 @@
  * It cannot deactivate a path except by activating another one, and it refuses
  * to disable the active path. So the originally active row is restored first,
  * which deactivates whatever the spec activated, and the rest follow.
+ *
+ * Exclusive use of the local stack is assumed (plan review F2). The restore
+ * compares against the snapshot taken before the spec's first write, so an edit
+ * made by anyone else in between (a second Playwright invocation, a hand edit in
+ * the local /admin/cloud) reads as the spec's own change and is reverted. The
+ * project chain in playwright.config.ts serializes the path-switching specs
+ * within one invocation; anything else writing `cloud_paths` during the run is
+ * unsupported.
  */
 import { adminClient } from "./env";
 
