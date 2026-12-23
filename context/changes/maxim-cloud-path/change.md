@@ -3,7 +3,7 @@ change_id: maxim-cloud-path
 title: "MAXIM as the Replicate Cloud AI path in /admin/cloud, in place of Bread"
 status: implementing
 created: 2026-12-14
-updated: 2026-12-22
+updated: 2026-12-23
 archived_at: null
 ---
 
@@ -36,3 +36,7 @@ Add MAXIM ("Image Denoising" on Replicate, google-research/maxim) as a Cloud AI 
 2026-12-22: owner decision on the Phase 5 re-review (round 2, F5): fix it — a new slider request invalidates the render in flight at once; the shown image stays until the newest render lands.
 
 2026-12-22: owner decision — the parameter sliders had no accessible name (Radix left `aria-label` on the root span, not the role=slider thumb); Phase 6 fixes it in `src/components/ui/slider.tsx` so the spec locates the brightness slider by role; plan.md Phase 6 Changes Required.
+
+2026-12-23: the owner accepted 4.5, 5.5, 5.6 and 6.3 at f3eefba. 4.5–5.6 rest on a Lead run of the Phase 6 stub flow on the local stack (panel screenshots, luma per slider step, 0 http(s) requests during the re-tune, the downloaded .jpg byte-identical to the shown image; evidence kept in the gitignored test-photos/private/maxim-cloud-path/acceptance-p5-20261223-1807/); 6.3 on the Phase 6 deliberate breaks.
+
+2026-12-23: owner decision on the Phase 6 review (reviews/impl-review-phase-6-f3eefba.md): F1, F2 and F3 accepted and queued in follow-ups/review-fixes.md. F1 and F2 are a pattern every cloud spec shares (taken from the Sunburst spec, as the plan asked), so they are fixed once across all four; F3 affects no current caller.

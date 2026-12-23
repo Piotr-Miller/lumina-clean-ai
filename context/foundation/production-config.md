@@ -348,6 +348,26 @@ passes as `p_path_id`.
 **Rollback:** deactivate `sunburst` in `/admin/cloud` (no deploy). A code revert needs no
 migration: the reverted Worker's 7-key call gets the default.
 
+### MAXIM path — rollout (change `maxim-cloud-path`)
+
+**Not applied yet.** Migration `20261222120000_maxim_path.sql` widens the `cloud_paths.provider`
+CHECK to three values (`replicate-maxim` added) and seeds the `maxim` path **disabled and
+inactive**, so applying it changes nothing a user sees. The path reuses Bread's Replicate secrets
+(`REPLICATE_API_TOKEN`, `REPLICATE_WEBHOOK_SIGNING_SECRET`, `EDGE_FUNCTION_URL`, §2); it adds no
+new one.
+
+The steps (dry run, `db push` before the merge, deploy check, secrets check, then a maintainer
+smoke under the DB pause) are the change's `plan.md` Phase 8. Their dated record will be
+`context/changes/maxim-cloud-path/evaluations/rollout.md`; read it there rather than here.
+
+> ⚠️ **Do not activate `maxim` for users** until Replicate signs a DPA with SCCs and `/privacy`
+> names Replicate as a processor (owner decision 2026-12-06, reaffirmed 2026-12-22; `plan.md`
+> Phase 9). The Phase 8 smoke runs only as a maintainer behind the DB pause, on licensed photos,
+> and switches back to `sunburst`.
+
+**Rollback:** disable `maxim` in `/admin/cloud`. The row cannot be deleted once a job references
+it (`jobs.path_id` has a foreign key).
+
 ---
 
 ## 8. OpenAI — cost controls & spend ceiling (Sunburst)
