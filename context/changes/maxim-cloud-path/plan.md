@@ -814,15 +814,15 @@ Remove the "switched off" paragraph.
 
 #### Automated
 
-- [x] 8.1 The migration is applied to production — 129ce3c
-- [x] 8.2 (paid) The maintainer smoke runs three MAXIM jobs on licensed tuning photos — 129ce3c
+- [x] 8.1 The migration is applied to production — 5194bb7
+- [x] 8.2 (paid) The maintainer smoke runs three MAXIM jobs on licensed tuning photos — 5194bb7
 
 #### Manual
 
-- [ ] 8.3 The dry run lists only the new migration
-- [ ] 8.4 The deploy job succeeded for the merge commit
-- [ ] 8.5 The signing secret matches Replicate's real account secret, and `EDGE_FUNCTION_URL` is set
-- [ ] 8.6 Smoke checks (a)–(c) pass, and the public page is back on Sunburst with the pause off
+- [x] 8.3 The dry run lists only the new migration — accepted at 64ce425f67c94cfc2baa2fd0ccdcf0b155865ea8
+- [x] 8.4 The deploy job succeeded for the merge commit — accepted at 64ce425f67c94cfc2baa2fd0ccdcf0b155865ea8
+- [x] 8.5 The signing secret matches Replicate's real account secret, and `EDGE_FUNCTION_URL` is set — accepted at 64ce425f67c94cfc2baa2fd0ccdcf0b155865ea8
+- [x] 8.6 Smoke checks (a)–(c) pass, and the public page is back on Sunburst with the pause off — accepted at 64ce425f67c94cfc2baa2fd0ccdcf0b155865ea8
 
 ### Phase 9: Privacy notice and activation
 
