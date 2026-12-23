@@ -726,8 +726,8 @@ Remove the "switched off" paragraph.
 
 #### Automated
 
-- [x] 1.1 The script runs and writes both artifacts — 23480b6
-- [x] 1.2 The script passes lint and format — 23480b6
+- [x] 1.1 The script runs and writes both artifacts — 9967be6
+- [x] 1.2 The script passes lint and format — 9967be6
 
 #### Manual
 
@@ -737,9 +737,9 @@ Remove the "switched off" paragraph.
 
 #### Automated
 
-- [x] 2.1 The migration applies on a clean local database — 3723c8a
-- [x] 2.2 The integration suite passes, including the new cases — 3723c8a
-- [x] 2.3 Formatting holds — 3723c8a
+- [x] 2.1 The migration applies on a clean local database — 3a7e6eb
+- [x] 2.2 The integration suite passes, including the new cases — 3a7e6eb
+- [x] 2.3 Formatting holds — 3a7e6eb
 
 #### Manual
 
@@ -749,10 +749,10 @@ Remove the "switched off" paragraph.
 
 #### Automated
 
-- [x] 3.1 Deno type check passes — c6ea164
-- [x] 3.2 Deno tests pass, including the new cases — c6ea164
-- [x] 3.3 The app's type check passes with the shared module — c6ea164
-- [x] 3.4 The unit suite passes — c6ea164
+- [x] 3.1 Deno type check passes — a0b1408
+- [x] 3.2 Deno tests pass, including the new cases — a0b1408
+- [x] 3.3 The app's type check passes with the shared module — a0b1408
+- [x] 3.4 The unit suite passes — a0b1408
 
 #### Manual
 
@@ -762,11 +762,11 @@ Remove the "switched off" paragraph.
 
 #### Automated
 
-- [x] 4.1 Targeted unit tests pass — 419d400
-- [x] 4.2 The full unit suite passes — 419d400
-- [x] 4.3 Types and lint pass — 419d400
-- [x] 4.4 Formatting holds — 419d400
-- [x] 4.7 Phase 1's parity script, re-run against the app's MAXIM redraw and sampler, passes — 419d400
+- [x] 4.1 Targeted unit tests pass — 23bb260
+- [x] 4.2 The full unit suite passes — 23bb260
+- [x] 4.3 Types and lint pass — 23bb260
+- [x] 4.4 Formatting holds — 23bb260
+- [x] 4.7 Phase 1's parity script, re-run against the app's MAXIM redraw and sampler, passes — 23bb260
 
 #### Manual
 
@@ -777,10 +777,10 @@ Remove the "switched off" paragraph.
 
 #### Automated
 
-- [x] 5.1 Targeted unit tests pass — fc0a8b2
-- [x] 5.2 The full unit suite passes — fc0a8b2
-- [x] 5.3 Types and lint pass — fc0a8b2
-- [x] 5.4 The production build contains the new copy — fc0a8b2
+- [x] 5.1 Targeted unit tests pass — 9677168
+- [x] 5.2 The full unit suite passes — 9677168
+- [x] 5.3 Types and lint pass — 9677168
+- [x] 5.4 The production build contains the new copy — 9677168
 
 #### Manual
 
@@ -791,8 +791,8 @@ Remove the "switched off" paragraph.
 
 #### Automated
 
-- [x] 6.1 The spec passes against the served stack — f3eefba
-- [x] 6.2 The whole E2E suite still passes — f3eefba
+- [x] 6.1 The spec passes against the served stack — 3a9eaa8
+- [x] 6.2 The whole E2E suite still passes — 3a9eaa8
 
 #### Manual
 
@@ -802,20 +802,20 @@ Remove the "switched off" paragraph.
 
 #### Automated
 
-- [x] 7.1 The old path list is gone from `AGENTS.md`
-- [x] 7.2 The provider header no longer says two
-- [x] 7.3 Formatting holds
+- [x] 7.1 The old path list is gone from `AGENTS.md` — ffebb85
+- [x] 7.2 The provider header no longer says two — ffebb85
+- [x] 7.3 Formatting holds — ffebb85
 
 #### Manual
 
-- [ ] 7.4 The owner confirms the `AGENTS.md` cost-protection paragraph matches the migrations
+- [x] 7.4 The owner confirms the `AGENTS.md` cost-protection paragraph matches the migrations — accepted at da6ec2afd776599cd9d7c0aa1daa06c8d5768ad4
 
 ### Phase 8: Dark production rollout and hosted smoke
 
 #### Automated
 
-- [ ] 8.1 The migration is applied to production
-- [ ] 8.2 (paid) The maintainer smoke runs three MAXIM jobs on licensed tuning photos
+- [x] 8.1 The migration is applied to production
+- [x] 8.2 (paid) The maintainer smoke runs three MAXIM jobs on licensed tuning photos
 
 #### Manual
 
