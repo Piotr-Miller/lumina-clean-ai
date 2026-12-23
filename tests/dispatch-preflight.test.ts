@@ -1,5 +1,10 @@
 import { describe, expect, it, vi } from "vitest";
-import { assertDispatchInert, lookupEnv, type DispatchPreflightDeps } from "./e2e/helpers/dispatch-preflight";
+import {
+  assertDispatchInert,
+  lookupEnv,
+  readWorkerSupabaseUrl,
+  type DispatchPreflightDeps,
+} from "./e2e/helpers/dispatch-preflight";
 import type { CliRunner } from "./e2e/helpers/supabase-cli";
 
 /**
@@ -134,7 +139,7 @@ describe("assertDispatchInert — one stack", () => {
   it("fails closed when .dev.vars assigns SUPABASE_URL twice, even if the first matches, before reading the Vault", async () => {
     const d = deps({ devVars: `SUPABASE_URL=${LOCAL}\nexport SUPABASE_URL="http://127.0.0.1:55321"\n` });
     const error = await failure(d);
-    expect(error.message).toMatch(/\.dev\.vars assigns SUPABASE_URL 2 times/);
+    expect(error.message).toMatch(/\.dev\.vars mentions SUPABASE_URL 2 times/);
     expect(error.message).not.toContain("55321");
     expect(queryCalls(d.run)).toHaveLength(0);
   });
@@ -233,5 +238,77 @@ describe("lookupEnv", () => {
       kind: "many",
       count: 3,
     });
+  });
+});
+
+describe("readWorkerSupabaseUrl — raw .dev.vars text, no dotenv parse (impl re-review F3)", () => {
+  const LOCAL_URL = "http://127.0.0.1:54321";
+
+  it.each([
+    ["plain", `SUPABASE_URL=${LOCAL_URL}`],
+    ["double-quoted", `SUPABASE_URL="${LOCAL_URL}"`],
+    ["single-quoted", `SUPABASE_URL='${LOCAL_URL}'`],
+    ["export prefix", `export SUPABASE_URL=${LOCAL_URL}`],
+    ["trailing comment", `SUPABASE_URL="${LOCAL_URL}"   # the local stack`],
+    ["among other keys, CRLF", `SUPABASE_KEY=k\r\nSUPABASE_URL=${LOCAL_URL}\r\nSUPABASE_SERVICE_ROLE_KEY=s\r\n`],
+  ])("passes a single canonical line: %s", (_name, text) => {
+    expect(readWorkerSupabaseUrl(text)).toEqual({ ok: true, value: LOCAL_URL });
+  });
+
+  it("refuses the reviewer's split-line duplicate, which dotenv reads as a second assignment", () => {
+    const text = `SUPABASE_URL=${LOCAL_URL}\nSUPABASE_URL\n=http://127.0.0.1:64321\n`;
+    expect(readWorkerSupabaseUrl(text)).toEqual({ ok: false, reason: "repeated", count: 2 });
+  });
+
+  it("refuses the key on one line and =value on the next", () => {
+    expect(readWorkerSupabaseUrl(`SUPABASE_URL\n=${LOCAL_URL}\n`)).toEqual({
+      ok: false,
+      reason: "not_canonical",
+      count: 1,
+    });
+  });
+
+  it("refuses the token inside a comment", () => {
+    const text = `# SUPABASE_URL=http://127.0.0.1:64321\nSUPABASE_URL=${LOCAL_URL}\n`;
+    expect(readWorkerSupabaseUrl(text)).toEqual({ ok: false, reason: "repeated", count: 2 });
+  });
+
+  it("refuses the token inside another key's value", () => {
+    const text = `SUPABASE_URL=${LOCAL_URL}\nNOTE="copy SUPABASE_URL from status"\n`;
+    expect(readWorkerSupabaseUrl(text)).toEqual({ ok: false, reason: "repeated", count: 2 });
+  });
+
+  it.each([
+    ["spaces around =", `SUPABASE_URL = ${LOCAL_URL}`],
+    ["colon form", `SUPABASE_URL: ${LOCAL_URL}`],
+    ["unmatched quotes", `SUPABASE_URL="${LOCAL_URL}'`],
+    ["text after the value", `SUPABASE_URL=${LOCAL_URL} extra`],
+    ["leading whitespace", `  SUPABASE_URL=${LOCAL_URL}`],
+    ["an opening quote left unclosed", `SUPABASE_URL="${LOCAL_URL}\n"`],
+  ])("refuses a non-canonical single line: %s", (_name, text) => {
+    expect(readWorkerSupabaseUrl(text)).toMatchObject({ ok: false, reason: "not_canonical" });
+  });
+
+  it("counts no other key: MY_SUPABASE_URL and SUPABASE_URL_2 are not SUPABASE_URL", () => {
+    expect(readWorkerSupabaseUrl("MY_SUPABASE_URL=a\nSUPABASE_URL_2=b\n")).toEqual({
+      ok: false,
+      reason: "missing",
+      count: 0,
+    });
+  });
+
+  it("the preflight refuses a split-line duplicate before reading the Vault, naming no value", async () => {
+    const d = deps({ devVars: `SUPABASE_URL=${LOCAL_URL}\nSUPABASE_URL\n=http://127.0.0.1:64321\n` });
+    const error = await failure(d);
+    expect(error.message).toMatch(/\.dev\.vars mentions SUPABASE_URL 2 times/);
+    expect(error.message).not.toContain("64321");
+    expect(queryCalls(d.run)).toHaveLength(0);
+  });
+
+  it("the preflight refuses a non-canonical line before reading the Vault", async () => {
+    const d = deps({ devVars: `SUPABASE_URL\n=${LOCAL_URL}\n` });
+    const error = await failure(d);
+    expect(error.message).toMatch(/is not one canonical line/);
+    expect(queryCalls(d.run)).toHaveLength(0);
   });
 });

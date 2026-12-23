@@ -64,6 +64,7 @@ export async function runTeardown(
   {
     timeoutMs = TEARDOWN_STEP_TIMEOUT_MS,
     log = (line: string) => {
+      // eslint-disable-next-line no-console
       console.warn(line);
     },
   }: { timeoutMs?: number; log?: (line: string) => void } = {},
