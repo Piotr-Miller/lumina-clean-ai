@@ -392,11 +392,11 @@ None. No schema change.
 
 #### Automated
 
-- [x] 2.1 Preflight unit test passes
-- [x] 2.2 Type checking passes
-- [x] 2.3 Lint passes on the helpers and specs
-- [x] 2.4 The E2E suite passes on the local stack with the served enhance function
-- [x] 2.5 Staged break: a placeholder edge_function_url secret stops the stall spec in beforeAll, then the secret is deleted and the spec passes
+- [x] 2.1 Preflight unit test passes — fa996c1
+- [x] 2.2 Type checking passes — fa996c1
+- [x] 2.3 Lint passes on the helpers and specs — fa996c1
+- [x] 2.4 The E2E suite passes on the local stack with the served enhance function — fa996c1
+- [x] 2.5 Staged break: a placeholder edge_function_url secret stops the stall spec in beforeAll, then the secret is deleted and the spec passes — fa996c1
 
 #### Manual
 
@@ -406,11 +406,11 @@ None. No schema change.
 
 #### Automated
 
-- [ ] 3.1 Restore and runner unit test passes
-- [ ] 3.2 Type checking passes
-- [ ] 3.3 Lint passes on the helpers and specs
-- [ ] 3.4 The E2E suite passes on the local stack with the served enhance function
-- [ ] 3.5 Staged break: a throwing fixture close is reported, the paths come back exactly, and Sunburst's revision is unchanged
+- [x] 3.1 Restore and runner unit test passes
+- [x] 3.2 Type checking passes
+- [x] 3.3 Lint passes on the helpers and specs
+- [x] 3.4 The E2E suite passes on the local stack with the served enhance function
+- [x] 3.5 Staged break: a throwing fixture close is reported, the paths come back exactly, and Sunburst's revision is unchanged
 
 #### Manual
 

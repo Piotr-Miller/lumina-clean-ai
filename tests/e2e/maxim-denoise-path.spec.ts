@@ -48,10 +48,12 @@ import { test, expect, type Page, type Request } from "@playwright/test";
 import { readFileSync } from "node:fs";
 import { MAXIM_VERSION } from "../../src/lib/services/maxim";
 import { adminClient as sharedAdminClient, supabaseEnv } from "./helpers/env";
+import { readCloudPaths, restoreCloudPaths, updateCloudPath, type PathRow } from "./helpers/cloud-paths";
 import { assertDispatchInert } from "./helpers/dispatch-preflight";
 import { expectOkResponse } from "./helpers/expect-response";
 import { serveFixture, type FixtureServer } from "./helpers/fixture-server";
 import { ensureRealtimeReady } from "./helpers/realtime-ready";
+import { deleteCapturedJob, runTeardown } from "./helpers/teardown";
 import { callbackBody, flipToProcessing, resolveSigningSecret, signCallback } from "./helpers/replicate-stub";
 
 const SPEC = "maxim-denoise-path.spec.ts";
@@ -76,57 +78,8 @@ const CRITICAL_PNG_CHUNKS = ["IHDR", "PLTE", "IDAT", "IEND"];
 const COMPARISON = "Before and after comparison — drag or use arrow keys to compare";
 const ENHANCED = "Your photo — enhanced";
 
-/** The `cloud_paths` columns `update_cloud_path` writes, read to restore them exactly. */
-interface PathRow {
-  id: string;
-  enabled: boolean;
-  is_active: boolean;
-  daily_cap: number | null;
-  monthly_cap: number | null;
-  daily_budget_usd: number | null;
-  monthly_budget_usd: number | null;
-  est_cost_usd: number;
-  revision: number;
-}
-
 function adminClient() {
   return sharedAdminClient(SPEC);
-}
-
-async function readPaths(): Promise<PathRow[]> {
-  const { data, error } = await adminClient()
-    .from("cloud_paths")
-    .select(
-      "id, enabled, is_active, daily_cap, monthly_cap, daily_budget_usd, monthly_budget_usd, est_cost_usd, revision",
-    )
-    .overrideTypes<PathRow[], { merge: false }>();
-  if (error) throw new Error(`${SPEC} setup: reading cloud_paths failed: ${error.message}`);
-  return data;
-}
-
-/** One write through the admin panel's own guarded function, at the row's current revision. */
-async function updatePath(
-  id: string,
-  values: Omit<PathRow, "id" | "is_active" | "revision">,
-  activate: boolean,
-): Promise<void> {
-  const current = (await readPaths()).find((p) => p.id === id);
-  if (!current) throw new Error(`${SPEC} setup: no cloud_paths row "${id}"`);
-  const { data, error } = (await adminClient().rpc("update_cloud_path", {
-    p_path_id: id,
-    p_admin: null,
-    p_enabled: values.enabled,
-    p_activate: activate,
-    p_daily_cap: values.daily_cap,
-    p_monthly_cap: values.monthly_cap,
-    p_daily_budget_usd: values.daily_budget_usd,
-    p_monthly_budget_usd: values.monthly_budget_usd,
-    p_est_cost_usd: values.est_cost_usd,
-    p_expected_revision: current.revision,
-  })) as { data: string | null; error: { message: string } | null };
-  if (error || data !== "updated") {
-    throw new Error(`${SPEC}: update_cloud_path(${id}) returned ${JSON.stringify({ data, error })}`);
-  }
 }
 
 /** A PNG's chunk types in order, and its IHDR size. Throws on anything that is not a PNG. */
@@ -175,37 +128,37 @@ test.describe("MAXIM path: an EXIF-free PNG of at most 1536 px leaves the browse
   let fixture: FixtureServer | null = null;
   let originalPaths: PathRow[] | null = null;
 
-  // Cleanup — close the fixture server, delete exactly the captured job row and
-  // its storage prefix, then put every cloud path back as it was: the
-  // originally active one is re-activated first (so no other path is left
-  // active), then the rest are rewritten with their original values.
+  // Cleanup — every step runs, whatever fails before it, and every error is
+  // reported (helpers/teardown.ts): close the fixture server, delete exactly the captured job row
+  // and its storage prefix, then restore only the cloud_paths rows this test
+  // changed, the originally active one first (helpers/cloud-paths.ts).
   test.afterEach(async () => {
-    if (fixture) {
-      await fixture.close();
-      fixture = null;
-    }
-    const admin = adminClient();
-    if (jobId) {
-      const { data: row } = await admin
-        .from("jobs")
-        .select("user_id")
-        .eq("id", jobId)
-        .maybeSingle<{ user_id: string }>();
-      if (row) {
-        const prefix = `${row.user_id}/${jobId}`;
-        const { data: objects } = await admin.storage.from("photos").list(prefix);
-        if (objects && objects.length > 0) {
-          await admin.storage.from("photos").remove(objects.map((o) => `${prefix}/${o.name}`));
-        }
-        await admin.from("jobs").delete().eq("id", jobId);
-      }
-      jobId = null;
-    }
-    if (originalPaths) {
-      const ordered = [...originalPaths].sort((a, b) => Number(b.is_active) - Number(a.is_active));
-      for (const path of ordered) await updatePath(path.id, path, path.is_active);
-      originalPaths = null;
-    }
+    await runTeardown(SPEC, [
+      {
+        label: "close the fixture server",
+        run: async () => {
+          const open = fixture;
+          fixture = null;
+          if (open) await open.close();
+        },
+      },
+      {
+        label: "delete the captured job and its storage",
+        run: async () => {
+          const id = jobId;
+          jobId = null;
+          if (id) await deleteCapturedJob(adminClient(), id);
+        },
+      },
+      {
+        label: "restore cloud_paths",
+        run: async () => {
+          const snapshot = originalPaths;
+          originalPaths = null;
+          if (snapshot) await restoreCloudPaths(SPEC, snapshot);
+        },
+      },
+    ]);
   });
 
   test("MAXIM active → a 2048 px JPEG with GPS EXIF is sent as a metadata-free 1536×1152 PNG → the stubbed result renders brighter than MAXIM's output → the brightness slider re-renders it with no second create-job", async ({
@@ -232,7 +185,7 @@ test.describe("MAXIM path: an EXIF-free PNG of at most 1536 px leaves the browse
     // Start only from the seeded baseline (Bread active, MAXIM inactive): a run
     // killed before its cleanup leaves MAXIM active, and saving THAT as
     // "original" would make every later run restore the broken state.
-    const before = await readPaths();
+    const before = await readCloudPaths(SPEC);
     const maxim = before.find((p) => p.id === "maxim");
     if (!maxim) throw new Error(`${SPEC} setup: the maxim path row is missing — run npx supabase db reset.`);
     if (!before.some((p) => p.id === "bread" && p.is_active) || maxim.is_active) {
@@ -244,7 +197,8 @@ test.describe("MAXIM path: an EXIF-free PNG of at most 1536 px leaves the browse
       );
     }
     originalPaths = before;
-    await updatePath(
+    await updateCloudPath(
+      SPEC,
       "maxim",
       {
         enabled: true,

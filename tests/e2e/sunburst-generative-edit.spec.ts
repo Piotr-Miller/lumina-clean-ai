@@ -49,11 +49,13 @@
 import { test, expect } from "@playwright/test";
 import { readFileSync } from "node:fs";
 import { adminClient as sharedAdminClient, supabaseEnv } from "./helpers/env";
+import { readCloudPaths, restoreCloudPaths, updateCloudPath, type PathRow } from "./helpers/cloud-paths";
 import { assertDispatchInert } from "./helpers/dispatch-preflight";
 import { expectOkResponse } from "./helpers/expect-response";
 import { stripApp1Segments } from "./helpers/jpeg-exif";
 import { readServeEnv, serveOpenAiStub, type OpenAiStub } from "./helpers/openai-stub";
 import { ensureRealtimeReady } from "./helpers/realtime-ready";
+import { deleteCapturedJob, runTeardown } from "./helpers/teardown";
 
 const SPEC = "sunburst-generative-edit.spec.ts";
 
@@ -73,57 +75,8 @@ const CONSENT = "Send this photo to OpenAI for a generative edit. I'll be asked 
 const WARNING =
   "Cloud AI may redraw faces, change or invent text, add or remove details, and shift colours. Compare with your original before downloading.";
 
-/** The `cloud_paths` columns `update_cloud_path` writes, read to restore them exactly. */
-interface PathRow {
-  id: string;
-  enabled: boolean;
-  is_active: boolean;
-  daily_cap: number | null;
-  monthly_cap: number | null;
-  daily_budget_usd: number | null;
-  monthly_budget_usd: number | null;
-  est_cost_usd: number;
-  revision: number;
-}
-
 function adminClient() {
   return sharedAdminClient(SPEC);
-}
-
-async function readPaths(): Promise<PathRow[]> {
-  const { data, error } = await adminClient()
-    .from("cloud_paths")
-    .select(
-      "id, enabled, is_active, daily_cap, monthly_cap, daily_budget_usd, monthly_budget_usd, est_cost_usd, revision",
-    )
-    .overrideTypes<PathRow[], { merge: false }>();
-  if (error) throw new Error(`${SPEC} setup: reading cloud_paths failed: ${error.message}`);
-  return data;
-}
-
-/** One write through the admin panel's own guarded function, at the row's current revision. */
-async function updatePath(
-  id: string,
-  values: Omit<PathRow, "id" | "is_active" | "revision">,
-  activate: boolean,
-): Promise<void> {
-  const current = (await readPaths()).find((p) => p.id === id);
-  if (!current) throw new Error(`${SPEC} setup: no cloud_paths row "${id}"`);
-  const { data, error } = (await adminClient().rpc("update_cloud_path", {
-    p_path_id: id,
-    p_admin: null,
-    p_enabled: values.enabled,
-    p_activate: activate,
-    p_daily_cap: values.daily_cap,
-    p_monthly_cap: values.monthly_cap,
-    p_daily_budget_usd: values.daily_budget_usd,
-    p_monthly_budget_usd: values.monthly_budget_usd,
-    p_est_cost_usd: values.est_cost_usd,
-    p_expected_revision: current.revision,
-  })) as { data: string | null; error: { message: string } | null };
-  if (error || data !== "updated") {
-    throw new Error(`${SPEC}: update_cloud_path(${id}) returned ${JSON.stringify({ data, error })}`);
-  }
 }
 
 test.describe("Risk #1 (sync path) + consent: a consented Sunburst edit renders its result, and no EXIF leaves the browser", () => {
@@ -135,37 +88,37 @@ test.describe("Risk #1 (sync path) + consent: a consented Sunburst edit renders 
   let stub: OpenAiStub | null = null;
   let originalPaths: PathRow[] | null = null;
 
-  // Cleanup — stop the stub, delete exactly the captured job row and its
-  // storage prefix, then put every cloud path back as it was: the originally
-  // active one is re-activated first (so no other path is left active), then
-  // the rest are rewritten with their original values.
+  // Cleanup — every step runs, whatever fails before it, and every error is
+  // reported (helpers/teardown.ts): close the OpenAI stub, delete exactly the captured job row
+  // and its storage prefix, then restore only the cloud_paths rows this test
+  // changed, the originally active one first (helpers/cloud-paths.ts).
   test.afterEach(async () => {
-    if (stub) {
-      await stub.close();
-      stub = null;
-    }
-    const admin = adminClient();
-    if (jobId) {
-      const { data: row } = await admin
-        .from("jobs")
-        .select("user_id")
-        .eq("id", jobId)
-        .maybeSingle<{ user_id: string }>();
-      if (row) {
-        const prefix = `${row.user_id}/${jobId}`;
-        const { data: objects } = await admin.storage.from("photos").list(prefix);
-        if (objects && objects.length > 0) {
-          await admin.storage.from("photos").remove(objects.map((o) => `${prefix}/${o.name}`));
-        }
-        await admin.from("jobs").delete().eq("id", jobId);
-      }
-      jobId = null;
-    }
-    if (originalPaths) {
-      const ordered = [...originalPaths].sort((a, b) => Number(b.is_active) - Number(a.is_active));
-      for (const path of ordered) await updatePath(path.id, path, path.is_active);
-      originalPaths = null;
-    }
+    await runTeardown(SPEC, [
+      {
+        label: "close the OpenAI stub",
+        run: async () => {
+          const open = stub;
+          stub = null;
+          if (open) await open.close();
+        },
+      },
+      {
+        label: "delete the captured job and its storage",
+        run: async () => {
+          const id = jobId;
+          jobId = null;
+          if (id) await deleteCapturedJob(adminClient(), id);
+        },
+      },
+      {
+        label: "restore cloud_paths",
+        run: async () => {
+          const snapshot = originalPaths;
+          originalPaths = null;
+          if (snapshot) await restoreCloudPaths(SPEC, snapshot);
+        },
+      },
+    ]);
   });
 
   test("Sunburst active → Process stays disabled until the OpenAI consent is ticked → /start makes one edit call → the result renders with the warning beside Download, and the image sent carries no EXIF", async ({
@@ -199,7 +152,7 @@ test.describe("Risk #1 (sync path) + consent: a consented Sunburst edit renders 
     // run killed before its cleanup leaves Sunburst active, and saving THAT as
     // "original" would make every later run restore the broken state while the
     // Bread specs fail on locators that never say why.
-    const before = await readPaths();
+    const before = await readCloudPaths(SPEC);
     const sunburst = before.find((p) => p.id === "sunburst");
     if (!sunburst) throw new Error(`${SPEC} setup: the sunburst path row is missing — run npx supabase db reset.`);
     if (!before.some((p) => p.id === "bread" && p.is_active) || sunburst.is_active) {
@@ -211,7 +164,8 @@ test.describe("Risk #1 (sync path) + consent: a consented Sunburst edit renders 
       );
     }
     originalPaths = before;
-    await updatePath(
+    await updateCloudPath(
+      SPEC,
       "sunburst",
       {
         enabled: true,
