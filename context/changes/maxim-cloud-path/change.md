@@ -40,3 +40,7 @@ Add MAXIM ("Image Denoising" on Replicate, google-research/maxim) as a Cloud AI 
 2026-12-23: the owner accepted 4.5, 5.5, 5.6 and 6.3 at f3eefba. 4.5–5.6 rest on a Lead run of the Phase 6 stub flow on the local stack (panel screenshots, luma per slider step, 0 http(s) requests during the re-tune, the downloaded .jpg byte-identical to the shown image; evidence kept in the gitignored test-photos/private/maxim-cloud-path/acceptance-p5-20261223-1807/); 6.3 on the Phase 6 deliberate breaks.
 
 2026-12-23: owner decision on the Phase 6 review (reviews/impl-review-phase-6-f3eefba.md): F1, F2 and F3 accepted and queued in follow-ups/review-fixes.md. F1 and F2 are a pattern every cloud spec shares (taken from the Sunburst spec, as the plan asked), so they are fixed once across all four; F3 affects no current caller.
+
+2026-12-23: owner decision — after PR #416 rebase-merged, every Progress commit suffix, the nine `accepted at` revisions (1.3, 2.4, 3.5, 4.5, 4.6, 5.5, 5.6, 6.3, 7.4) and the Phase 1 commit pointer in Critical Implementation Details were repointed from branch SHAs to their tree-identical master SHAs. plan.md: Progress and Critical Implementation Details.
+
+2026-12-23: owner confirmed 8.3–8.6 in substance (`evaluations/rollout.md`). They are to be recorded at a master SHA after the rollout PR merges, not at a branch commit.

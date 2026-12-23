@@ -126,7 +126,7 @@ Every client branch keys on the **provider** (rule F4), never on the path id.
 
 - **Keep the long edge at exactly 1536 for larger photos.** MAXIM compiles per padded input shape: 69–79 s for a first call at a shape, against about 30 s for a repeat on a warm instance. With the long edge fixed at 1536, only the short side varies (in steps of 64 after padding), so a warm instance sees few shapes. Do not shrink further "for safety".
 - **Decode the MAXIM output once and keep the pixels.** Live re-tune applies a fresh LUT to a copy of the cached raw `ImageData` (1.77 MP × 4 ≈ 7 MB). Never re-fetch or re-decode on a slider move. Each render mints a new object URL. Revoke the previous one when the next is published, and revoke the last on teardown, using the revoke-prior pattern `useCloudJob.ts:396-404` recommends for decoupled minting.
-- **Phase 1's outcome sets the resampler (owner decision 2026-12-22).** Phase 1 took the stop branch (`evaluations/parity.md`, commit `23480b6`): canvas scaling missed the rated inputs on 8 of 8, and canvas sampling put S17-04's Auto gamma on the other side of the 0.005 highlight guard. Chromium's full-size decode is bit-identical to the rated decode, so Phase 4 takes no canvas scaling anywhere on the MAXIM path, for the upload or for the Auto sampler.
+- **Phase 1's outcome sets the resampler (owner decision 2026-12-22).** Phase 1 took the stop branch (`evaluations/parity.md`, commit `9967be6`): canvas scaling missed the rated inputs on 8 of 8, and canvas sampling put S17-04's Auto gamma on the other side of the 0.005 highlight guard. Chromium's full-size decode is bit-identical to the rated decode, so Phase 4 takes no canvas scaling anywhere on the MAXIM path, for the upload or for the Auto sampler.
   - Read the decoded image 1:1, in strips of at most 512 rows (`drawImage` with a source rectangle at its own size, then `getImageData`). No canvas grows past 16.7 MP, which is iOS Safari's area cap; three of the eight tuning photos exceed it.
   - Downscale with a port of Pillow 12.3's `libImaging/Resample.c` for 8-bit images: a horizontal pass, then a vertical pass, with an 8-bit intermediate, Lanczos (a = 3) support scaled by the reduction factor, and 22-bit fixed-point coefficients with Pillow's rounding.
   - Bit-exactness is the contract. A float re-implementation that is "close" fails it: the gate compares against Pillow's bytes.
@@ -731,7 +731,7 @@ Remove the "switched off" paragraph.
 
 #### Manual
 
-- [x] 1.3 The owner reads `parity.md` and confirms the branch it names — accepted at a1bb8f6ea8d4453bde79bd59fc427630403dfcda
+- [x] 1.3 The owner reads `parity.md` and confirms the branch it names — accepted at 7dda379cc9f034d1117a9c11548ebecd182a71c7
 
 ### Phase 2: Database — the `maxim` path, disabled
 
@@ -743,7 +743,7 @@ Remove the "switched off" paragraph.
 
 #### Manual
 
-- [x] 2.4 After `db reset`, `/admin/cloud` lists `maxim` as disabled, with provider `replicate-maxim`, and Bread is still active — accepted at 3723c8a1043ad2b67aff28541200b3707ddcdcc9
+- [x] 2.4 After `db reset`, `/admin/cloud` lists `maxim` as disabled, with provider `replicate-maxim`, and Bread is still active — accepted at 3a7e6eb7a703e49cf7ed2e1c80e49edaa40c421d
 
 ### Phase 3: Edge — the `replicate-maxim` provider
 
@@ -756,7 +756,7 @@ Remove the "switched off" paragraph.
 
 #### Manual
 
-- [x] 3.5 A reviewer confirms Bread's create body and error mapping did not change — accepted at c6ea164a9ef27fd19da8c9898858d76f83e48b15
+- [x] 3.5 A reviewer confirms Bread's create body and error mapping did not change — accepted at a0b140859c37de8b848b67d5bf7c0daebeddd5c4
 
 ### Phase 4: Enhance UI — MAXIM mode, upload and watchdog
 
@@ -770,8 +770,8 @@ Remove the "switched off" paragraph.
 
 #### Manual
 
-- [x] 4.5 With `maxim` active locally, the Cloud panel shows one gamma slider with Local's Auto, and no strength slider or Provisional note — accepted at f3eefba1640d8e2b0fda26cafea1aaa3be6e0d1e
-- [x] 4.6 The MAXIM landing FAQ wording reads true to the owner — accepted at 419d400face26efcaa979b9fedc6549a79c5aa9d
+- [x] 4.5 With `maxim` active locally, the Cloud panel shows one gamma slider with Local's Auto, and no strength slider or Provisional note — accepted at 3a9eaa8b157a7679f9e55c4f2234567022483517
+- [x] 4.6 The MAXIM landing FAQ wording reads true to the owner — accepted at 23bb2605e6e5a007f81f35d2cfd40e4dadb94445
 
 ### Phase 5: Enhance UI — the gamma result and live re-tune
 
@@ -784,8 +784,8 @@ Remove the "switched off" paragraph.
 
 #### Manual
 
-- [x] 5.5 A stubbed dark result renders brighter, and the slider re-brightens it with no network request — accepted at f3eefba1640d8e2b0fda26cafea1aaa3be6e0d1e
-- [x] 5.6 Download saves the same image the slider shows, as `.jpg` — accepted at f3eefba1640d8e2b0fda26cafea1aaa3be6e0d1e
+- [x] 5.5 A stubbed dark result renders brighter, and the slider re-brightens it with no network request — accepted at 3a9eaa8b157a7679f9e55c4f2234567022483517
+- [x] 5.6 Download saves the same image the slider shows, as `.jpg` — accepted at 3a9eaa8b157a7679f9e55c4f2234567022483517
 
 ### Phase 6: On the MAXIM path, the photo leaves the browser as an EXIF-free PNG of at most 1536 px, and its result renders brightened, re-brightening on the slider without a new job
 
@@ -796,7 +796,7 @@ Remove the "switched off" paragraph.
 
 #### Manual
 
-- [x] 6.3 A staged deliberate break fails the spec — accepted at f3eefba1640d8e2b0fda26cafea1aaa3be6e0d1e
+- [x] 6.3 A staged deliberate break fails the spec — accepted at 3a9eaa8b157a7679f9e55c4f2234567022483517
 
 ### Phase 7: Correct every pointer
 
@@ -808,14 +808,14 @@ Remove the "switched off" paragraph.
 
 #### Manual
 
-- [x] 7.4 The owner confirms the `AGENTS.md` cost-protection paragraph matches the migrations — accepted at da6ec2afd776599cd9d7c0aa1daa06c8d5768ad4
+- [x] 7.4 The owner confirms the `AGENTS.md` cost-protection paragraph matches the migrations — accepted at ffebb8524a177adc1b28b16bacc228edb3ce6c19
 
 ### Phase 8: Dark production rollout and hosted smoke
 
 #### Automated
 
-- [x] 8.1 The migration is applied to production
-- [x] 8.2 (paid) The maintainer smoke runs three MAXIM jobs on licensed tuning photos
+- [x] 8.1 The migration is applied to production — 129ce3c
+- [x] 8.2 (paid) The maintainer smoke runs three MAXIM jobs on licensed tuning photos — 129ce3c
 
 #### Manual
 
