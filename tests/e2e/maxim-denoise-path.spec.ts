@@ -48,6 +48,7 @@ import { test, expect, type Page, type Request } from "@playwright/test";
 import { readFileSync } from "node:fs";
 import { MAXIM_VERSION } from "../../src/lib/services/maxim";
 import { adminClient as sharedAdminClient, supabaseEnv } from "./helpers/env";
+import { assertDispatchInert } from "./helpers/dispatch-preflight";
 import { expectOkResponse } from "./helpers/expect-response";
 import { serveFixture, type FixtureServer } from "./helpers/fixture-server";
 import { ensureRealtimeReady } from "./helpers/realtime-ready";
@@ -166,6 +167,10 @@ function meanLuma(page: Page, src: string): Promise<number> {
 }
 
 test.describe("MAXIM path: an EXIF-free PNG of at most 1536 px leaves the browser, and the result renders brightened, re-brightening without a new job", () => {
+  // Before any test here can submit: refuse a stack whose Vault could dispatch a job
+  // to a paid provider (helpers/dispatch-preflight.ts; tests/e2e/RULES.md).
+  test.beforeAll(() => assertDispatchInert(SPEC));
+
   let jobId: string | null = null;
   let fixture: FixtureServer | null = null;
   let originalPaths: PathRow[] | null = null;

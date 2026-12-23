@@ -30,6 +30,7 @@ import { test, expect, type Page, type Request } from "@playwright/test";
 import { readFileSync } from "node:fs";
 import { detectOrientation, type OrientationDetection } from "../../src/lib/engines/exif-orientation";
 import { adminClient as sharedAdminClient } from "./helpers/env";
+import { assertDispatchInert } from "./helpers/dispatch-preflight";
 import { expectOkResponse } from "./helpers/expect-response";
 import { stripApp1Segments } from "./helpers/jpeg-exif";
 
@@ -178,6 +179,10 @@ async function decodeStoredLayout(page: Page, jpeg: Uint8Array) {
 }
 
 test.describe("Phase 2: an EXIF-oriented JPEG reaches Cloud AI upright and untagged", () => {
+  // Before any test here can submit: refuse a stack whose Vault could dispatch a job
+  // to a paid provider (helpers/dispatch-preflight.ts; tests/e2e/RULES.md).
+  test.beforeAll(() => assertDispatchInert("cloud-upload-orientation.spec.ts"));
+
   let jobId: string | null = null;
   let upload: UploadTracker | null = null;
 

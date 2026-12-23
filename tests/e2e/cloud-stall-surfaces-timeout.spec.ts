@@ -36,6 +36,7 @@
 import { test, expect } from "@playwright/test";
 import { readFileSync } from "node:fs";
 import { adminClient as sharedAdminClient } from "./helpers/env";
+import { assertDispatchInert } from "./helpers/dispatch-preflight";
 import { expectOkResponse } from "./helpers/expect-response";
 
 // The wait crosses Playwright's default 30 s test timeout by design: the
@@ -63,6 +64,10 @@ function adminClient() {
 }
 
 test.describe("Risk #1 (stall half): a stuck cloud job surfaces a terminal failure, never an eternal spinner", () => {
+  // Before any test here can submit: refuse a stack whose Vault could dispatch a job
+  // to a paid provider (helpers/dispatch-preflight.ts; tests/e2e/RULES.md).
+  test.beforeAll(() => assertDispatchInert("cloud-stall-surfaces-timeout.spec.ts"));
+
   let jobId: string | null = null;
 
   // Cleanup — delete exactly what this test created: the captured job row and

@@ -49,6 +49,7 @@
 import { test, expect } from "@playwright/test";
 import { readFileSync } from "node:fs";
 import { adminClient as sharedAdminClient, supabaseEnv } from "./helpers/env";
+import { assertDispatchInert } from "./helpers/dispatch-preflight";
 import { expectOkResponse } from "./helpers/expect-response";
 import { stripApp1Segments } from "./helpers/jpeg-exif";
 import { readServeEnv, serveOpenAiStub, type OpenAiStub } from "./helpers/openai-stub";
@@ -126,6 +127,10 @@ async function updatePath(
 }
 
 test.describe("Risk #1 (sync path) + consent: a consented Sunburst edit renders its result, and no EXIF leaves the browser", () => {
+  // Before any test here can submit: refuse a stack whose Vault could dispatch a job
+  // to a paid provider (helpers/dispatch-preflight.ts; tests/e2e/RULES.md).
+  test.beforeAll(() => assertDispatchInert(SPEC));
+
   let jobId: string | null = null;
   let stub: OpenAiStub | null = null;
   let originalPaths: PathRow[] | null = null;
