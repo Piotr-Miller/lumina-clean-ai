@@ -214,6 +214,54 @@ describe("runTeardown", () => {
     expect(error?.message).toBe(`${CALLER}: teardown failed in 1 step(s):\n- close fixture: timed out after 0.02 s`);
   });
 
+  it("a restore whose first write settles after the timeout never starts a second write, and the late result is logged", async () => {
+    // Two rows differ, so an unbounded restore would write twice.
+    const now = [
+      row("bread", { enabled: true, is_active: false, daily_cap: null, monthly_cap: null, revision: 11 }),
+      row("maxim", { enabled: true, is_active: true, revision: 21 }),
+      row("sunburst", { est_cost_usd: 0.5, revision: 30 }),
+    ];
+    const writes: string[] = [];
+    const signals: (AbortSignal | undefined)[] = [];
+    let settleFirst: (result: string) => void = () => undefined;
+    const store: CloudPathsStore = {
+      read: () => Promise.resolve(now.map((r) => ({ ...r }))),
+      update(id, _values, _activate, _rev, signal) {
+        writes.push(id);
+        signals.push(signal);
+        return new Promise<string>((resolve) => {
+          settleFirst = resolve;
+        });
+      },
+    };
+    const logged: string[] = [];
+    let restore: Promise<void> | undefined;
+    const error = await runTeardown(
+      CALLER,
+      [
+        {
+          label: "restore cloud_paths",
+          run: (signal) => (restore = restoreCloudPaths(CALLER, SNAPSHOT, store, signal)),
+        },
+      ],
+      { timeoutMs: 20, log: (line) => logged.push(line) },
+    ).catch((e: unknown) => e as Error);
+    expect(error?.message).toBe(
+      `${CALLER}: teardown failed in 1 step(s):\n- restore cloud_paths: timed out after 0.02 s`,
+    );
+    expect(writes).toEqual(["bread"]);
+    expect(signals[0]?.aborted).toBe(true);
+
+    settleFirst("updated");
+    await restore?.catch(() => undefined);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(writes).toEqual(["bread"]);
+    expect(logged).toHaveLength(1);
+    expect(logged[0]).toMatch(
+      /teardown step "restore cloud_paths" rejected after its timeout: stopped: the teardown step timed out/,
+    );
+  });
+
   it("reports a step that throws synchronously, and runs the rest", async () => {
     const ran: string[] = [];
     const error = await runTeardown(CALLER, [

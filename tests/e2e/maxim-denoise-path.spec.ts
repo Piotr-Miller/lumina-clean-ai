@@ -137,10 +137,10 @@ test.describe("MAXIM path: an EXIF-free PNG of at most 1536 px leaves the browse
     await runTeardown(SPEC, [
       {
         label: "restore cloud_paths",
-        run: async () => {
+        run: async (signal) => {
           const snapshot = originalPaths;
           originalPaths = null;
-          if (snapshot) await restoreCloudPaths(SPEC, snapshot);
+          if (snapshot) await restoreCloudPaths(SPEC, snapshot, undefined, signal);
         },
       },
       {

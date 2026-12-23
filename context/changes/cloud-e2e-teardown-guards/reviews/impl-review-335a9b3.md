@@ -1,0 +1,73 @@
+<!-- IMPL-REVIEW-REPORT -->
+
+# Implementation Review: Cloud E2E specs restore only what they changed, and refuse a live dispatch
+
+- **Plan**: `context/changes/cloud-e2e-teardown-guards/plan.md`
+- **Scope**: full (phases 1–3)
+- **Session**: fresh
+- **Base**: `ac00ff0630c4832ba3c91030ac1f6f13c70cf00f` (explicit)
+- **Head**: `335a9b32b35efb8e48b1fdc18c770129d8a4baa6`
+- **Worktree**: excluded
+- **Checks ran at**: `335a9b32b35efb8e48b1fdc18c770129d8a4baa6`
+- **Manual acceptance**: 0 of 3 confirmed — pending: 1.5, 2.6, 3.6
+- **Date**: 2026-12-24
+- **Verdict**: REJECTED
+- **Findings**: 1 critical, 1 warning, 0 observations
+
+## Verdicts
+
+| Dimension           | Verdict |
+| ------------------- | ------- |
+| Plan Adherence      | PASS    |
+| Scope Discipline    | PASS    |
+| Safety & Quality    | FAIL    |
+| Architecture        | PASS    |
+| Pattern Consistency | PASS    |
+| Success Criteria    | WARNING |
+
+## Findings
+
+### F1 — The preflight and Wrangler can resolve different database targets
+
+- **Severity**: ❌ CRITICAL
+- **Impact**: 🔎 MEDIUM — real tradeoff worth pausing over
+- **Dimension**: Safety & Quality
+- **Location**: `tests/e2e/helpers/dispatch-preflight.ts:48`
+- **Detail**: The preflight's parser returns the first matching assignment. The pinned Wrangler uses dotenv to load `.dev.vars`, which takes the last assignment. A read-only comparison with synthetic values confirmed the two parsers select different loopback ports from the same input. A duplicate value left after a local stack change can let the preflight query the CLI stack while create-job uses a different, potentially dispatch-enabled stack. This leaves plan-review F1 open for that configuration.
+- **Fix**: Derive the Worker binding and the checked origin from one effective configuration using Wrangler’s parsing semantics, and cover duplicate assignments before the Vault query.
+  - Strength: Checks the value the app uses to submit jobs.
+  - Tradeoff: Requires sharing the launch configuration or verifying the effective binding.
+  - Confidence: HIGH — parser divergence was reproduced without a stack.
+  - Blind spot: The isolated check did not launch a Worker or submit a job.
+- **Decision**: FIXED — the preflight now fails closed when `.dev.vars` (or `supabase status`) assigns the URL more than once, `export ` and colon forms included, and reads a single assignment with dotenv's quote and comment handling, unit-tested for a duplicate, quoted values and an `export ` prefix. Was: ACCEPTED — Lead decision 2026-12-24 (the owner asked the Lead to run this change; the owner may overturn): fix. Do not imitate dotenv: the preflight fails closed when `.dev.vars` assigns `SUPABASE_URL` more than once (in any form, `export ` prefix included), and reads a single assignment with dotenv's quote handling (single, double or no quotes, trailing comment on an unquoted value). Unit-test a duplicate assignment, quoted values and an `export ` prefix. Applied in the impl-review fix commit.
+
+### F2 — A timed-out path restore can continue writing after teardown
+
+- **Severity**: ⚠️ WARNING
+- **Impact**: 🔎 MEDIUM — real tradeoff worth pausing over
+- **Dimension**: Safety & Quality
+- **Location**: `tests/e2e/helpers/teardown.ts:24` and `tests/e2e/helpers/cloud-paths.ts:177`
+- **Detail**: The timeout bounds the wait through `Promise.race`. It does not stop the multi-write restore. If its pending RPC later settles while the worker is still alive, the restore can initiate more writes after the runner moved on. A rejection after timeout is also absent from the aggregated result. The never-settling unit case verifies that later steps start, leaving late settlement uncovered. The restore-first ordering addresses the original stalled-close case in plan-review F3.
+- **Fix**: Pass a deadline or cancellation signal into the restore and check it before every read and write. Cancel supported in-flight calls and test that a late response cannot trigger another write.
+  - Strength: Prevents the abandoned restore from initiating further writes.
+  - Tradeoff: Requires propagating the deadline through the store interface.
+  - Confidence: HIGH — the race leaves the underlying promise running.
+  - Blind spot: A database write already accepted by the server may still commit. Treat that outcome as unknown until read back.
+- **Decision**: FIXED — `runTeardown` now aborts each step's `AbortSignal` at its timeout and logs a late rejection, and `restoreCloudPaths` checks the signal before every read and write and passes it to Supabase via `.abortSignal()`, unit-tested so a late-settling first write never triggers a second. Was: ACCEPTED — Lead decision 2026-12-24: fix. `runTeardown` gives each step an `AbortSignal` that fires at its timeout; `restoreCloudPaths` checks it before every read and every write and passes it to the Supabase calls that accept one (`.abortSignal()`), so a timed-out restore never starts another write. A step that rejects after its timeout is still reported (the runner records it as `<label>: timed out after <n> s`; a late rejection is logged, not lost). Unit-test that a late-settling first write does not trigger a second write. Applied in the impl-review fix commit.
+
+## Verification
+
+| Progress          | Evidence                                                                                                                                                                                                                              |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1.1–1.2, 2.1, 3.1 | `npm run test:unit` exited 0. 45 files and 839 tests passed, including all three focused suites.                                                                                                                                      |
+| 1.3, 2.2, 3.2     | `npm run typecheck` exited 0.                                                                                                                                                                                                         |
+| 1.4, 2.3, 3.3     | Local ESLint exited 0 on the slider, the three unit test files, and `tests/e2e`.                                                                                                                                                      |
+| 2.4–2.5, 3.4–3.5  | Implementer ran the local suite and both staged breaks, per Lead. The review did not rerun them or write to the database. Phase 3’s staged close failure covers a rejection. It does not exercise a timed-out restore settling later. |
+
+## Review Notes
+
+- **Bookkeeping in diff**: `change.md`, `conduct/usage.md`, `plan-brief.md`, `plan.md`, and `reviews/plan-review.md` under the change directory.
+- Excluded the pre-existing working-tree note in `change.md` from implementation evidence and preserved it in the status update.
+- Phase 1 preserves the single-thumb name and omits the label prop when delegating to Radix. All six job-submitting specs adopt preflight. Both path-switching specs adopt the shared restore and cleanup runner.
+- The review-fix commit documents exclusive stack use as the accepted operating constraint for plan-review F2. It also makes every nonempty Vault result block dispatch, closing the false-pass case in plan-review F4.
+- The lesson filter selected 37 of 41 entries. Mutation testing did not apply because the change modifies the E2E harness around the mapped risks and leaves their underlying application behavior intact.
