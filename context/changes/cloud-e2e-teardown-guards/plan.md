@@ -406,11 +406,11 @@ None. No schema change.
 
 #### Automated
 
-- [x] 3.1 Restore and runner unit test passes
-- [x] 3.2 Type checking passes
-- [x] 3.3 Lint passes on the helpers and specs
-- [x] 3.4 The E2E suite passes on the local stack with the served enhance function
-- [x] 3.5 Staged break: a throwing fixture close is reported, the paths come back exactly, and Sunburst's revision is unchanged
+- [x] 3.1 Restore and runner unit test passes — e65bdd4
+- [x] 3.2 Type checking passes — e65bdd4
+- [x] 3.3 Lint passes on the helpers and specs — e65bdd4
+- [x] 3.4 The E2E suite passes on the local stack with the served enhance function — e65bdd4
+- [x] 3.5 Staged break: a throwing fixture close is reported, the paths come back exactly, and Sunburst's revision is unchanged — e65bdd4
 
 #### Manual
 
