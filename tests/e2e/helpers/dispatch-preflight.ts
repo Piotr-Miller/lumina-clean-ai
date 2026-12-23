@@ -40,20 +40,39 @@ export interface DispatchPreflightDeps {
 
 const defaultReadDevVars = () => readFile(join(repoRoot, ".dev.vars"), "utf8");
 
+export type EnvLookup = { kind: "none" } | { kind: "one"; value: string } | { kind: "many"; count: number };
+
+const escapeRe = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
 /**
- * The value of `name` in dotenv-style text (`NAME=value` or `NAME="value"`), or
- * undefined. Only that one line is parsed. Nothing else in the text is kept, so
- * no other value (keys, secrets) can reach an error message.
+ * Every assignment of `name` in dotenv-style text, as Wrangler's dotenv would see
+ * it: `NAME=value`, `NAME: value`, with or without an `export ` prefix. One
+ * assignment is read with dotenv's quote handling: a single- or double-quoted
+ * value is taken between its quotes, an unquoted one up to a `#` comment and
+ * trimmed. More than one is reported as `many`, never resolved: dotenv takes the
+ * last and a reader that took the first would check a different stack (impl
+ * review F1). Only that name's lines are parsed, so no other value (keys,
+ * secrets) can reach an error message.
  */
-export function readEnvValue(text: string, name: string): string | undefined {
-  for (const line of text.split(/\r?\n/)) {
-    const m = /^\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*)$/.exec(line);
-    if (m?.[1] !== name) continue;
-    const raw = m[2].trim();
-    const quoted = /^(["'])(.*)\1$/.exec(raw);
-    return quoted ? quoted[2] : raw;
+export function lookupEnv(text: string, name: string): EnvLookup {
+  const line = new RegExp(`^\\s*(?:export\\s+)?${escapeRe(name)}\\s*(?:=|:\\s)(.*)$`);
+  const values: string[] = [];
+  for (const raw of text.split(/\r?\n/)) {
+    const m = line.exec(raw);
+    if (!m) continue;
+    const rest = m[1].trim();
+    const quoted = /^(["'])(.*?)\1\s*(?:#.*)?$/.exec(rest);
+    values.push(quoted ? quoted[2] : (rest.split("#", 1)[0] ?? "").trim());
   }
-  return undefined;
+  if (values.length > 1) return { kind: "many", count: values.length };
+  return values.length === 1 ? { kind: "one", value: values[0] } : { kind: "none" };
+}
+
+/** The single value of `name`, or undefined when there is none. Throws `onMany` when assigned more than once. */
+function singleEnvValue(text: string, name: string, onMany: (count: number) => Error): string | undefined {
+  const found = lookupEnv(text, name);
+  if (found.kind === "many") throw onMany(found.count);
+  return found.kind === "one" ? found.value : undefined;
 }
 
 function originOf(value: string | undefined): string | undefined {
@@ -78,7 +97,16 @@ async function cliStackOrigin(caller: string, run: CliRunner): Promise<string> {
         "Start the local stack with `npx supabase start`.",
     );
   }
-  const origin = originOf(readEnvValue(stdout, "API_URL"));
+  const origin = originOf(
+    singleEnvValue(
+      stdout,
+      "API_URL",
+      (count) =>
+        new Error(
+          `${caller}: dispatch preflight cannot verify the stack: \`supabase status\` reported API_URL ${count} times.`,
+        ),
+    ),
+  );
   if (!origin) {
     throw new Error(`${caller}: dispatch preflight cannot verify the stack: \`supabase status\` reported no API_URL.`);
   }
@@ -124,7 +152,18 @@ export async function assertDispatchInert(caller: string, deps: DispatchPrefligh
         "database is unknown. Write SUPABASE_URL for the local stack into .dev.vars (tests/README.md).",
     );
   }
-  const workerOrigin = originOf(readEnvValue(devVars, "SUPABASE_URL"));
+  const workerOrigin = originOf(
+    singleEnvValue(
+      devVars,
+      "SUPABASE_URL",
+      (count) =>
+        new Error(
+          `${caller}: dispatch preflight cannot verify the stack: .dev.vars assigns SUPABASE_URL ${count} times. ` +
+            "Wrangler would use the last one, so which database the Worker writes to is ambiguous. Keep exactly one " +
+            "SUPABASE_URL line, pointing at the stack `npx supabase status` reports, then re-run.",
+        ),
+    ),
+  );
   if (!workerOrigin) {
     throw new Error(
       `${caller}: dispatch preflight cannot verify the stack: .dev.vars has no SUPABASE_URL, so the Worker's ` +

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { assertDispatchInert, readEnvValue, type DispatchPreflightDeps } from "./e2e/helpers/dispatch-preflight";
+import { assertDispatchInert, lookupEnv, type DispatchPreflightDeps } from "./e2e/helpers/dispatch-preflight";
 import type { CliRunner } from "./e2e/helpers/supabase-cli";
 
 /**
@@ -131,6 +131,20 @@ describe("assertDispatchInert — the Vault", () => {
 });
 
 describe("assertDispatchInert — one stack", () => {
+  it("fails closed when .dev.vars assigns SUPABASE_URL twice, even if the first matches, before reading the Vault", async () => {
+    const d = deps({ devVars: `SUPABASE_URL=${LOCAL}\nexport SUPABASE_URL="http://127.0.0.1:55321"\n` });
+    const error = await failure(d);
+    expect(error.message).toMatch(/\.dev\.vars assigns SUPABASE_URL 2 times/);
+    expect(error.message).not.toContain("55321");
+    expect(queryCalls(d.run)).toHaveLength(0);
+  });
+
+  it("accepts a single quoted or exported SUPABASE_URL in .dev.vars", async () => {
+    await expect(
+      assertDispatchInert(CALLER, deps({ devVars: `export SUPABASE_URL='${LOCAL}' # local\n` })),
+    ).resolves.toBeUndefined();
+  });
+
   it("fails on a port mismatch between the CLI's stack and SUPABASE_URL, before reading the Vault", async () => {
     const d = deps({ status: statusEnv("http://127.0.0.1:64321") });
     const error = await failure(d);
@@ -194,11 +208,30 @@ describe("assertDispatchInert — one stack", () => {
   });
 });
 
-describe("readEnvValue", () => {
-  it("reads a plain, quoted or exported value, and only the named line", () => {
-    expect(readEnvValue("A=1\nSUPABASE_URL=http://x:1\n", "SUPABASE_URL")).toBe("http://x:1");
-    expect(readEnvValue('SUPABASE_URL="http://x:1"', "SUPABASE_URL")).toBe("http://x:1");
-    expect(readEnvValue("export SUPABASE_URL='http://x:1'\r\n", "SUPABASE_URL")).toBe("http://x:1");
-    expect(readEnvValue("MY_SUPABASE_URL=http://y:2", "SUPABASE_URL")).toBeUndefined();
+describe("lookupEnv", () => {
+  it("reads a single plain, quoted or exported value, and only the named line", () => {
+    expect(lookupEnv("A=1\nSUPABASE_URL=http://x:1\n", "SUPABASE_URL")).toEqual({ kind: "one", value: "http://x:1" });
+    expect(lookupEnv('SUPABASE_URL="http://x:1"', "SUPABASE_URL")).toEqual({ kind: "one", value: "http://x:1" });
+    expect(lookupEnv("SUPABASE_URL='http://x:1' # local", "SUPABASE_URL")).toEqual({
+      kind: "one",
+      value: "http://x:1",
+    });
+    expect(lookupEnv("export SUPABASE_URL=http://x:1 # local\r\n", "SUPABASE_URL")).toEqual({
+      kind: "one",
+      value: "http://x:1",
+    });
+    expect(lookupEnv('SUPABASE_URL="http://x:1#frag"', "SUPABASE_URL")).toEqual({
+      kind: "one",
+      value: "http://x:1#frag",
+    });
+    expect(lookupEnv("MY_SUPABASE_URL=http://y:2\nSUPABASE_URL_2=z", "SUPABASE_URL")).toEqual({ kind: "none" });
+  });
+
+  it("reports every assignment form as a duplicate: plain, export prefix and the colon form", () => {
+    expect(lookupEnv("SUPABASE_URL=a\nexport SUPABASE_URL=b", "SUPABASE_URL")).toEqual({ kind: "many", count: 2 });
+    expect(lookupEnv("SUPABASE_URL: a\n  SUPABASE_URL = 'b'\nSUPABASE_URL=\"c\"", "SUPABASE_URL")).toEqual({
+      kind: "many",
+      count: 3,
+    });
   });
 });

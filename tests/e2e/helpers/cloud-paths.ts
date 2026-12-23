@@ -52,26 +52,33 @@ export const POLICY_FIELDS = [
 
 /** The I/O the helpers need, so a unit test can drive them with no database. */
 export interface CloudPathsStore {
-  read(): Promise<PathRow[]>;
+  read(signal?: AbortSignal): Promise<PathRow[]>;
   /** Calls `update_cloud_path` and resolves to its text result. Rejects on a returned `{ error }`. */
-  update(id: string, values: PathValues, activate: boolean, expectedRevision: number): Promise<string>;
+  update(
+    id: string,
+    values: PathValues,
+    activate: boolean,
+    expectedRevision: number,
+    signal?: AbortSignal,
+  ): Promise<string>;
 }
 
 /** The real store: the guarded service-role client from `helpers/env.ts`. */
 export function supabaseCloudPathsStore(caller: string): CloudPathsStore {
   return {
-    async read() {
-      const { data, error } = await adminClient(caller)
+    async read(signal) {
+      let query = adminClient(caller)
         .from("cloud_paths")
         .select(
           "id, enabled, is_active, daily_cap, monthly_cap, daily_budget_usd, monthly_budget_usd, est_cost_usd, revision",
-        )
-        .overrideTypes<PathRow[], { merge: false }>();
+        );
+      if (signal) query = query.abortSignal(signal);
+      const { data, error } = await query.overrideTypes<PathRow[], { merge: false }>();
       if (error) throw new Error(`reading cloud_paths failed: ${error.message}`);
       return data;
     },
-    async update(id, values, activate, expectedRevision) {
-      const { data, error } = (await adminClient(caller).rpc("update_cloud_path", {
+    async update(id, values, activate, expectedRevision, signal) {
+      let call = adminClient(caller).rpc("update_cloud_path", {
         p_path_id: id,
         p_admin: null,
         p_enabled: values.enabled,
@@ -82,17 +89,33 @@ export function supabaseCloudPathsStore(caller: string): CloudPathsStore {
         p_monthly_budget_usd: values.monthly_budget_usd,
         p_est_cost_usd: values.est_cost_usd,
         p_expected_revision: expectedRevision,
-      })) as { data: string | null; error: { message: string } | null };
+      });
+      if (signal) call = call.abortSignal(signal);
+      const { data, error } = (await call) as { data: string | null; error: { message: string } | null };
       if (error) throw new Error(`update_cloud_path(${id}) failed: ${error.message}`);
       return String(data);
     },
   };
 }
 
-export function readCloudPaths(caller: string, store = supabaseCloudPathsStore(caller)): Promise<PathRow[]> {
-  return store.read().catch((err: unknown) => {
-    throw new Error(`${caller}: ${(err as Error).message}`);
-  });
+/** Throws when `signal` has fired: called before every read and write, so a timed-out restore starts no more. */
+function stopIfAborted(signal: AbortSignal | undefined): void {
+  if (signal?.aborted) throw new Error("stopped: the teardown step timed out, so no further cloud_paths read or write");
+}
+
+export function readCloudPaths(
+  caller: string,
+  store = supabaseCloudPathsStore(caller),
+  signal?: AbortSignal,
+): Promise<PathRow[]> {
+  return Promise.resolve()
+    .then(() => {
+      stopIfAborted(signal);
+      return store.read(signal);
+    })
+    .catch((err: unknown) => {
+      throw new Error(`${caller}: ${(err as Error).message}`);
+    });
 }
 
 /** One write at the row's CURRENT revision, read immediately before. Throws unless the result is "updated". */
@@ -102,10 +125,12 @@ export async function updateCloudPath(
   values: PathValues,
   activate: boolean,
   store = supabaseCloudPathsStore(caller),
+  signal?: AbortSignal,
 ): Promise<void> {
-  const current = (await readCloudPaths(caller, store)).find((p) => p.id === id);
+  const current = (await readCloudPaths(caller, store, signal)).find((p) => p.id === id);
   if (!current) throw new Error(`${caller}: no cloud_paths row "${id}"`);
-  const result = await store.update(id, values, activate, current.revision);
+  stopIfAborted(signal);
+  const result = await store.update(id, values, activate, current.revision, signal);
   if (result !== "updated") {
     throw new Error(`${caller}: update_cloud_path(${id}) returned "${result}", expected "updated"`);
   }
@@ -133,14 +158,21 @@ function values(row: PathRow): PathValues {
  * attempted. Throws ONE error listing every failure, a row missing now, a row
  * added since the snapshot, and the case where no row was active in the
  * snapshot but one is now (the function cannot deactivate it).
+ *
+ * `signal` is the teardown step's (helpers/teardown.ts): once it fires, the
+ * restore starts no further read or write and stops with what it has. A write
+ * the server already accepted may still commit, so its outcome is unknown until
+ * read back (impl review F2).
  */
 export async function restoreCloudPaths(
   caller: string,
   snapshot: PathRow[],
   store = supabaseCloudPathsStore(caller),
+  signal?: AbortSignal,
 ): Promise<void> {
   const failures: string[] = [];
   const attempt = async (what: string, write: () => Promise<void>) => {
+    stopIfAborted(signal);
     try {
       await write();
     } catch (err) {
@@ -150,7 +182,7 @@ export async function restoreCloudPaths(
 
   let current: PathRow[];
   try {
-    current = await readCloudPaths(caller, store);
+    current = await readCloudPaths(caller, store, signal);
   } catch (err) {
     throw new Error(`${caller}: restoring cloud_paths failed before any write: ${(err as Error).message}`);
   }
@@ -177,7 +209,7 @@ export async function restoreCloudPaths(
     if (now && differs(now, originallyActive)) {
       attempted.add(originallyActive.id);
       await attempt(`restoring "${originallyActive.id}" (originally active)`, () =>
-        updateCloudPath(caller, originallyActive.id, values(originallyActive), true, store),
+        updateCloudPath(caller, originallyActive.id, values(originallyActive), true, store, signal),
       );
     }
   }
@@ -185,8 +217,9 @@ export async function restoreCloudPaths(
   // The first write deactivated whatever the spec activated, so re-read before
   // deciding what still differs: a row whose only change was is_active needs no write.
   let afterActive: PathRow[] | null = null;
+  stopIfAborted(signal);
   try {
-    afterActive = await readCloudPaths(caller, store);
+    afterActive = await readCloudPaths(caller, store, signal);
   } catch (err) {
     failures.push(`re-reading cloud_paths after the active restore: ${(err as Error).message}`);
   }
@@ -196,7 +229,7 @@ export async function restoreCloudPaths(
       if (!now || attempted.has(snap.id) || !differs(now, snap)) continue;
       attempted.add(snap.id);
       await attempt(`restoring "${snap.id}"`, () =>
-        updateCloudPath(caller, snap.id, values(snap), snap.is_active, store),
+        updateCloudPath(caller, snap.id, values(snap), snap.is_active, store, signal),
       );
     }
   }
