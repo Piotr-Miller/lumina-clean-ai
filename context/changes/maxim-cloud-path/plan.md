@@ -770,7 +770,7 @@ Remove the "switched off" paragraph.
 
 #### Manual
 
-- [ ] 4.5 With `maxim` active locally, the Cloud panel shows one gamma slider with Local's Auto, and no strength slider or Provisional note
+- [x] 4.5 With `maxim` active locally, the Cloud panel shows one gamma slider with Local's Auto, and no strength slider or Provisional note — accepted at f3eefba1640d8e2b0fda26cafea1aaa3be6e0d1e
 - [x] 4.6 The MAXIM landing FAQ wording reads true to the owner — accepted at 419d400face26efcaa979b9fedc6549a79c5aa9d
 
 ### Phase 5: Enhance UI — the gamma result and live re-tune
@@ -784,27 +784,27 @@ Remove the "switched off" paragraph.
 
 #### Manual
 
-- [ ] 5.5 A stubbed dark result renders brighter, and the slider re-brightens it with no network request
-- [ ] 5.6 Download saves the same image the slider shows, as `.jpg`
+- [x] 5.5 A stubbed dark result renders brighter, and the slider re-brightens it with no network request — accepted at f3eefba1640d8e2b0fda26cafea1aaa3be6e0d1e
+- [x] 5.6 Download saves the same image the slider shows, as `.jpg` — accepted at f3eefba1640d8e2b0fda26cafea1aaa3be6e0d1e
 
 ### Phase 6: On the MAXIM path, the photo leaves the browser as an EXIF-free PNG of at most 1536 px, and its result renders brightened, re-brightening on the slider without a new job
 
 #### Automated
 
-- [x] 6.1 The spec passes against the served stack
-- [x] 6.2 The whole E2E suite still passes
+- [x] 6.1 The spec passes against the served stack — f3eefba
+- [x] 6.2 The whole E2E suite still passes — f3eefba
 
 #### Manual
 
-- [ ] 6.3 A staged deliberate break fails the spec
+- [x] 6.3 A staged deliberate break fails the spec — accepted at f3eefba1640d8e2b0fda26cafea1aaa3be6e0d1e
 
 ### Phase 7: Correct every pointer
 
 #### Automated
 
-- [ ] 7.1 The old path list is gone from `AGENTS.md`
-- [ ] 7.2 The provider header no longer says two
-- [ ] 7.3 Formatting holds
+- [x] 7.1 The old path list is gone from `AGENTS.md`
+- [x] 7.2 The provider header no longer says two
+- [x] 7.3 Formatting holds
 
 #### Manual
 

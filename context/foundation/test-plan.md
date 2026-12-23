@@ -75,6 +75,17 @@ job has already counted at the claim. The browser-level proof is
 `tests/e2e/sunburst-generative-edit.spec.ts` (against a stub); the hosted task is
 checked by hand in `cloud-live-smoke.md` § "Sunburst (sync path)".
 
+**R1 on the MAXIM path (change `maxim-cloud-path`, provider `replicate-maxim`).**
+It is async through Replicate like Bread, so all of R1 applies: the same
+`/callback`, signature check and webhook guard. What differs is the cold start:
+the client watchdog waits 600 s from the first `processing` event on this
+provider only (`MAXIM_PROCESSING_WATCHDOG_MS`, `src/lib/cloud-path-mode.ts`),
+against a measured 460 s cold call. The browser-level proof is
+`tests/e2e/maxim-denoise-path.spec.ts` (against a stub): the upload leaves as an
+EXIF-free PNG of at most 1536 px, and the result renders brightened and re-tunes
+without a new job. The hosted path is checked by hand in `cloud-live-smoke.md`
+§ "MAXIM (async path)".
+
 Note on out-of-scope failure modes: a Replicate provider outage or a
 Cloudflare/Supabase platform outage is High-impact × Low-likelihood and
 belongs to observability/alerting and the deploy-smoke checklist, not a
@@ -255,7 +266,7 @@ relevant rollout phase ships; before that it reads "TBD — see §3 Phase <N>."
   workerd**, NOT `astro dev`, to avoid the dev-only Vite-SSR React-dup crash
   (issue #15); it starts its own server every run (`reuseExistingServer: false`),
   so do not pre-run a server on :4321. (The stall spec needs only the stack + app
-  server; the north-star and Sunburst specs also need the served function.)
+  server; the north-star, Sunburst and MAXIM specs also need the served function.)
 - **Deliberate-break gotcha**: when validating a spec by deliberately breaking the
   protected behavior (confirm it goes RED), a cold workerd dev server can false-RED
   at the UPLOAD step instead of the risk assertion — the React island isn't

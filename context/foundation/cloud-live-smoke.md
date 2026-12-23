@@ -152,6 +152,29 @@ only. Run these against production, as a maintainer in `ADMIN_USER_IDS`, with
 - **(e) The estimate holds at the largest size.** A 16:9 photo at the maximum
   request area costs at most $0.21 by its usage line.
 
+### MAXIM (async path)
+
+The `maxim` path (provider `replicate-maxim`, change `maxim-cloud-path`) runs
+the same Replicate pipeline as Bread: signed upload → DB webhook → `/start` →
+prediction with a webhook → `/callback` → Realtime. **F1 and F2 apply
+unchanged**, with the same secrets. What differs from Bread:
+
+- **Model input.** One prediction pinned to MAXIM's version with
+  `{model: "Image Denoising", image: <signed URL>}`, no Bread parameters
+  (`src/lib/services/maxim.ts`).
+- **Upload.** The browser redraws every photo to an EXIF-free PNG whose long
+  edge is at most 1536 px before create-job; the original bytes never leave.
+- **Watchdog.** The client waits 600 s from the first `processing` event, not
+  300 s: a cold call measured 460 s end to end.
+- **Result.** The browser applies Local Auto's gamma to MAXIM's PNG and shows a
+  JPEG; the brightness slider re-tunes it with no request. No chroma post-pass.
+
+The PR-gated spec `tests/e2e/maxim-denoise-path.spec.ts` covers the path against
+a stub only. The hosted smoke (cold, warm and a mid-processing Start over, as a
+maintainer under the DB pause) is defined in the change's `plan.md` Phase 8 and
+recorded in its `evaluations/rollout.md`. Do not run it for users before
+Replicate signs a DPA (`production-config.md` §7 "MAXIM path — rollout").
+
 ## Related
 
 - Test plan: `context/foundation/test-plan.md` §2 R1, §5 "pre-prod / flip-ON
