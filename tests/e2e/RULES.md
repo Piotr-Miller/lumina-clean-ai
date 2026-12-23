@@ -84,6 +84,17 @@ timeout alert with retry actions replaces the spinner"`).
   `north-star-cloud-result`, `chroma-postpass-on`, `sunburst-generative-edit`,
   `maxim-denoise-path`, `cloud-stall-surfaces-timeout` and
   `cloud-upload-orientation`.
+- **A spec that writes `cloud_paths` snapshots it before its first write and
+  restores it through `restoreCloudPaths` inside `runTeardown`**
+  (`helpers/cloud-paths.ts`, `helpers/teardown.ts`). Read with
+  `readCloudPaths`, write with `updateCloudPath`, and never copy them into a spec.
+  The `afterEach` is ONE `runTeardown` whose steps close the stub or fixture,
+  delete the captured job (`deleteCapturedJob`, which checks every `{ error }`)
+  and restore the paths. Every step runs even when an earlier one fails, and
+  one error lists every failure. The restore writes only rows that differ from
+  the snapshot on the seven policy fields, the originally active row first, so
+  an untouched row keeps its `revision`. Today: `sunburst-generative-edit` and
+  `maxim-denoise-path`.
 
 ### Cleanup correlation (load-bearing)
 
