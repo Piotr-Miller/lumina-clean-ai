@@ -71,3 +71,32 @@
 - Phase 1 preserves the single-thumb name and omits the label prop when delegating to Radix. All six job-submitting specs adopt preflight. Both path-switching specs adopt the shared restore and cleanup runner.
 - The review-fix commit documents exclusive stack use as the accepted operating constraint for plan-review F2. It also makes every nonempty Vault result block dispatch, closing the false-pass case in plan-review F4.
 - The lesson filter selected 37 of 41 entries. Mutation testing did not apply because the change modifies the E2E harness around the mapped risks and leaves their underlying application behavior intact.
+
+## Re-review 2 (2026-12-24)
+
+- **Scope**: full — incremental verification of `335a9b3..1839bb7`
+- **Session**: fresh
+- **Base**: `335a9b32b35efb8e48b1fdc18c770129d8a4baa6` (previous round)
+- **Head**: `1839bb7304b7a60ddb0f768a01fd61ce5b6881ed`
+- **Worktree**: excluded
+- **Checks ran at**: `1839bb7304b7a60ddb0f768a01fd61ce5b6881ed`
+- **Manual acceptance**: 0 of 3 confirmed — pending: 1.5, 2.6, 3.6
+- **Verdict**: REJECTED
+- **Findings**: 1 critical, 0 warnings, 0 observations
+- **Closes**: F2
+
+### F3 — The preflight still misses a duplicate assignment Wrangler accepts
+
+- **Severity**: ❌ CRITICAL
+- **Impact**: 🔎 MEDIUM — real tradeoff worth pausing over
+- **Dimension**: Safety & Quality
+- **Location**: `tests/e2e/helpers/dispatch-preflight.ts:57`
+- **Detail**: F1 remains open. The new reader counts duplicates line by line. Wrangler's dotenv parser accepts whitespace, including a newline, between a key and its assignment separator. A read-only comparison with synthetic config confirmed the preflight saw one URL on port 54321 while dotenv selected a second URL on port 64321. The guard can still verify a different stack from the one configured for create-job.
+- **Fix**: Use one source for the Worker binding and the checked origin, or verify the binding with Wrangler's parser. Include a duplicate assignment split across lines in the regression check.
+  - Strength: Removes the parser disagreement demonstrated by both review rounds.
+  - Tradeoff: Requires a shared launch value or a shared parser.
+  - Confidence: HIGH — the two parsers returned different origins from identical synthetic input.
+  - Blind spot: The isolated comparison did not launch a Worker or submit a job.
+- **Decision**: FIXED — the preflight now counts every whole-word `SUPABASE_URL` in the raw `.dev.vars` text and refuses unless there is exactly one, on a single canonical `[export ]SUPABASE_URL=<url>` line, unit-tested with the split-line duplicate, a key and `=value` on separate lines, the token in a comment and in another key's value, and the canonical forms. Was: ACCEPTED — Lead decision 2026-12-24 (the owner may overturn): fix without a shared parser. Wrangler 4.113.0 bundles dotenv 16.3.1 while `node_modules` holds 17.4.2 (via Sentry), so importing dotenv would only move the divergence. Instead the preflight counts every whole-word occurrence of `SUPABASE_URL` in the raw `.dev.vars` text (any line, comment or value; dotenv keys are literal `[\w.-]+`, so every assignment of that key contains the token) and fails closed unless there is exactly one; that one occurrence must sit on a single canonical line, `[export ]SUPABASE_URL=<url>` with optional matching quotes and nothing but whitespace or a comment after it, or the preflight fails closed. Any mistake can only over-count, never under-count. Unit-test the reviewer's split-line duplicate, a key on one line and `=value` on the next, the token inside a comment and inside another key's value (both refused), and the canonical forms that pass. Also silence the late-rejection `no-console` lint warning the way the repo does elsewhere. Applied in the F3 fix commit.
+
+- **Notes**: MAXIM and Sunburst both pass the timeout signal to path restoration. The late-settlement test confirms an aborted first write cannot trigger a second and the runner logs the late rejection. A write already accepted by Postgres can still commit. The unit suite passed 843 tests, type checking passed, and ESLint exited 0 with one `no-console` warning on the late-rejection log. E2E and database verification were outside the requested read-only pass. No other regression was found in the diff. Bookkeeping in diff includes `change.md` and this report. Mutation testing did not apply to the changed test helpers.

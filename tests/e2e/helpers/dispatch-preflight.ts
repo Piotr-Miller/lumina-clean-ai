@@ -75,6 +75,35 @@ function singleEnvValue(text: string, name: string, onMany: (count: number) => E
   return found.kind === "one" ? found.value : undefined;
 }
 
+/**
+ * The Worker's SUPABASE_URL from raw `.dev.vars` text, or a reason to refuse
+ * (impl re-review F3). No dotenv parse: Wrangler bundles its own dotenv, so a
+ * shared parser would only move the disagreement. Instead every whole-word
+ * occurrence of SUPABASE_URL anywhere in the text counts (a line, a comment, a
+ * value): any assignment of that key contains the token, so a mistake here can
+ * only over-count. Exactly one occurrence is allowed, and it must sit on one
+ * canonical line, `[export ]SUPABASE_URL=<url>`, with optional matching quotes
+ * and nothing after but whitespace or a comment. No value from the text is ever
+ * returned in a reason.
+ */
+export function readWorkerSupabaseUrl(
+  text: string,
+): { ok: true; value: string } | { ok: false; reason: "missing" | "repeated" | "not_canonical"; count: number } {
+  const count = (text.match(/(?<![\w.-])SUPABASE_URL(?![\w.-])/g) ?? []).length;
+  if (count === 0) return { ok: false, reason: "missing", count };
+  if (count > 1) return { ok: false, reason: "repeated", count };
+  const canonical = /^(?:export )?SUPABASE_URL=(?:"([^"\r\n]*)"|'([^'\r\n]*)'|([^\s#"'][^\s#]*))[ \t]*(?:#.*)?$/;
+  for (const line of text.split(/\r?\n/)) {
+    if (!/(?<![\w.-])SUPABASE_URL(?![\w.-])/.test(line)) continue;
+    const m = canonical.exec(line);
+    if (!m) break;
+    // A group outside the matched alternative is undefined at runtime, whatever its static type.
+    const [, doubleQuoted, singleQuoted, bare] = m as (string | undefined)[];
+    return { ok: true, value: doubleQuoted ?? singleQuoted ?? bare ?? "" };
+  }
+  return { ok: false, reason: "not_canonical", count };
+}
+
 function originOf(value: string | undefined): string | undefined {
   if (value === undefined || value === "") return undefined;
   try {
@@ -152,18 +181,23 @@ export async function assertDispatchInert(caller: string, deps: DispatchPrefligh
         "database is unknown. Write SUPABASE_URL for the local stack into .dev.vars (tests/README.md).",
     );
   }
-  const workerOrigin = originOf(
-    singleEnvValue(
-      devVars,
-      "SUPABASE_URL",
-      (count) =>
-        new Error(
-          `${caller}: dispatch preflight cannot verify the stack: .dev.vars assigns SUPABASE_URL ${count} times. ` +
-            "Wrangler would use the last one, so which database the Worker writes to is ambiguous. Keep exactly one " +
-            "SUPABASE_URL line, pointing at the stack `npx supabase status` reports, then re-run.",
-        ),
-    ),
-  );
+  const worker = readWorkerSupabaseUrl(devVars);
+  if (!worker.ok && worker.reason === "repeated") {
+    throw new Error(
+      `${caller}: dispatch preflight cannot verify the stack: .dev.vars mentions SUPABASE_URL ${worker.count} times. ` +
+        "Wrangler may read another assignment than this check, so which database the Worker writes to is ambiguous. " +
+        "Keep exactly one line `SUPABASE_URL=<url>`, pointing at the stack `npx supabase status` reports, and no other " +
+        "mention of it (comments included), then re-run.",
+    );
+  }
+  if (!worker.ok && worker.reason === "not_canonical") {
+    throw new Error(
+      `${caller}: dispatch preflight cannot verify the stack: the SUPABASE_URL line in .dev.vars is not one canonical ` +
+        "line `[export ]SUPABASE_URL=<url>` (optional matching quotes, then only whitespace or a comment). Rewrite it " +
+        "that way, then re-run.",
+    );
+  }
+  const workerOrigin = originOf(worker.ok ? worker.value : undefined);
   if (!workerOrigin) {
     throw new Error(
       `${caller}: dispatch preflight cannot verify the stack: .dev.vars has no SUPABASE_URL, so the Worker's ` +
