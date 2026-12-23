@@ -39,6 +39,7 @@
 import { test, expect } from "@playwright/test";
 import { readFileSync } from "node:fs";
 import { adminClient as sharedAdminClient, supabaseEnv } from "./helpers/env";
+import { assertDispatchInert } from "./helpers/dispatch-preflight";
 import { expectOkResponse } from "./helpers/expect-response";
 import { serveFixture, type FixtureServer } from "./helpers/fixture-server";
 import { ensureRealtimeReady } from "./helpers/realtime-ready";
@@ -71,6 +72,10 @@ function adminClient() {
 }
 
 test.describe("Risks #1+#6: the cloud result renders without refresh", () => {
+  // Before any test here can submit: refuse a stack whose Vault could dispatch a job
+  // to a paid provider (helpers/dispatch-preflight.ts; tests/e2e/RULES.md).
+  test.beforeAll(() => assertDispatchInert("north-star-cloud-result.spec.ts"));
+
   let jobId: string | null = null;
   let fixture: FixtureServer | null = null;
 

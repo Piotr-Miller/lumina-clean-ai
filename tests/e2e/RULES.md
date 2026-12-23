@@ -72,6 +72,18 @@ timeout alert with retry actions replaces the spinner"`).
   `helpers/fixture-server.ts` (the model-output bytes), and
   `helpers/realtime-ready.ts` (warm Realtime **before** the browser subscribes).
   See the port-8787 single-spec rule above.
+- **A spec that submits a Cloud job calls `assertDispatchInert` in `beforeAll`**
+  (`helpers/dispatch-preflight.ts`): `test.beforeAll(() => assertDispatchInert("<spec>.ts"))`,
+  inside the `describe`, before any test can submit. The DB trigger dispatches
+  a new job to the Edge Function's `/start` when the Vault holds
+  `edge_function_url` and `db_webhook_secret`. The specs stub the pipeline and
+  rely on it staying inert. The preflight reads the local Vault's secret
+  names through the pinned CLI (`helpers/supabase-cli.ts`), never their values,
+  and fails the file when either name is present or the stack cannot be
+  verified. There is no skip switch. Today six specs call it:
+  `north-star-cloud-result`, `chroma-postpass-on`, `sunburst-generative-edit`,
+  `maxim-denoise-path`, `cloud-stall-surfaces-timeout` and
+  `cloud-upload-orientation`.
 
 ### Cleanup correlation (load-bearing)
 

@@ -26,6 +26,7 @@
 import { test, expect } from "@playwright/test";
 import { readFileSync } from "node:fs";
 import { adminClient as sharedAdminClient, supabaseEnv } from "./helpers/env";
+import { assertDispatchInert } from "./helpers/dispatch-preflight";
 import { expectOkResponse } from "./helpers/expect-response";
 import { serveFixture, type FixtureServer } from "./helpers/fixture-server";
 import { ensureRealtimeReady } from "./helpers/realtime-ready";
@@ -39,6 +40,10 @@ function adminClient() {
 }
 
 test.describe("Phase 4: flag ON → the real chroma post-pass runs and serves a processed result", () => {
+  // Before any test here can submit: refuse a stack whose Vault could dispatch a job
+  // to a paid provider (helpers/dispatch-preflight.ts; tests/e2e/RULES.md).
+  test.beforeAll(() => assertDispatchInert("chroma-postpass-on.spec.ts"));
+
   let jobId: string | null = null;
   let fixture: FixtureServer | null = null;
 

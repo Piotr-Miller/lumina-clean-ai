@@ -379,10 +379,10 @@ None. No schema change.
 
 #### Automated
 
-- [x] 1.1 Thumb-label unit test passes
-- [x] 1.2 Unit suite passes
-- [x] 1.3 Type checking passes
-- [x] 1.4 Lint passes on the touched files
+- [x] 1.1 Thumb-label unit test passes — dcb1a2e
+- [x] 1.2 Unit suite passes — dcb1a2e
+- [x] 1.3 Type checking passes — dcb1a2e
+- [x] 1.4 Lint passes on the touched files — dcb1a2e
 
 #### Manual
 
@@ -392,11 +392,11 @@ None. No schema change.
 
 #### Automated
 
-- [ ] 2.1 Preflight unit test passes
-- [ ] 2.2 Type checking passes
-- [ ] 2.3 Lint passes on the helpers and specs
-- [ ] 2.4 The E2E suite passes on the local stack with the served enhance function
-- [ ] 2.5 Staged break: a placeholder edge_function_url secret stops the stall spec in beforeAll, then the secret is deleted and the spec passes
+- [x] 2.1 Preflight unit test passes
+- [x] 2.2 Type checking passes
+- [x] 2.3 Lint passes on the helpers and specs
+- [x] 2.4 The E2E suite passes on the local stack with the served enhance function
+- [x] 2.5 Staged break: a placeholder edge_function_url secret stops the stall spec in beforeAll, then the secret is deleted and the spec passes
 
 #### Manual
 
