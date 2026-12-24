@@ -100,3 +100,32 @@
 - **Decision**: FIXED — the preflight now counts every whole-word `SUPABASE_URL` in the raw `.dev.vars` text and refuses unless there is exactly one, on a single canonical `[export ]SUPABASE_URL=<url>` line, unit-tested with the split-line duplicate, a key and `=value` on separate lines, the token in a comment and in another key's value, and the canonical forms. Was: ACCEPTED — Lead decision 2026-12-24 (the owner may overturn): fix without a shared parser. Wrangler 4.113.0 bundles dotenv 16.3.1 while `node_modules` holds 17.4.2 (via Sentry), so importing dotenv would only move the divergence. Instead the preflight counts every whole-word occurrence of `SUPABASE_URL` in the raw `.dev.vars` text (any line, comment or value; dotenv keys are literal `[\w.-]+`, so every assignment of that key contains the token) and fails closed unless there is exactly one; that one occurrence must sit on a single canonical line, `[export ]SUPABASE_URL=<url>` with optional matching quotes and nothing but whitespace or a comment after it, or the preflight fails closed. Any mistake can only over-count, never under-count. Unit-test the reviewer's split-line duplicate, a key on one line and `=value` on the next, the token inside a comment and inside another key's value (both refused), and the canonical forms that pass. Also silence the late-rejection `no-console` lint warning the way the repo does elsewhere. Applied in the F3 fix commit.
 
 - **Notes**: MAXIM and Sunburst both pass the timeout signal to path restoration. The late-settlement test confirms an aborted first write cannot trigger a second and the runner logs the late rejection. A write already accepted by Postgres can still commit. The unit suite passed 843 tests, type checking passed, and ESLint exited 0 with one `no-console` warning on the late-rejection log. E2E and database verification were outside the requested read-only pass. No other regression was found in the diff. Bookkeeping in diff includes `change.md` and this report. Mutation testing did not apply to the changed test helpers.
+
+## Re-review 3 (2026-12-24)
+
+- **Scope**: full — incremental verification of `1839bb7..cb80e34`
+- **Session**: fresh
+- **Base**: `1839bb7304b7a60ddb0f768a01fd61ce5b6881ed` (previous round)
+- **Head**: `cb80e34b92cf9139e6cd24cd4162218ec5b328bc`
+- **Worktree**: excluded
+- **Checks ran at**: `cb80e34b92cf9139e6cd24cd4162218ec5b328bc`
+- **Manual acceptance**: 0 of 3 confirmed — pending: 1.5, 2.6, 3.6
+- **Verdict**: REJECTED
+- **Findings**: 1 critical, 0 warnings, 0 observations
+- **Closes**: none
+
+### F4 — A canonical line can resolve to a different Worker origin
+
+- **Severity**: ❌ CRITICAL
+- **Impact**: 🔎 MEDIUM — real tradeoff worth pausing over
+- **Dimension**: Safety & Quality
+- **Location**: `tests/e2e/helpers/dispatch-preflight.ts:95`
+- **Detail**: The raw token count catches the split-line duplicate from F3. Dotenv 16.3.1 uses literal keys with boundaries covered by that count. The subsequent line check still accepts a double-quoted value containing literal backslash escapes. Wrangler's bundled parser decodes `\n` and `\r` into control characters, which the URL parser strips. The preflight retains the backslash, which the URL parser treats as a path separator. An in-memory comparison of the committed helper with Wrangler's bundled parser confirmed that one synthetic value resolves to `http://localhost` in the guard and `http://localhost.example.invalid` in the Worker. A second comparison confirmed that a canonical-looking line inside another variable's multiline quoted value is accepted by the guard even though dotenv sees no assignment to `SUPABASE_URL`. F3's stack-identity guarantee remains unresolved.
+- **Fix**: Keep the fail-closed approach. Require the complete configuration to fit a grammar with no multiline values, and require the target value to be a plain HTTP(S) origin with no escapes, control characters, credentials, or extra URL components. Pin both mismatches against the bundled parser.
+  - Strength: Checks assignment boundaries and origin agreement without a runtime dependency on a second dotenv version.
+  - Tradeoff: Some otherwise valid Wrangler configurations will be refused.
+  - Confidence: HIGH — both discrepancies were reproduced against the pinned parser.
+  - Blind spot: The isolated comparison did not launch a Worker or submit a job.
+- **Decision**: FIXED — `.dev.vars` must now be printable ASCII in blank, `#` comment or one-line `[export ]KEY=VALUE` lines (quoted values closed on their line with no backslash), with the F3 token count kept and the one SUPABASE_URL a bare `http(s)://<host>:<port>` origin, unit-tested with both reviewer cases, a non-ASCII character, a backtick value and a URL with a path. Was: ACCEPTED — owner decision 2026-12-24 ("Ostatnia runda, potem merge"): fix with a strict whole-file grammar, then one last re-review. (1) Every character of `.dev.vars` must be printable ASCII, tab, LF or CR, and line breaks are normalised as dotenv does (`\r\n?` → `\n`); anything else is refused. (2) Every line must be blank, a `#` comment, or `[export ]KEY=VALUE` with `KEY` in `[A-Za-z0-9_.-]+` and no whitespace before `=`; a VALUE whose first non-blank character is `'`, `"` or a backtick must close on the same line and contain no backslash. A line outside that grammar — the opening line of a multiline value included — refuses the file. (3) The one `SUPABASE_URL` value must be a bare origin, `http(s)://<host>:<port>` with an optional trailing `/`: no backslash, credentials, path, query or fragment. (4) The whole-word token count from F3 stays. Reasons never echo a value. Unit-test both reviewer cases (the `\n` escape in a double-quoted URL and the canonical line inside another key's multiline value), a non-ASCII character, a backtick value and a URL with a path. **Residual risk accepted by the owner:** after this round, a finding that needs a deliberately obfuscated `.dev.vars` is recorded as accepted residual risk and does not block the merge; the guard exists to catch a stale or duplicated local config, not an adversarial one.
+
+- **Notes**: Bookkeeping in diff includes this report. All 862 unit tests passed, type checking passed, and ESLint exited 0 without warnings. No other regression was found in the diff. E2E and database verification were outside the read-only pass. Mutation testing did not apply to the changed test helpers.

@@ -75,33 +75,62 @@ function singleEnvValue(text: string, name: string, onMany: (count: number) => E
   return found.kind === "one" ? found.value : undefined;
 }
 
-/**
- * The Worker's SUPABASE_URL from raw `.dev.vars` text, or a reason to refuse
- * (impl re-review F3). No dotenv parse: Wrangler bundles its own dotenv, so a
- * shared parser would only move the disagreement. Instead every whole-word
- * occurrence of SUPABASE_URL anywhere in the text counts (a line, a comment, a
- * value): any assignment of that key contains the token, so a mistake here can
- * only over-count. Exactly one occurrence is allowed, and it must sit on one
- * canonical line, `[export ]SUPABASE_URL=<url>`, with optional matching quotes
- * and nothing after but whitespace or a comment. No value from the text is ever
- * returned in a reason.
- */
-export function readWorkerSupabaseUrl(
-  text: string,
-): { ok: true; value: string } | { ok: false; reason: "missing" | "repeated" | "not_canonical"; count: number } {
-  const count = (text.match(/(?<![\w.-])SUPABASE_URL(?![\w.-])/g) ?? []).length;
-  if (count === 0) return { ok: false, reason: "missing", count };
-  if (count > 1) return { ok: false, reason: "repeated", count };
-  const canonical = /^(?:export )?SUPABASE_URL=(?:"([^"\r\n]*)"|'([^'\r\n]*)'|([^\s#"'][^\s#]*))[ \t]*(?:#.*)?$/;
-  for (const line of text.split(/\r?\n/)) {
-    if (!/(?<![\w.-])SUPABASE_URL(?![\w.-])/.test(line)) continue;
-    const m = canonical.exec(line);
-    if (!m) break;
-    // A group outside the matched alternative is undefined at runtime, whatever its static type.
-    const [, doubleQuoted, singleQuoted, bare] = m as (string | undefined)[];
-    return { ok: true, value: doubleQuoted ?? singleQuoted ?? bare ?? "" };
+export type WorkerUrlRefusal =
+  | { reason: "not_plain_ascii" }
+  | { reason: "bad_line"; line: number }
+  | { reason: "missing" | "repeated"; count: number }
+  | { reason: "not_origin" };
+
+const TOKEN = /(?<![\w.-])SUPABASE_URL(?![\w.-])/g;
+const ASSIGNMENT = /^(?:export )?([A-Za-z0-9_.-]+)=(.*)$/;
+const ORIGIN = /^https?:\/\/(?:[A-Za-z0-9.-]+|\[[0-9A-Fa-f:]+\]):[0-9]{1,5}\/?$/;
+
+/** An assignment's value as dotenv takes it, or null when the value is outside the grammar. */
+function plainValue(raw: string): string | null {
+  const rest = raw.replace(/^[ \t]+/, "");
+  const quote = rest.charAt(0);
+  if (quote === "'" || quote === '"' || quote === "`") {
+    // Closed on this line, no backslash (dotenv decodes escapes in double quotes), then only blanks or a comment.
+    const m = new RegExp(`^${quote}([^${quote}\\\\]*)${quote}[ \\t]*(?:#.*)?$`).exec(rest);
+    return m ? m[1] : null;
   }
-  return { ok: false, reason: "not_canonical", count };
+  return (rest.split("#", 1)[0] ?? "").trim();
+}
+
+/**
+ * The Worker's SUPABASE_URL from raw `.dev.vars` text, or a reason to refuse.
+ * No dotenv parse: Wrangler bundles its own dotenv (16.3.1), so a shared parser
+ * would only move the disagreement (impl re-review F3). Instead the whole file
+ * must fit a grammar small enough that dotenv cannot read it differently (F4):
+ *
+ * 1. Only printable ASCII, tab, LF and CR; line breaks normalised as dotenv does.
+ * 2. Every line is blank, a `#` comment, or `[export ]KEY=VALUE` with KEY in
+ *    `[A-Za-z0-9_.-]+` and nothing before `=`. A quoted VALUE (', " or `) closes
+ *    on its own line and holds no backslash, so there is no multiline value and
+ *    no escape to decode.
+ * 3. Every whole-word SUPABASE_URL in the text (a line, a comment, a value)
+ *    counts, and there must be exactly one: a mistake can only over-count.
+ * 4. That one is an assignment whose value is a bare origin,
+ *    `http(s)://<host>:<port>` with an optional trailing `/`.
+ *
+ * A refusal names a rule and at most a line number, never a value.
+ */
+export function readWorkerSupabaseUrl(text: string): { ok: true; value: string } | ({ ok: false } & WorkerUrlRefusal) {
+  if (!/^[\x20-\x7E\t\n\r]*$/.test(text)) return { ok: false, reason: "not_plain_ascii" };
+  const lines = text.replace(/\r\n?/g, "\n").split("\n");
+  const count = (text.match(TOKEN) ?? []).length;
+  let value: string | undefined;
+  for (const [index, line] of lines.entries()) {
+    if (/^[ \t]*(?:#.*)?$/.test(line)) continue;
+    const m = ASSIGNMENT.exec(line);
+    const parsed = m ? plainValue(m[2]) : null;
+    if (!m || parsed === null) return { ok: false, reason: "bad_line", line: index + 1 };
+    if (m[1] === "SUPABASE_URL") value = parsed;
+  }
+  if (count > 1) return { ok: false, reason: "repeated", count };
+  if (value === undefined) return { ok: false, reason: "missing", count };
+  if (!ORIGIN.test(value)) return { ok: false, reason: "not_origin" };
+  return { ok: true, value };
 }
 
 function originOf(value: string | undefined): string | undefined {
@@ -182,22 +211,22 @@ export async function assertDispatchInert(caller: string, deps: DispatchPrefligh
     );
   }
   const worker = readWorkerSupabaseUrl(devVars);
-  if (!worker.ok && worker.reason === "repeated") {
+  if (!worker.ok) {
+    const fix =
+      "Keep .dev.vars to plain one-line KEY=VALUE lines with exactly one SUPABASE_URL=<origin> for the stack `npx supabase status` reports, then re-run.";
+    const why: Record<WorkerUrlRefusal["reason"], string> = {
+      not_plain_ascii: ".dev.vars holds a character other than printable ASCII, tab or a line break",
+      bad_line: `line ${"line" in worker ? String(worker.line) : "?"} of .dev.vars is not blank, a # comment or a one-line [export ]KEY=VALUE (a quoted value must close on its line and hold no backslash)`,
+      repeated: `.dev.vars mentions SUPABASE_URL ${"count" in worker ? String(worker.count) : "?"} times (comments and other values included)`,
+      missing: ".dev.vars has no SUPABASE_URL",
+      not_origin:
+        "the SUPABASE_URL in .dev.vars is not a bare origin http(s)://<host>:<port> (no credentials, path, query, fragment or backslash)",
+    };
     throw new Error(
-      `${caller}: dispatch preflight cannot verify the stack: .dev.vars mentions SUPABASE_URL ${worker.count} times. ` +
-        "Wrangler may read another assignment than this check, so which database the Worker writes to is ambiguous. " +
-        "Keep exactly one line `SUPABASE_URL=<url>`, pointing at the stack `npx supabase status` reports, and no other " +
-        "mention of it (comments included), then re-run.",
+      `${caller}: dispatch preflight cannot verify the stack: ${why[worker.reason]}, so the Worker's database is uncertain. ${fix}`,
     );
   }
-  if (!worker.ok && worker.reason === "not_canonical") {
-    throw new Error(
-      `${caller}: dispatch preflight cannot verify the stack: the SUPABASE_URL line in .dev.vars is not one canonical ` +
-        "line `[export ]SUPABASE_URL=<url>` (optional matching quotes, then only whitespace or a comment). Rewrite it " +
-        "that way, then re-run.",
-    );
-  }
-  const workerOrigin = originOf(worker.ok ? worker.value : undefined);
+  const workerOrigin = originOf(worker.value);
   if (!workerOrigin) {
     throw new Error(
       `${caller}: dispatch preflight cannot verify the stack: .dev.vars has no SUPABASE_URL, so the Worker's ` +
