@@ -450,10 +450,10 @@ An admin page load adds two small reads (the settings column and one path row), 
 
 #### Automated
 
-- [x] 2.1 Unit tests pass
-- [x] 2.2 Unit suite passes
-- [x] 2.3 Type checking passes
-- [x] 2.4 Lint passes
+- [x] 2.1 Unit tests pass — c9aea7a
+- [x] 2.2 Unit suite passes — c9aea7a
+- [x] 2.3 Type checking passes — c9aea7a
+- [x] 2.4 Lint passes — c9aea7a
 
 #### Manual
 
@@ -463,10 +463,10 @@ An admin page load adds two small reads (the settings column and one path row), 
 
 #### Automated
 
-- [ ] 3.1 Admin handler tests pass
-- [ ] 3.2 Unit suite passes
-- [ ] 3.3 Type checking passes
-- [ ] 3.4 Lint passes
+- [x] 3.1 Admin handler tests pass
+- [x] 3.2 Unit suite passes
+- [x] 3.3 Type checking passes
+- [x] 3.4 Lint passes
 
 #### Manual
 
