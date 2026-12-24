@@ -14,3 +14,5 @@ Close the three review follow-ups queued by maxim-cloud-path (context/changes/ma
 Predecessor: maxim-cloud-path
 
 2026-12-24: send intent send:review resolved not-delivered by the owner
+
+2026-12-24: manual acceptance recorded at master `099a582a364d19e8e6d62827e2a71e997e1566f2` (PR #420 rebase-merged). 1.5 confirmed by the owner on 2026-12-23 (surface unchanged since). 2.6 and 3.6 confirmed on 2026-12-23 and re-confirmed by the owner on 2026-12-24 for the messages the review fixes added after that (the `.dev.vars` refusals; the teardown timeout and late-rejection lines).

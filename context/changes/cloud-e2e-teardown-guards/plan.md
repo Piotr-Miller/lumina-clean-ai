@@ -386,7 +386,7 @@ None. No schema change.
 
 #### Manual
 
-- [ ] 1.5 The owner reads the multi-thumb naming and agrees it reads well
+- [x] 1.5 The owner reads the multi-thumb naming and agrees it reads well — accepted at 099a582a364d19e8e6d62827e2a71e997e1566f2
 
 ### Phase 2: A cloud spec refuses to submit a job while automatic dispatch could be live
 
@@ -400,7 +400,7 @@ None. No schema change.
 
 #### Manual
 
-- [ ] 2.6 The owner reads the preflight's failure message and agrees it says what was found, what it would cost, and what to do
+- [x] 2.6 The owner reads the preflight's failure message and agrees it says what was found, what it would cost, and what to do — accepted at 099a582a364d19e8e6d62827e2a71e997e1566f2
 
 ### Phase 3: A path-switching spec restores only the rows it changed, even when an earlier teardown step fails
 
@@ -414,4 +414,4 @@ None. No schema change.
 
 #### Manual
 
-- [ ] 3.6 The owner reads the teardown failure from the staged break and agrees it lists every error with its step
+- [x] 3.6 The owner reads the teardown failure from the staged break and agrees it lists every error with its step — accepted at 099a582a364d19e8e6d62827e2a71e997e1566f2
