@@ -31,6 +31,7 @@ const SETTINGS_ROW = {
   global_monthly_cap: 90,
   global_daily_budget_usd: null,
   global_monthly_budget_usd: "5.0000",
+  admin_test_path_id: null,
   updated_at: "2026-12-01T00:00:00Z",
   updated_by: null,
 };
@@ -59,7 +60,7 @@ const USAGE = {
 
 interface Result {
   data: unknown;
-  error: { message: string } | null;
+  error: { message: string; code?: string } | null;
 }
 
 interface StubOptions {
@@ -117,6 +118,7 @@ const VALID_SETTINGS = {
   global_monthly_cap: 1000,
   global_daily_budget_usd: "1.5",
   global_monthly_budget_usd: null,
+  admin_test_path_id: null,
 };
 const VALID_PATH = {
   expected_revision: BREAD_ROW.revision,
@@ -216,6 +218,14 @@ describe("loadCloudAdminState", () => {
     expect(state.paths[0].provider).toBe("replicate");
   });
 
+  it("projects the admin test path setting, which the panel's select edits", async () => {
+    const { client, selects } = makeAdmin();
+    const state = await loadCloudAdminState(client, undefined);
+    const settingsSelect = selects.find((s) => s.table === "cloud_settings");
+    expect(settingsSelect?.columns.split(",").map((c) => c.trim())).toContain("admin_test_path_id");
+    expect(state.settings.admin_test_path_id).toBeNull();
+  });
+
   it("a failed usage query is an error, never zero usage", async () => {
     const { client } = makeAdmin({ usage: { data: null, error: { message: "permission denied" } } });
     await expect(loadCloudAdminState(client, undefined)).rejects.toThrow(CloudAdminReadError);
@@ -298,6 +308,7 @@ describe("PUT /api/admin/cloud-settings core", () => {
           global_monthly_cap: 1000,
           global_daily_budget_usd: "1.5",
           global_monthly_budget_usd: null,
+          admin_test_path_id: null,
           updated_by: ADMIN_ID,
         },
       },
@@ -328,6 +339,12 @@ describe("PUT /api/admin/cloud-settings core", () => {
     ["a budget in exponent form", { global_daily_budget_usd: "1e3" }],
     ["NaN as a budget", { global_daily_budget_usd: "NaN" }],
     ["a missing field", { paused: undefined }],
+    ["a missing admin test path (null means none; omitting it is not)", { admin_test_path_id: undefined }],
+    ["an admin test path id with capitals", { admin_test_path_id: "MAXIM" }],
+    ["an admin test path id with a space", { admin_test_path_id: "max im" }],
+    ["an empty admin test path id", { admin_test_path_id: "" }],
+    ["an admin test path id over 32 characters", { admin_test_path_id: "a".repeat(33) }],
+    ["an admin test path id sent as a number", { admin_test_path_id: 1 }],
     ["a missing revision", { expected_revision: undefined }],
   ])("refuses %s with a readable 400", async (_label, patch) => {
     const stub = makeAdmin();
@@ -354,6 +371,43 @@ describe("PUT /api/admin/cloud-settings core", () => {
       ),
     );
     expect(res.status).toBe(200);
+  });
+
+  it("writes an admin test path id, disabled path or not, and null to clear it", async () => {
+    for (const admin_test_path_id of ["maxim", "a".repeat(32), null]) {
+      const stub = makeAdmin();
+      const res = await updateCloudSettingsResponse(
+        input(stub.client, putRequest({ ...VALID_SETTINGS, admin_test_path_id })),
+      );
+      expect(res.status, String(admin_test_path_id)).toBe(200);
+      expect(stub.updates[0].patch).toMatchObject({ admin_test_path_id });
+    }
+  });
+
+  it("maps a foreign-key violation (a path id with no row) to 400 unknown_path, not 500", async () => {
+    const error = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const stub = makeAdmin({
+      settingsUpdate: {
+        data: null,
+        error: { code: "23503", message: 'insert or update on table "cloud_settings" violates foreign key constraint' },
+      },
+    });
+    const res = await updateCloudSettingsResponse(
+      input(stub.client, putRequest({ ...VALID_SETTINGS, admin_test_path_id: "no-such-path" })),
+    );
+    expect(res.status).toBe(400);
+    expect(await errorOf(res)).toEqual({ code: "unknown_path", message: "There is no Cloud AI path with that id." });
+    // An expected rejection: no server-error log, and no success read-back.
+    expect(error).not.toHaveBeenCalled();
+    expect(stub.rpc).not.toHaveBeenCalled();
+  });
+
+  it("still answers 500 for any other database error on the settings update", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const stub = makeAdmin({ settingsUpdate: { data: null, error: { code: "23514", message: "check violated" } } });
+    const res = await updateCloudSettingsResponse(input(stub.client, putRequest(VALID_SETTINGS)));
+    expect(res.status).toBe(500);
+    expect((await errorOf(res)).code).toBe("internal_error");
   });
 
   it("reports a missing settings row as a configuration fault, not a success", async () => {

@@ -176,10 +176,18 @@ interface PolicyDraft {
 
 interface SettingsDraft extends PolicyDraft {
   paused: boolean;
+  /** The admin test path's id, or "" for none. */
+  testPath: string;
+}
+
+/** A path's public state, shown next to its id so the admin can tell a dark path from the live one. */
+function pathStateLabel(path: CloudPathAdmin): string {
+  if (path.is_active) return "active for the public";
+  return path.enabled ? "enabled, not active" : "disabled for the public";
 }
 
 function GlobalForm({ state, saving, onSave }: FormProps) {
-  const { settings, usage } = state;
+  const { settings, usage, paths } = state;
   const [draft, setDraft] = useState<SettingsDraft | null>(null);
   const [status, setStatus] = useState<SaveStatus>({ kind: "idle" });
   const form = draft ?? {
@@ -189,6 +197,7 @@ function GlobalForm({ state, saving, onSave }: FormProps) {
     monthlyCap: String(settings.global_monthly_cap),
     dailyBudget: toText(settings.global_daily_budget_usd),
     monthlyBudget: toText(settings.global_monthly_budget_usd),
+    testPath: settings.admin_test_path_id ?? "",
   };
 
   function edit(changes: Partial<SettingsDraft>) {
@@ -216,6 +225,7 @@ function GlobalForm({ state, saving, onSave }: FormProps) {
       global_monthly_cap: monthlyCap,
       global_daily_budget_usd: usdValue(form.dailyBudget),
       global_monthly_budget_usd: usdValue(form.monthlyBudget),
+      admin_test_path_id: form.testPath === "" ? null : form.testPath,
     });
     if ("error" in result) {
       setStatus({ kind: "error", message: result.error });
@@ -229,6 +239,8 @@ function GlobalForm({ state, saving, onSave }: FormProps) {
     e.preventDefault();
     void save();
   }
+
+  const savedTestPath = paths.find((p) => p.id === settings.admin_test_path_id);
 
   return (
     <form onSubmit={handleSubmit} className="space-y-4 rounded-2xl border border-white/10 bg-(--lc-step-1) p-6">
@@ -333,6 +345,35 @@ function GlobalForm({ state, saving, onSave }: FormProps) {
           />
         </Field>
       </div>
+
+      <Field
+        id="admin-test-path"
+        label="Admin test path"
+        hint="Admins (ADMIN_USER_IDS) see the enhance page in this path's mode and can submit to it, while the public keeps the active path. The path may stay disabled for the public. Its jobs count toward every cap, global and the path's own. Use your own or licensed photos only."
+      >
+        <select
+          id="admin-test-path"
+          className={inputClass}
+          value={form.testPath}
+          disabled={status.kind === "saving"}
+          onChange={(e) => {
+            edit({ testPath: e.target.value });
+          }}
+        >
+          <option value="">None</option>
+          {paths.map((p) => (
+            <option key={p.id} value={p.id}>
+              {p.label} ({p.id}) — {pathStateLabel(p)}
+            </option>
+          ))}
+        </select>
+      </Field>
+      {savedTestPath && (
+        <p className="rounded-lg bg-amber-400/10 px-3 py-2 text-sm text-amber-100">
+          Admins are on the test path {savedTestPath.id} ({pathStateLabel(savedTestPath)}). Clear it when the test is
+          done.
+        </p>
+      )}
 
       <div className="flex items-center gap-4">
         <Button type="submit" variant="beam" disabled={saving}>

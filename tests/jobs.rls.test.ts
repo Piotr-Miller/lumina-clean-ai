@@ -2426,6 +2426,7 @@ describe("owner admin panel on the live policy (cloud-admin handler + update_clo
         global_monthly_cap: 1_000_000,
         global_daily_budget_usd: null,
         global_monthly_budget_usd: "12.3456",
+        admin_test_path_id: null,
       }),
     );
     expect(res.status).toBe(200);
@@ -2451,6 +2452,7 @@ describe("owner admin panel on the live policy (cloud-admin handler + update_clo
       global_monthly_cap: settings.global_monthly_cap,
       global_daily_budget_usd: settings.global_daily_budget_usd,
       global_monthly_budget_usd: settings.global_monthly_budget_usd,
+      admin_test_path_id: settings.admin_test_path_id,
     };
     const pause = await updateCloudSettingsResponse(adminInput(owner.id, { ...original, paused: true }));
     expect(pause.status).toBe(200);
@@ -2462,6 +2464,47 @@ describe("owner admin panel on the live policy (cloud-admin handler + update_clo
     expect(await stale.json()).toMatchObject({ error: { code: "stale_policy" } });
     expect((await loadCloudAdminState(supabaseAdmin, undefined)).settings).toEqual(paused);
     expect((await submit(owner.id)).status).toBe(503);
+  });
+
+  it("an admin test path is set and cleared through the handler, disabled path included; an unknown id is a 400 and changes nothing", async () => {
+    const owner = await makeUser("admin-test-path");
+    const { settings } = await loadCloudAdminState(supabaseAdmin, undefined);
+    const form = {
+      expected_revision: settings.revision,
+      paused: settings.paused,
+      global_daily_cap: settings.global_daily_cap,
+      global_monthly_cap: settings.global_monthly_cap,
+      global_daily_budget_usd: settings.global_daily_budget_usd,
+      global_monthly_budget_usd: settings.global_monthly_budget_usd,
+    };
+
+    // The real foreign key, through the handler: a readable 400, and the row is untouched.
+    const unknown = await updateCloudSettingsResponse(
+      adminInput(owner.id, { ...form, admin_test_path_id: "no-such-path" }),
+    );
+    expect(unknown.status).toBe(400);
+    expect(await unknown.json()).toEqual({
+      error: { code: "unknown_path", message: "There is no Cloud AI path with that id." },
+    });
+    expect((await loadCloudAdminState(supabaseAdmin, undefined)).settings).toEqual(settings);
+
+    // MAXIM stays disabled, and is still accepted as the test path.
+    const set = await updateCloudSettingsResponse(adminInput(owner.id, { ...form, admin_test_path_id: "maxim" }));
+    expect(set.status).toBe(200);
+    const saved = ((await set.json()) as CloudAdminState).settings;
+    expect(saved).toMatchObject({ admin_test_path_id: "maxim", updated_by: owner.id });
+    const { data: maxim } = await supabaseAdmin
+      .from("cloud_paths")
+      .select("enabled, is_active")
+      .eq("id", "maxim")
+      .single();
+    expect(maxim).toEqual({ enabled: false, is_active: false });
+
+    const cleared = await updateCloudSettingsResponse(
+      adminInput(owner.id, { ...form, expected_revision: saved.revision, admin_test_path_id: null }),
+    );
+    expect(cleared.status).toBe(200);
+    expect(((await cleared.json()) as CloudAdminState).settings.admin_test_path_id).toBeNull();
   });
 
   it("a path write through the handler changes admission, keeps the estimate exact and records the session uuid", async () => {

@@ -228,6 +228,12 @@ export interface CloudSettingsAdmin {
   global_monthly_cap: number;
   global_daily_budget_usd: string | null;
   global_monthly_budget_usd: string | null;
+  /**
+   * The admin test path (change `cloud-admin-test-path`): the one path a maintainer in
+   * `ADMIN_USER_IDS` may submit to while the public keeps the active path, whatever its
+   * `enabled` / `is_active`. Its jobs count toward every cap. Null: none.
+   */
+  admin_test_path_id: string | null;
   updated_at: string;
   updated_by: string | null;
 }
@@ -308,6 +314,7 @@ export interface UpdateCloudSettingsRequest {
   global_monthly_cap: number;
   global_daily_budget_usd: string | null;
   global_monthly_budget_usd: string | null;
+  admin_test_path_id: string | null;
 }
 
 /** Body of `PUT /api/admin/cloud-paths` — the complete form of one path. */

@@ -57,6 +57,8 @@ export class CloudAdminReadError extends Error {
 export const MAX_ADMIN_USD = 10_000;
 
 const capSchema = z.number().int().min(0).max(MAX_ADMIN_CAP);
+/** Same pattern as the `cloud_paths.id` CHECK. */
+const pathIdSchema = z.string().regex(/^[a-z0-9-]{1,32}$/, "must be a path id such as bread");
 const revisionSchema = z.int32().nonnegative();
 
 /**
@@ -78,12 +80,15 @@ export const updateCloudSettingsSchema = z.strictObject({
   global_monthly_cap: capSchema,
   global_daily_budget_usd: usdSchema.nullable(),
   global_monthly_budget_usd: usdSchema.nullable(),
+  // The admin test path (change `cloud-admin-test-path`): null = none. Any path
+  // id, enabled or not; one that does not exist is refused by the foreign key.
+  admin_test_path_id: pathIdSchema.nullable(),
 }) satisfies z.ZodType<UpdateCloudSettingsRequest>;
 
 /** The complete form of one path. Per-path caps and budgets may be null (unrestricted); the estimate may not. */
 export const updateCloudPathSchema = z.strictObject({
   expected_revision: revisionSchema,
-  id: z.string().regex(/^[a-z0-9-]{1,32}$/, "must be a path id such as bread"),
+  id: pathIdSchema,
   enabled: z.boolean(),
   activate: z.boolean(),
   daily_cap: capSchema.nullable(),
@@ -100,7 +105,7 @@ export const updateCloudPathSchema = z.strictObject({
 // USD columns are cast to text in PostgREST so they arrive as exact decimal
 // strings, not JSON numbers.
 const SETTINGS_COLUMNS =
-  "revision, paused, global_daily_cap, global_monthly_cap, global_daily_budget_usd::text, global_monthly_budget_usd::text, updated_at, updated_by";
+  "revision, paused, global_daily_cap, global_monthly_cap, global_daily_budget_usd::text, global_monthly_budget_usd::text, admin_test_path_id, updated_at, updated_by";
 const PATH_COLUMNS =
   "id, revision, label, provider, enabled, is_active, daily_cap, monthly_cap, daily_budget_usd::text, monthly_budget_usd::text, est_cost_usd::text, updated_at, updated_by";
 
@@ -237,6 +242,11 @@ export async function updateCloudSettingsResponse(input: CloudAdminWriteInput): 
       .eq("id", true)
       .eq("revision", expectedRevision)
       .select("id");
+    // A foreign-key violation means the chosen admin test path names no
+    // `cloud_paths` row: the admin's input, not a server fault.
+    if (error?.code === FOREIGN_KEY_VIOLATION) {
+      return errorResponse("unknown_path", PATH_REJECTIONS.unknown_path, 400);
+    }
     if (error) throw new Error(error.message);
     if (data.length !== 1) {
       // The write already declined. Read only to distinguish a conflict from
@@ -264,6 +274,9 @@ export async function updateCloudSettingsResponse(input: CloudAdminWriteInput): 
 
   return stateResponse(input.admin, input.envCap, "cloud-settings");
 }
+
+/** SQLSTATE `foreign_key_violation`. */
+const FOREIGN_KEY_VIOLATION = "23503";
 
 function stalePolicyResponse(): Response {
   return errorResponse(
