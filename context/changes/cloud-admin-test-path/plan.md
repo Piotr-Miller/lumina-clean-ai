@@ -476,8 +476,8 @@ An admin page load adds two small reads (the settings column and one path row), 
 
 #### Automated
 
-- [x] 4.1 The spec passes on the local stack
-- [x] 4.2 The E2E suite passes
+- [x] 4.1 The spec passes on the local stack — 2eb7ab4
+- [x] 4.2 The E2E suite passes — 2eb7ab4
 
 #### Manual
 
@@ -487,8 +487,8 @@ An admin page load adds two small reads (the settings column and one path row), 
 
 #### Automated
 
-- [ ] 5.1 Docs format
-- [ ] 5.2 No stale pointer remains
+- [x] 5.1 Docs format
+- [x] 5.2 No stale pointer remains
 - [ ] 5.3 (paid) Hosted smoke, one MAXIM job from the owner's session with the test path set, while a non-admin still sees Sunburst
 
 #### Manual

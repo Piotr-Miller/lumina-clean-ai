@@ -329,7 +329,8 @@ Migration `20261205120000_sunburst_path_and_pilot_bypass.sql`:
 both pauses: `cloud-create-job.handler.ts` skips the `CLOUD_DAILY_CAP=0` early 503 for them (a
 positive env value still caps them) and sends `p_bypass_pause: true`. Everyone else still gets
 503 `cloud_paused`. So `ADMIN_USER_IDS` now grants Cloud submissions under the pause as well as
-the `/admin` panel; keep it to the owner.
+the `/admin` panel, and since change `cloud-admin-test-path` submissions on the admin test path
+too (§7 "Admin test path — rollout"); keep it to the owner.
 
 It is **backward compatible**: the new argument defaults to `false`, so the deployed Worker's
 7-key call resolves to the new function, unbypassed, and the migration can be applied before
@@ -350,23 +351,52 @@ migration: the reverted Worker's 7-key call gets the default.
 
 ### MAXIM path — rollout (change `maxim-cloud-path`)
 
-**Not applied yet.** Migration `20261222120000_maxim_path.sql` widens the `cloud_paths.provider`
-CHECK to three values (`replicate-maxim` added) and seeds the `maxim` path **disabled and
-inactive**, so applying it changes nothing a user sees. The path reuses Bread's Replicate secrets
-(`REPLICATE_API_TOKEN`, `REPLICATE_WEBHOOK_SIGNING_SECRET`, `EDGE_FUNCTION_URL`, §2); it adds no
-new one.
+**Applied 2026-12-23** (`db push` at 20:16:20Z, before the merge of #416). Migration
+`20261222120000_maxim_path.sql` widens the `cloud_paths.provider` CHECK to three values
+(`replicate-maxim` added) and seeds the `maxim` path **disabled and inactive**, so applying it
+changed nothing a user sees. The path reuses Bread's Replicate secrets (`REPLICATE_API_TOKEN`,
+`REPLICATE_WEBHOOK_SIGNING_SECRET`, `EDGE_FUNCTION_URL`, §2); it adds no new one.
 
 The steps (dry run, `db push` before the merge, deploy check, secrets check, then a maintainer
-smoke under the DB pause) are the change's `plan.md` Phase 8. Their dated record will be
+smoke under the DB pause) were the change's `plan.md` Phase 8. Their dated record is
 `context/changes/maxim-cloud-path/evaluations/rollout.md`; read it there rather than here.
 
 > ⚠️ **Do not activate `maxim` for users** until Replicate signs a DPA with SCCs and `/privacy`
 > names Replicate as a processor (owner decision 2026-12-06, reaffirmed 2026-12-22; `plan.md`
-> Phase 9). The Phase 8 smoke runs only as a maintainer behind the DB pause, on licensed photos,
-> and switches back to `sunburst`.
+> Phase 9). The Phase 8 smoke ran only as a maintainer behind the DB pause, on licensed photos,
+> and switched back to `sunburst`. Once the admin test path below is live, a maintainer MAXIM
+> test needs neither: set the test path to `maxim` instead (`cloud-live-smoke.md` § "MAXIM
+> (async path)").
 
 **Rollback:** disable `maxim` in `/admin/cloud`. The row cannot be deleted once a job references
 it (`jobs.path_id` has a foreign key).
+
+### Admin test path — rollout (change `cloud-admin-test-path`)
+
+**Not applied yet.** Migration `20261223120000_admin_test_path.sql` adds
+`cloud_settings.admin_test_path_id` (nullable, a foreign key to `cloud_paths(id)`, null = none)
+and replaces the 8-argument `admit_cloud_job` with one 9-argument function, adding
+`p_allow_test_path boolean default false`. With the flag exactly `true`, a test path set and
+`p_path_id` equal to it, the job is admitted on that path's row whatever its `enabled` or
+`is_active`; the DB pause, the env kill-switch, the lock and every cap and budget (global and the
+test path's own) still apply, and `p_bypass_pause` still skips only the DB pause. Create-job
+sends `p_allow_test_path: true` only for a user in `ADMIN_USER_IDS`, and only their page shows
+the test path, with an "Admin test path" notice. The owner sets or clears it in `/admin/cloud`.
+
+It is **backward compatible**: the new argument defaults to `false`, so the deployed Worker's
+8-key call resolves to the new function and is never unlocked, even with a test path set. The
+migration can be applied before the merge, and a code revert needs no migration.
+
+The steps (dry run and `db push` before the merge, the merge and its `deploy`, then one MAXIM job
+on a licensed photo as the owner with the test path set to `maxim`, a non-admin check, and
+clearing the setting) are the change's `plan.md` Phase 5. Their dated record will be
+`context/changes/cloud-admin-test-path/evaluations/rollout.md`.
+
+> ⚠️ **Test jobs count toward every global cap and budget**, so a test run can use up the public's
+> daily cap (owner decision 2026-12-23). `/privacy` does not cover the test path: use only the
+> owner's own photos or those in `test-photos/licensed/`.
+
+**Rollback:** clear the test path in `/admin/cloud` (no deploy).
 
 ---
 
@@ -452,6 +482,8 @@ A copy-of-data request is answered from the same tables: the user's `auth.users`
 | OpenAI API key (Sunburst)                            | Edge Function secret `OPENAI_API_KEY` — **set 2026-12-05** (§7 rollout) | Restricted, project `lumina-prod-sunburst` (§8)        |
 
 ## Pending / follow-ups
+
+- **Admin test path (`cloud-admin-test-path`)** — migration `20261223120000_admin_test_path.sql` **not applied yet**; the owner-approved steps are in §7 "Admin test path — rollout".
 
 - ~~**Sunburst path and maintainer bypass (`gpt-image-26-sunburst-delivery`)**~~ — **DONE 2026-12-05**: migration `20261205120000_sunburst_path_and_pilot_bypass.sql` applied before the merge, `OPENAI_API_KEY` set, #391 deployed, `sunburst` activated and piloted (10 of 10 delivered, verdict "continue"). **`sunburst` is now the active path, so lifting the pauses opens Cloud AI on OpenAI** — see the warning in §7 "Sunburst path and maintainer bypass — rollout". Record: that change's `evaluations/pilot.md`.
 
