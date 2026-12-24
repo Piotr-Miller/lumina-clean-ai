@@ -23,6 +23,7 @@ Night and low-light photos taken on mobile devices suffer from heavy digital noi
 - **Idle-session logout** — a signed-in user's session expires after 30 min of inactivity, enforced in middleware (change `session-idle-timeout`).
 - **Custom production SMTP (Resend)** — transactional email (password reset, notifications) scaled past the built-in Supabase sender's cap; live in prod.
 - **Owner admin panel for Cloud AI caps** — `/admin/cloud`, reachable only by the uuids in `ADMIN_USER_IDS` (404 for everyone else): today's and this month's counted jobs and estimated USD beside every global and per-path cap, budget and estimate, plus the DB pause and the active path (change `cloud-ai-paths-admin`). A role system stays out of scope.
+  - **Admin test path** (change `cloud-admin-test-path`): the owner can name one path, such as the disabled `maxim`, that only maintainers see and submit to while the public keeps the active path. Its jobs count toward every cap, and it is for the owner's own or licensed photos only.
 
 ### What is NOT in MVP Scope
 

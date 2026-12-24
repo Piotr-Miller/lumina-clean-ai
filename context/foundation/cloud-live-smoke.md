@@ -170,10 +170,29 @@ unchanged**, with the same secrets. What differs from Bread:
   JPEG; the brightness slider re-tunes it with no request. No chroma post-pass.
 
 The PR-gated spec `tests/e2e/maxim-denoise-path.spec.ts` covers the path against
-a stub only. The hosted smoke (cold, warm and a mid-processing Start over, as a
-maintainer under the DB pause) is defined in the change's `plan.md` Phase 8 and
-recorded in its `evaluations/rollout.md`. Do not run it for users before
-Replicate signs a DPA (`production-config.md` §7 "MAXIM path — rollout").
+a stub only. The first hosted smoke (cold, warm and a mid-processing Start over,
+as a maintainer under the DB pause, 2026-12-23) is recorded in
+`context/changes/maxim-cloud-path/evaluations/rollout.md`. Do not run MAXIM for
+users before Replicate signs a DPA (`production-config.md` §7 "MAXIM path —
+rollout").
+
+**A maintainer MAXIM smoke now runs on the admin test path** (change
+`cloud-admin-test-path`, once its migration is applied and its Worker deployed).
+It needs no pause, and `maxim` stays disabled and inactive, so the public keeps
+the active path throughout:
+
+1. In `/admin/cloud`, set the admin test path to `maxim`.
+2. Signed in as the owner (a uuid in `ADMIN_USER_IDS`), reload `/`: the Cloud AI
+   panel shows MAXIM's brightness-only mode and the notice "Admin test path:
+   maxim". Submit one photo — your own or one from `test-photos/licensed/`,
+   never a holdout or third-party photo, since `/privacy` does not cover this
+   path. Record the job id, path, `est_cost_usd` and result.
+3. Signed out, or as a non-admin, the page still shows the active path with no
+   notice.
+4. Clear the test path in `/admin/cloud`.
+
+The job counts toward every global cap and budget, so it can use up the public's
+daily cap.
 
 ## Related
 
