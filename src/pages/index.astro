@@ -45,8 +45,8 @@ if (user) {
 // with Cloud AI shown as unavailable and the non-Sunburst landing text.
 // A maintainer (`ADMIN_USER_IDS`, from the session only) with an admin test path set
 // in /admin/cloud is shown that path instead (change `cloud-admin-test-path`): the
-// island's mode follows it and a notice names it. Landing copy and the chroma gate
-// keep following the public path, for everyone.
+// island's mode and the chroma gate follow it, and a notice names it. Landing copy
+// keeps following the public path, for everyone.
 const visitorIsAdmin = isAdmin(user?.id, parseAdminIds(ADMIN_USER_IDS));
 let cloudPath: CloudPathForPage = { shown: null, publicPath: null, isAdminTest: false };
 if (SUPABASE_URL && SUPABASE_SERVICE_ROLE_KEY) {
