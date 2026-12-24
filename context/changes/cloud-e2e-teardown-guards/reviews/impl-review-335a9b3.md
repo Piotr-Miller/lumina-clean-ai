@@ -129,3 +129,20 @@
 - **Decision**: FIXED — `.dev.vars` must now be printable ASCII in blank, `#` comment or one-line `[export ]KEY=VALUE` lines (quoted values closed on their line with no backslash), with the F3 token count kept and the one SUPABASE_URL a bare `http(s)://<host>:<port>` origin, unit-tested with both reviewer cases, a non-ASCII character, a backtick value and a URL with a path. Was: ACCEPTED — owner decision 2026-12-24 ("Ostatnia runda, potem merge"): fix with a strict whole-file grammar, then one last re-review. (1) Every character of `.dev.vars` must be printable ASCII, tab, LF or CR, and line breaks are normalised as dotenv does (`\r\n?` → `\n`); anything else is refused. (2) Every line must be blank, a `#` comment, or `[export ]KEY=VALUE` with `KEY` in `[A-Za-z0-9_.-]+` and no whitespace before `=`; a VALUE whose first non-blank character is `'`, `"` or a backtick must close on the same line and contain no backslash. A line outside that grammar — the opening line of a multiline value included — refuses the file. (3) The one `SUPABASE_URL` value must be a bare origin, `http(s)://<host>:<port>` with an optional trailing `/`: no backslash, credentials, path, query or fragment. (4) The whole-word token count from F3 stays. Reasons never echo a value. Unit-test both reviewer cases (the `\n` escape in a double-quoted URL and the canonical line inside another key's multiline value), a non-ASCII character, a backtick value and a URL with a path. **Residual risk accepted by the owner:** after this round, a finding that needs a deliberately obfuscated `.dev.vars` is recorded as accepted residual risk and does not block the merge; the guard exists to catch a stale or duplicated local config, not an adversarial one.
 
 - **Notes**: Bookkeeping in diff includes this report. All 862 unit tests passed, type checking passed, and ESLint exited 0 without warnings. No other regression was found in the diff. E2E and database verification were outside the read-only pass. Mutation testing did not apply to the changed test helpers.
+
+## Re-review 4 (2026-12-24)
+
+- **Scope**: full — incremental verification of `cb80e34..2d265d0`
+- **Session**: fresh
+- **Base**: `cb80e34b92cf9139e6cd24cd4162218ec5b328bc` (previous round)
+- **Head**: `2d265d0548f21de890a74b718268d1357f1d80d0`
+- **Worktree**: excluded
+- **Checks ran at**: `2d265d0548f21de890a74b718268d1357f1d80d0`
+- **Manual acceptance**: 0 of 3 confirmed — pending: 1.5, 2.6, 3.6
+- **Verdict**: APPROVED
+- **Findings**: 0 critical, 0 warnings, 0 observations
+- **Closes**: F4
+
+None.
+
+- **Notes**: Bookkeeping in diff includes this report. The whole-file grammar rejects both F4 reproductions and the earlier split-line duplicate. A synthetic comparison against Wrangler's bundled dotenv 16.3.1 found agreement on the URL value in all 104,544 accepted configurations tested. The comparison covered quote styles, export prefixes, comments, line endings, and adjacent assignments. No other regression or additional deliberately crafted divergence was found in this pass. The owner's F4 residual-risk decision stands. All 872 unit tests passed, type checking passed, and ESLint exited 0 without warnings. E2E and database verification were outside the read-only pass. Mutation testing did not apply to the changed test helper.
