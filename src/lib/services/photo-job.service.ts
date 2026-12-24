@@ -105,7 +105,9 @@ const ADMISSION_REJECTIONS: ReadonlySet<string> = new Set<AdmissionRejection>([
  * on the global daily cap, or the int4 maximum when no override is configured.
  * `cmd.pathId` is the path the user was shown (`p_path_id`), and
  * `cmd.bypassPause` (`p_bypass_pause`) lets a maintainer through the DB pause
- * flag only — migration `20261205120000`.
+ * flag only — migration `20261205120000`. `cmd.allowTestPath`
+ * (`p_allow_test_path`) lets a maintainer be admitted on the admin test path
+ * when `pathId` names it — migration `20261223120000`.
  *
  * Returns the job on `admitted`, or `{ rejected: <reason> }` when the database
  * declines. The route maps the reason to 429/503. An unavailable active path
@@ -149,6 +151,9 @@ export async function createPhotoJob(admin: SupabaseClient, cmd: CreatePhotoJobC
     p_env_cap: cmd.envCap,
     // Skips only the DB pause flag (maintainer pilot); caps and budgets still apply.
     p_bypass_pause: cmd.bypassPause,
+    // Lets a maintainer name the admin test path (even a disabled one); nothing
+    // else is skipped. False for everyone else, so they see the active path only.
+    p_allow_test_path: cmd.allowTestPath,
   })) as { data: unknown; error: { message: string } | null };
   if (admitError) {
     throw new Error(`createPhotoJob: guarded admission failed for job ${jobId}: ${admitError.message}`);

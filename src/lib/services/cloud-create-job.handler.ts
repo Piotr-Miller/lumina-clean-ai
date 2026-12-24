@@ -112,8 +112,10 @@ export interface CreateCloudJobInput {
    * `user` is on it — never from the request body — so the identity ↔ allowlist
    * join is covered by the same hermetic tests as the bypass it unlocks. A
    * maintainer passes both pauses for the pilot: the env `0` kill-switch here,
-   * and the DB `paused` flag via `p_bypass_pause`. Every cap and budget, and a
-   * positive env ceiling, still apply. An anonymous caller is never an admin.
+   * and the DB `paused` flag via `p_bypass_pause`. A maintainer may also be
+   * admitted on the admin test path via `p_allow_test_path`. Every cap and
+   * budget, and a positive env ceiling, still apply. An anonymous caller is
+   * never an admin.
    */
   admins: AdminIds;
 }
@@ -200,6 +202,10 @@ export async function createCloudJobResponse(input: CreateCloudJobInput): Promis
       envCap: effectiveEnvCap,
       pathId: parsed.data.pathId,
       bypassPause: isAdmin,
+      // The admin test path (change `cloud-admin-test-path`): only a maintainer
+      // may be admitted on it, and only when the body names it. Same decision,
+      // separate flag, so `p_bypass_pause` keeps meaning "skip the pause" alone.
+      allowTestPath: isAdmin,
       // S-12 Bread params (validated + bounded by the schema; undefined → defaults).
       gamma: parsed.data.gamma,
       strength: parsed.data.strength,

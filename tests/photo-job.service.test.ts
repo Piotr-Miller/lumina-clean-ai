@@ -40,6 +40,7 @@ const CREATE_CMD = {
   mimeType: "image/jpeg",
   pathId: "bread",
   bypassPause: false,
+  allowTestPath: false,
   // Required: an omitted env override must not become "no ceiling" by accident.
   envCap: 3,
 } as const;
@@ -127,7 +128,7 @@ describe("createPhotoJob — guarded admission outcome", () => {
     });
   }
 
-  it("passes the env override, the requested path, the bypass flag, the server-derived path and the S-12 Bread params", async () => {
+  it("passes the env override, the requested path, both maintainer flags, the server-derived path and the S-12 Bread params", async () => {
     const { admin, rpc } = makeStubAdmin();
 
     const res = await createPhotoJob(admin, {
@@ -135,6 +136,7 @@ describe("createPhotoJob — guarded admission outcome", () => {
       envCap: 7,
       pathId: "sunburst",
       bypassPause: true,
+      allowTestPath: true,
       gamma: 1.1,
       strength: 0.05,
     });
@@ -153,7 +155,21 @@ describe("createPhotoJob — guarded admission outcome", () => {
       // silently remove the operator's ceiling.
       p_env_cap: 7,
       p_bypass_pause: true,
+      // Sent as given: the handler decides it from the session, never the body.
+      p_allow_test_path: true,
     });
+  });
+
+  it("sends p_allow_test_path false for a command that does not allow the test path", async () => {
+    const { admin, rpc } = makeStubAdmin();
+
+    await createPhotoJob(admin, { ...CREATE_CMD, pathId: "maxim", bypassPause: true, allowTestPath: false });
+
+    // The two flags are independent: the pause bypass never implies the test path.
+    expect(rpc).toHaveBeenCalledWith(
+      "admit_cloud_job",
+      expect.objectContaining({ p_path_id: "maxim", p_bypass_pause: true, p_allow_test_path: false }),
+    );
   });
 
   it("sends null gamma/strength to the RPC when the command omits them", async () => {

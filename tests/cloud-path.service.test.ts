@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
-import { readActiveCloudPath } from "@/lib/services/cloud-path.service";
+import { readActiveCloudPath, readCloudPathForPage } from "@/lib/services/cloud-path.service";
 
 /**
  * Hermetic tests for the enhance page's active-path read (change
@@ -113,4 +113,158 @@ describe("readActiveCloudPath", () => {
     expect(fetch).toHaveBeenCalledTimes(1);
     expect(error).toHaveBeenCalledWith(expect.stringContaining("unavailable"));
   });
+});
+
+type Outcome = QueryResult | { thrown: Error };
+
+/**
+ * A stub that answers per query: the active-path read (`cloud_paths` filtered
+ * on `is_active`), the settings read (`cloud_settings`) and the test-path read
+ * (`cloud_paths` filtered on `id`). Records which of them ran.
+ */
+function pageStub(outcomes: { active: Outcome; settings?: Outcome; testPath?: Outcome }) {
+  const ran: string[] = [];
+  const testPathIds: unknown[] = [];
+  const client = {
+    from(table: string) {
+      const filters: [string, unknown][] = [];
+      const chain = {
+        select() {
+          return chain;
+        },
+        eq(column: string, value: unknown) {
+          filters.push([column, value]);
+          return chain;
+        },
+        abortSignal() {
+          return chain;
+        },
+        retry() {
+          return chain;
+        },
+        maybeSingle() {
+          let key: "active" | "settings" | "testPath";
+          if (table === "cloud_settings") key = "settings";
+          else if (filters.some(([c]) => c === "id")) {
+            key = "testPath";
+            testPathIds.push(filters.find(([c]) => c === "id")?.[1]);
+          } else key = "active";
+          ran.push(key);
+          const outcome = outcomes[key];
+          if (!outcome) return Promise.reject(new Error(`unexpected ${key} query`));
+          if ("thrown" in outcome) return Promise.reject(outcome.thrown);
+          return Promise.resolve(outcome);
+        },
+      };
+      return chain;
+    },
+  } as unknown as SupabaseClient;
+  return { client, ran, testPathIds };
+}
+
+const SUNBURST = { id: "sunburst", provider: "openai" };
+const MAXIM = { id: "maxim", provider: "replicate-maxim" };
+
+describe("readCloudPathForPage", () => {
+  it("a non-admin gets the active path, and the settings are never read, even with a test path set", async () => {
+    const { client, ran } = pageStub({
+      active: { data: SUNBURST, error: null },
+      settings: { data: { admin_test_path_id: "maxim" }, error: null },
+      testPath: { data: MAXIM, error: null },
+    });
+    await expect(readCloudPathForPage(client, { isAdmin: false })).resolves.toEqual({
+      shown: SUNBURST,
+      publicPath: SUNBURST,
+      isAdminTest: false,
+    });
+    expect(ran).toEqual(["active"]);
+  });
+
+  it("an admin with no test path set gets the active path and no notice", async () => {
+    const { client, ran } = pageStub({
+      active: { data: SUNBURST, error: null },
+      settings: { data: { admin_test_path_id: null }, error: null },
+    });
+    await expect(readCloudPathForPage(client, { isAdmin: true })).resolves.toEqual({
+      shown: SUNBURST,
+      publicPath: SUNBURST,
+      isAdminTest: false,
+    });
+    expect(ran).not.toContain("testPath");
+  });
+
+  it("an admin with a disabled test path gets it, with the public path kept for the landing copy", async () => {
+    const { client, testPathIds } = pageStub({
+      active: { data: SUNBURST, error: null },
+      settings: { data: { admin_test_path_id: "maxim" }, error: null },
+      // Read by id alone: the row is disabled and inactive, and must still come back.
+      testPath: { data: MAXIM, error: null },
+    });
+    await expect(readCloudPathForPage(client, { isAdmin: true })).resolves.toEqual({
+      shown: MAXIM,
+      publicPath: SUNBURST,
+      isAdminTest: true,
+    });
+    expect(testPathIds).toEqual(["maxim"]);
+  });
+
+  it("an admin whose test path is the active path sees no difference and no notice", async () => {
+    const { client } = pageStub({
+      active: { data: SUNBURST, error: null },
+      settings: { data: { admin_test_path_id: "sunburst" }, error: null },
+      testPath: { data: SUNBURST, error: null },
+    });
+    await expect(readCloudPathForPage(client, { isAdmin: true })).resolves.toEqual({
+      shown: SUNBURST,
+      publicPath: SUNBURST,
+      isAdminTest: false,
+    });
+  });
+
+  it("an admin's test path is shown even when no public path is active", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    const { client } = pageStub({
+      active: { data: null, error: null },
+      settings: { data: { admin_test_path_id: "maxim" }, error: null },
+      testPath: { data: MAXIM, error: null },
+    });
+    await expect(readCloudPathForPage(client, { isAdmin: true })).resolves.toEqual({
+      shown: MAXIM,
+      publicPath: null,
+      isAdminTest: true,
+    });
+  });
+
+  it.each<[string, { settings: Outcome; testPath?: Outcome }, RegExp]>([
+    ["a settings query error", { settings: { data: null, error: { message: "settings boom" } } }, /settings boom/],
+    ["a thrown settings read", { settings: { thrown: new Error("fetch failed") } }, /threw/],
+    [
+      "a test-path query error",
+      {
+        settings: { data: { admin_test_path_id: "maxim" }, error: null },
+        testPath: { data: null, error: { message: "path boom" } },
+      },
+      /path boom/,
+    ],
+    [
+      "a test path with no row",
+      { settings: { data: { admin_test_path_id: "maxim" }, error: null }, testPath: { data: null, error: null } },
+      /no cloud_paths row/,
+    ],
+  ])(
+    "an admin whose test-path read fails (%s) falls back to the active path, logs it, and gets no notice",
+    async (_label, outcomes, logged) => {
+      const error = vi.spyOn(console, "error").mockImplementation(() => undefined);
+      const { client } = pageStub({ active: { data: SUNBURST, error: null }, ...outcomes });
+      await expect(readCloudPathForPage(client, { isAdmin: true })).resolves.toEqual({
+        shown: SUNBURST,
+        publicPath: SUNBURST,
+        isAdminTest: false,
+      });
+      const loggedText = error.mock.calls.flat().map(String).join(" ");
+      expect(loggedText).toMatch(logged);
+      // The log names the consequence, not just the fault.
+      expect(loggedText).toContain("public active path");
+    },
+  );
 });

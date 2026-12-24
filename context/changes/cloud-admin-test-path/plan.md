@@ -437,10 +437,10 @@ An admin page load adds two small reads (the settings column and one path row), 
 
 #### Automated
 
-- [x] 1.1 The migration applies on a fresh local stack
-- [x] 1.2 Integration tests pass
-- [x] 1.3 Type checking passes
-- [x] 1.4 The formatting check passes on the touched files
+- [x] 1.1 The migration applies on a fresh local stack — 5bc1a1c
+- [x] 1.2 Integration tests pass — 5bc1a1c
+- [x] 1.3 Type checking passes — 5bc1a1c
+- [x] 1.4 The formatting check passes on the touched files — 5bc1a1c
 
 #### Manual
 
@@ -450,10 +450,10 @@ An admin page load adds two small reads (the settings column and one path row), 
 
 #### Automated
 
-- [ ] 2.1 Unit tests pass
-- [ ] 2.2 Unit suite passes
-- [ ] 2.3 Type checking passes
-- [ ] 2.4 Lint passes
+- [x] 2.1 Unit tests pass
+- [x] 2.2 Unit suite passes
+- [x] 2.3 Type checking passes
+- [x] 2.4 Lint passes
 
 #### Manual
 

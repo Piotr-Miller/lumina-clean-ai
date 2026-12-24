@@ -411,10 +411,16 @@ function justBefore(iso: string): string {
  * of a `Cannot read properties` several lines later.
  */
 async function createJobOrThrow(
-  cmd: Omit<CreatePhotoJobCommand, "envCap" | "pathId" | "bypassPause">,
+  cmd: Omit<CreatePhotoJobCommand, "envCap" | "pathId" | "bypassPause" | "allowTestPath">,
 ): Promise<CreatePhotoJobResponse> {
   // Bread is the baseline active path; no test here exercises the bypass.
-  const res = await createPhotoJob(supabaseAdmin, { ...cmd, envCap: INT4_MAX, pathId: "bread", bypassPause: false });
+  const res = await createPhotoJob(supabaseAdmin, {
+    ...cmd,
+    envCap: INT4_MAX,
+    pathId: "bread",
+    bypassPause: false,
+    allowTestPath: false,
+  });
   if ("rejected" in res) {
     throw new Error(`createPhotoJob: declined (${res.rejected}) under the baseline policy — check the fixtures`);
   }
@@ -2142,6 +2148,7 @@ describe("FR-014 concurrent admission (guarded write under fan-out)", () => {
           envCap: INT4_MAX,
           pathId: "bread",
           bypassPause: false,
+          allowTestPath: false,
         }),
       ),
     );

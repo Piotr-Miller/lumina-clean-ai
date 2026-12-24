@@ -257,7 +257,7 @@ describe("createCloudJobResponse — env override (CLOUD_DAILY_CAP)", () => {
 
     expect(rpc).toHaveBeenCalledWith(
       "admit_cloud_job",
-      expect.objectContaining({ p_path_id: "sunburst", p_bypass_pause: false }),
+      expect.objectContaining({ p_path_id: "sunburst", p_bypass_pause: false, p_allow_test_path: false }),
     );
   });
 });
@@ -529,7 +529,10 @@ describe("createCloudJobResponse — maintainer pause bypass", () => {
       admins: USER_NOT_ADMIN,
     });
 
-    expect(rpc).toHaveBeenCalledWith("admit_cloud_job", expect.objectContaining({ p_bypass_pause: false }));
+    expect(rpc).toHaveBeenCalledWith(
+      "admit_cloud_job",
+      expect.objectContaining({ p_bypass_pause: false, p_allow_test_path: false }),
+    );
   });
 
   it("an admin with env 0 reaches the database with the bypass and no env ceiling", async () => {
@@ -547,7 +550,12 @@ describe("createCloudJobResponse — maintainer pause bypass", () => {
     expect(rpc).toHaveBeenCalledTimes(1);
     expect(rpc).toHaveBeenCalledWith(
       "admit_cloud_job",
-      expect.objectContaining({ p_bypass_pause: true, p_env_cap: INT4_MAX, p_path_id: "bread" }),
+      expect.objectContaining({
+        p_bypass_pause: true,
+        p_allow_test_path: true,
+        p_env_cap: INT4_MAX,
+        p_path_id: "bread",
+      }),
     );
   });
 
@@ -612,6 +620,46 @@ describe("createCloudJobResponse — maintainer pause bypass", () => {
       "admit_cloud_job",
       expect.objectContaining({ p_env_cap: 5, p_bypass_pause: true }),
     );
+  });
+
+  it("an admin naming the admin test path reaches the database with p_allow_test_path true", async () => {
+    const { admin, rpc } = makeStubAdmin();
+
+    const res = await createCloudJobResponse({
+      user: USER,
+      request: jsonRequest({ ...VALID_BODY, pathId: "maxim" }),
+      admin,
+      envCap: undefined,
+      admins: USER_IS_ADMIN,
+    });
+
+    expect(res.status).toBe(200);
+    expect(rpc).toHaveBeenCalledWith(
+      "admit_cloud_job",
+      expect.objectContaining({ p_path_id: "maxim", p_allow_test_path: true, p_bypass_pause: true }),
+    );
+  });
+
+  it("a non-admin naming the admin test path is sent with p_allow_test_path false, and no_path still maps to 503", async () => {
+    const { admin, rpc } = makeStubAdmin({ outcome: "no_path" });
+    vi.spyOn(console, "warn").mockImplementation(() => undefined);
+
+    const res = await createCloudJobResponse({
+      user: USER,
+      request: jsonRequest({ ...VALID_BODY, pathId: "maxim", allowTestPath: true }),
+      admin,
+      envCap: undefined,
+      admins: USER_NOT_ADMIN,
+    });
+
+    // A body field cannot unlock it: the schema strips the unknown key, and the
+    // flag comes from the session alone.
+    expect(rpc).toHaveBeenCalledWith(
+      "admit_cloud_job",
+      expect.objectContaining({ p_path_id: "maxim", p_allow_test_path: false }),
+    );
+    expect(res.status).toBe(503);
+    expect((await readBody(res)).error?.code).toBe("cloud_paused");
   });
 
   it("an anonymous caller gets 401 before any admission, even with an allowlist configured", async () => {

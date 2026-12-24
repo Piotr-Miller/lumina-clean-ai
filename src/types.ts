@@ -76,6 +76,14 @@ export interface CreatePhotoJobCommand {
    * still applies.
    */
   bypassPause: boolean;
+  /**
+   * Let the database admit this job on the admin test path
+   * (`cloud_settings.admin_test_path_id`, `p_allow_test_path`) when `pathId`
+   * names it, whatever that path's `enabled` / `is_active`. True only for a
+   * user in `ADMIN_USER_IDS`, decided server-side from the session; every
+   * pause, cap and budget still applies. Migration `20261223120000`.
+   */
+  allowTestPath: boolean;
   /** Optional Bread params (S-12). Omitted → row stores null and the Edge Function uses locked defaults. */
   gamma?: number;
   strength?: number;

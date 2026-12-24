@@ -64,6 +64,13 @@ interface EnhanceWorkspaceProps {
    * `null`: no path is active, or the read failed — Cloud AI shows as unavailable.
    */
   activeCloudPath: ActiveCloudPath | null;
+  /**
+   * True only when `activeCloudPath` is the admin test path rather than the public
+   * active one (change `cloud-admin-test-path`): the server decided the visitor is a
+   * maintainer. Shows a notice naming the path while Cloud AI is selected. Absent or
+   * false for everyone else, so nothing changes for them.
+   */
+  cloudPathIsAdminTest?: boolean;
 }
 
 /** Spinner tints (kit): cyan-tipped on dark surfaces, void-dark inside the light beam primary. */
@@ -115,6 +122,7 @@ export default function EnhanceWorkspace({
   accessToken,
   chromaEnabled,
   activeCloudPath,
+  cloudPathIsAdminTest = false,
 }: EnhanceWorkspaceProps) {
   const enhancer = useLocalEnhance();
   const [engine, setEngine] = useState<EngineId>("local");
@@ -498,6 +506,14 @@ export default function EnhanceWorkspace({
           disabled={busy}
           cloudNote={isSunburst ? STRINGS.generative.label : undefined}
         />
+        {engine === "cloud" && cloudPathIsAdminTest && activeCloudPath && (
+          <p
+            role="status"
+            className="mx-auto mt-3 max-w-[60ch] rounded-(--lc-radius) border border-amber-400/60 bg-amber-400/10 px-3 py-2 text-sm font-medium text-amber-200"
+          >
+            {STRINGS.adminTest.notice(activeCloudPath.id)}
+          </p>
+        )}
       </div>
 
       {/* Idle: uploader beside the key-visual banner (kit state 01 — the only

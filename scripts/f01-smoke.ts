@@ -129,6 +129,7 @@ async function main(): Promise<void> {
       // A Bread smoke: name Bread as the path shown, and never bypass the pause.
       pathId: "bread",
       bypassPause: false,
+      allowTestPath: false,
     });
     // Fail fast on a declined admission, naming the reason so the operator knows
     // which policy to check (paused / no_path → cloud_settings.paused and the
