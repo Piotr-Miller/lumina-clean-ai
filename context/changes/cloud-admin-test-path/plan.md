@@ -447,10 +447,10 @@ Lead decision 2026-12-24 (the owner asked the Lead to run this change; the owner
 
 #### Automated
 
-- [x] 1.1 The migration applies on a fresh local stack — 5bc1a1c
-- [x] 1.2 Integration tests pass — 5bc1a1c
-- [x] 1.3 Type checking passes — 5bc1a1c
-- [x] 1.4 The formatting check passes on the touched files — 5bc1a1c
+- [x] 1.1 The migration applies on a fresh local stack — 20d571e
+- [x] 1.2 Integration tests pass — 20d571e
+- [x] 1.3 Type checking passes — 20d571e
+- [x] 1.4 The formatting check passes on the touched files — 20d571e
 
 #### Manual
 
@@ -460,10 +460,10 @@ Lead decision 2026-12-24 (the owner asked the Lead to run this change; the owner
 
 #### Automated
 
-- [x] 2.1 Unit tests pass — c9aea7a
-- [x] 2.2 Unit suite passes — c9aea7a
-- [x] 2.3 Type checking passes — c9aea7a
-- [x] 2.4 Lint passes — c9aea7a
+- [x] 2.1 Unit tests pass — b6a1d91
+- [x] 2.2 Unit suite passes — b6a1d91
+- [x] 2.3 Type checking passes — b6a1d91
+- [x] 2.4 Lint passes — b6a1d91
 
 #### Manual
 
@@ -473,10 +473,10 @@ Lead decision 2026-12-24 (the owner asked the Lead to run this change; the owner
 
 #### Automated
 
-- [x] 3.1 Admin handler tests pass — fad02aa
-- [x] 3.2 Unit suite passes — fad02aa
-- [x] 3.3 Type checking passes — fad02aa
-- [x] 3.4 Lint passes — fad02aa
+- [x] 3.1 Admin handler tests pass — 8e1a437
+- [x] 3.2 Unit suite passes — 8e1a437
+- [x] 3.3 Type checking passes — 8e1a437
+- [x] 3.4 Lint passes — 8e1a437
 
 #### Manual
 
@@ -486,8 +486,8 @@ Lead decision 2026-12-24 (the owner asked the Lead to run this change; the owner
 
 #### Automated
 
-- [x] 4.1 The spec passes on the local stack — 2eb7ab4
-- [x] 4.2 The E2E suite passes — 2eb7ab4
+- [x] 4.1 The spec passes on the local stack — e506520
+- [x] 4.2 The E2E suite passes — e506520
 
 #### Manual
 
@@ -497,8 +497,8 @@ Lead decision 2026-12-24 (the owner asked the Lead to run this change; the owner
 
 #### Automated
 
-- [x] 5.1 Docs format — 575dca9
-- [x] 5.2 No stale pointer remains — 575dca9
+- [x] 5.1 Docs format — dbc5038
+- [x] 5.2 No stale pointer remains — dbc5038
 - [ ] 5.3 (paid) Hosted smoke, one MAXIM job from the owner's session with the test path set, while a non-admin still sees Sunburst
 
 #### Manual
