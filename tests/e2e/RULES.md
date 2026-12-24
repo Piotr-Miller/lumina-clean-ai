@@ -82,10 +82,10 @@ timeout alert with retry actions replaces the spinner"`).
   and fails the file when the Vault returns any row or the stack cannot be
   verified. It first proves there is ONE stack: the CLI's `supabase status`
   API URL, `SUPABASE_URL` and the Worker's `.dev.vars` `SUPABASE_URL` must have
-  the same origin (scheme, host and port). There is no skip switch. Today six specs call it:
+  the same origin (scheme, host and port). There is no skip switch. Today seven specs call it:
   `north-star-cloud-result`, `chroma-postpass-on`, `sunburst-generative-edit`,
-  `maxim-denoise-path`, `cloud-stall-surfaces-timeout` and
-  `cloud-upload-orientation`.
+  `maxim-denoise-path`, `cloud-stall-surfaces-timeout`,
+  `cloud-upload-orientation` and `admin-test-path-hidden-from-public`.
 - **A spec that writes `cloud_paths` snapshots it before its first write and
   restores it through `restoreCloudPaths` inside `runTeardown`**
   (`helpers/cloud-paths.ts`, `helpers/teardown.ts`). Read with

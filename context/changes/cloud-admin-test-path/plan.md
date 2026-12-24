@@ -463,10 +463,10 @@ An admin page load adds two small reads (the settings column and one path row), 
 
 #### Automated
 
-- [x] 3.1 Admin handler tests pass
-- [x] 3.2 Unit suite passes
-- [x] 3.3 Type checking passes
-- [x] 3.4 Lint passes
+- [x] 3.1 Admin handler tests pass — fad02aa
+- [x] 3.2 Unit suite passes — fad02aa
+- [x] 3.3 Type checking passes — fad02aa
+- [x] 3.4 Lint passes — fad02aa
 
 #### Manual
 
@@ -476,8 +476,8 @@ An admin page load adds two small reads (the settings column and one path row), 
 
 #### Automated
 
-- [ ] 4.1 The spec passes on the local stack
-- [ ] 4.2 The E2E suite passes
+- [x] 4.1 The spec passes on the local stack
+- [x] 4.2 The E2E suite passes
 
 #### Manual
 

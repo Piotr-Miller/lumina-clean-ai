@@ -54,12 +54,14 @@ export default defineConfig({
       name: "chromium",
       use: { ...devices["Desktop Chrome"], storageState: "playwright/.auth/user.json" },
       dependencies: ["setup"],
-      // The four cloud happy-path specs live in their own chained projects below.
+      // The four cloud happy-path specs and the admin test-path spec live in their
+      // own chained projects below.
       testIgnore: [
         "**/north-star-cloud-result.spec.ts",
         "**/chroma-postpass-on.spec.ts",
         "**/sunburst-generative-edit.spec.ts",
         "**/maxim-denoise-path.spec.ts",
+        "**/admin-test-path-hidden-from-public.spec.ts",
       ],
     },
     // Both cloud happy-path specs boot the one-shot fixture server on the FIXED
@@ -99,6 +101,15 @@ export default defineConfig({
       use: { ...devices["Desktop Chrome"], storageState: "playwright/.auth/user.json" },
       dependencies: ["setup", "chromium", "cloud-chroma", "cloud-sunburst"],
       testMatch: "**/maxim-denoise-path.spec.ts",
+    },
+    // The admin test-path spec sets cloud_settings.admin_test_path_id to `maxim` and
+    // needs `maxim` inactive, which the MAXIM spec changes while it runs, so it runs
+    // after that one, alone (change `cloud-admin-test-path`, Phase 4).
+    {
+      name: "cloud-admin-test-path",
+      use: { ...devices["Desktop Chrome"], storageState: "playwright/.auth/user.json" },
+      dependencies: ["setup", "chromium", "cloud-chroma", "cloud-sunburst", "cloud-maxim"],
+      testMatch: "**/admin-test-path-hidden-from-public.spec.ts",
     },
   ],
 });
