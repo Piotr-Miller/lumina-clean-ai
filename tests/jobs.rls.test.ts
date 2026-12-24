@@ -132,15 +132,17 @@ const BASELINE_SETTINGS = {
   global_monthly_cap: 1_000_000,
   global_daily_budget_usd: null,
   global_monthly_budget_usd: null,
+  admin_test_path_id: null,
 } as const;
 
-/** The migration's seed (20261127120000): paused, 3 a day, 90 a month, no budgets. */
+/** The migrations' seed (20261127120000, 20261223120000): paused, 3 a day, 90 a month, no budgets, no admin test path. */
 const SEED_SETTINGS = {
   paused: true,
   global_daily_cap: 3,
   global_monthly_cap: 90,
   global_daily_budget_usd: null,
   global_monthly_budget_usd: null,
+  admin_test_path_id: null,
 } as const;
 
 /** Bread as the migration seeds it, which is also the baseline every test starts from. */
@@ -873,7 +875,7 @@ describe("read_cloud_usage (counted jobs and estimated USD)", () => {
 
   it("states the same three-clause predicate in admission, usage and the partial index", async () => {
     const rows = await privilegedQuery<{ site: string; def: string }>(
-      "select 'admit' as site, pg_get_functiondef('public.admit_cloud_job(uuid,uuid,text,double precision,double precision,text,integer,boolean)'::regprocedure) as def " +
+      "select 'admit' as site, pg_get_functiondef('public.admit_cloud_job(uuid,uuid,text,double precision,double precision,text,integer,boolean,boolean)'::regprocedure) as def " +
         "union all select 'usage', pg_get_functiondef('public.read_cloud_usage()'::regprocedure) " +
         "union all select 'index', pg_get_indexdef('public.jobs_billable_created_at_idx'::regclass)",
     );
@@ -1686,6 +1688,7 @@ describe("Sunburst path and the maintainer pause bypass (admit_cloud_job p_bypas
     }
   });
 
+  // Since 20261223120000 the one overload carries a ninth argument, p_allow_test_path.
   it("(h) exactly one admit_cloud_job overload exists, and only service_role may execute it", async () => {
     const rows = await privilegedQuery<{ signature: string; anon: boolean; authed: boolean; service: boolean }>(
       "select p.oid::regprocedure::text as signature, " +
@@ -1697,7 +1700,7 @@ describe("Sunburst path and the maintainer pause bypass (admit_cloud_job p_bypas
     );
     expect(rows).toEqual([
       {
-        signature: "admit_cloud_job(uuid,uuid,text,double precision,double precision,text,integer,boolean)",
+        signature: "admit_cloud_job(uuid,uuid,text,double precision,double precision,text,integer,boolean,boolean)",
         anon: false,
         authed: false,
         service: true,
@@ -1769,6 +1772,222 @@ describe("MAXIM path (migration 20261222120000)", () => {
     const res = await admit(supabaseAdmin, user.id, { pathId: "maxim" });
     expect(res).toMatchObject({ error: null, data: "no_path" });
     expect(await jobExists(res.jobId)).toBe(false);
+  });
+});
+
+/**
+ * The admin test path (change `cloud-admin-test-path`, migration 20261223120000).
+ * `cloud_settings.admin_test_path_id` names one path a maintainer may submit to
+ * while the public keeps the active path. The database unlocks it only for a
+ * call with `p_allow_test_path = true` (sent only for a maintainer) AND a
+ * `p_path_id` equal to that id, whatever the row's `enabled` / `is_active`.
+ * Test jobs count like any other job. Every other call resolves the active path
+ * exactly as before. `beforeEach` clears the setting with the rest of the baseline.
+ */
+describe("admin test path (admit_cloud_job p_allow_test_path)", () => {
+  const created: TestUser[] = [];
+
+  // MAXIM's seeded 3/day and 30/month count every maxim job on the stack, so a
+  // local manual test could decline an admission this block expects. Clear them
+  // here; the file's beforeEach puts the seed back before the next test.
+  beforeEach(async () => {
+    await setPath("maxim", { daily_cap: null, monthly_cap: null });
+  });
+
+  afterEach(async () => {
+    for (const u of created) {
+      await deleteTestUser(u.id);
+    }
+    created.length = 0;
+  });
+
+  async function makeUser(prefix?: string): Promise<TestUser> {
+    const u = await createTestUser(prefix);
+    created.push(u);
+    return u;
+  }
+
+  /** The 9-key call, the shape the Phase 2 handler sends. Flags are sent as given, `null` included. */
+  async function admitAsCaller(
+    userId: string,
+    opts: { allowTestPath: boolean | null; bypassPause?: boolean | null; pathId?: string | null; envCap?: number },
+  ): Promise<AdmitResult> {
+    const jobId = crypto.randomUUID();
+    const result = (await supabaseAdmin.rpc("admit_cloud_job", {
+      p_job_id: jobId,
+      p_user_id: userId,
+      p_source_path: `${userId}/${jobId}/source.jpg`,
+      p_gamma: null,
+      p_strength: null,
+      p_path_id: opts.pathId ?? null,
+      p_env_cap: opts.envCap ?? INT4_MAX,
+      p_bypass_pause: opts.bypassPause ?? false,
+      p_allow_test_path: opts.allowTestPath,
+    })) as { data: string | null; error: { message: string } | null };
+    return { ...result, jobId };
+  }
+
+  async function jobRow(jobId: string): Promise<Record<string, unknown> | null> {
+    const { data } = (await supabaseAdmin
+      .from("jobs")
+      .select("path_id, est_cost_usd::text")
+      .eq("id", jobId)
+      .maybeSingle()) as { data: Record<string, unknown> | null };
+    return data;
+  }
+
+  it("(a) seeds no admin test path", async () => {
+    // The column is new and nullable with no default; beforeEach also writes null,
+    // so this pins that null is accepted and read back as null.
+    const { data, error } = await supabaseAdmin.from("cloud_settings").select("admin_test_path_id").single();
+    expect(error).toBeNull();
+    expect(data).toEqual({ admin_test_path_id: null });
+  });
+
+  it("(b) a maintainer is admitted on a DISABLED test path, and the row snapshots its id and estimate", async () => {
+    const user = await makeUser("test-path-admit");
+    await setSettings({ admin_test_path_id: "maxim" });
+
+    const res = await admitAsCaller(user.id, { allowTestPath: true, pathId: "maxim" });
+    expect(res).toMatchObject({ error: null, data: "admitted" });
+    expect(await jobRow(res.jobId)).toEqual({ path_id: "maxim", est_cost_usd: "0.0200" });
+
+    // The public flags did not move: the test path is still disabled and inactive.
+    const { data: maxim } = await supabaseAdmin
+      .from("cloud_paths")
+      .select("enabled, is_active")
+      .eq("id", "maxim")
+      .single();
+    expect(maxim).toEqual({ enabled: false, is_active: false });
+  });
+
+  it("(c) a non-maintainer (flag false or null) naming the test path gets no_path, and nothing is inserted", async () => {
+    const user = await makeUser("test-path-public");
+    await setSettings({ admin_test_path_id: "maxim" });
+
+    for (const flag of [false, null]) {
+      const res = await admitAsCaller(user.id, { allowTestPath: flag, pathId: "maxim" });
+      expect(res, String(flag)).toMatchObject({ error: null, data: "no_path" });
+      expect(await jobExists(res.jobId)).toBe(false);
+    }
+  });
+
+  it("(d) a maintainer naming a path that is neither the test path nor the active one gets no_path", async () => {
+    const user = await makeUser("test-path-other");
+    await setSettings({ admin_test_path_id: "maxim" });
+
+    for (const pathId of ["sunburst", "no-such-path"]) {
+      const res = await admitAsCaller(user.id, { allowTestPath: true, pathId });
+      expect(res, pathId).toMatchObject({ error: null, data: "no_path" });
+      expect(await jobExists(res.jobId)).toBe(false);
+    }
+  });
+
+  it("(e) with no test path set, a maintainer naming a non-active path gets no_path", async () => {
+    const user = await makeUser("test-path-none");
+
+    const res = await admitAsCaller(user.id, { allowTestPath: true, pathId: "maxim" });
+    expect(res).toMatchObject({ error: null, data: "no_path" });
+    expect(await jobExists(res.jobId)).toBe(false);
+  });
+
+  it("(f) a maintainer naming the active path is admitted on the active path, with its estimate", async () => {
+    const user = await makeUser("test-path-active");
+    await setSettings({ admin_test_path_id: "maxim" });
+
+    const res = await admitAsCaller(user.id, { allowTestPath: true, pathId: "bread" });
+    expect(res).toMatchObject({ error: null, data: "admitted" });
+    expect(await jobRow(res.jobId)).toEqual({ path_id: "bread", est_cost_usd: "0.0011" });
+  });
+
+  it("(g) the test path's own daily cap is enforced", async () => {
+    const user = await makeUser("test-path-cap");
+    const { paths } = await readUsage();
+    await setPath("maxim", { daily_cap: paths.maxim.day.jobs });
+    await setSettings({ admin_test_path_id: "maxim" });
+
+    const res = await admitAsCaller(user.id, { allowTestPath: true, pathId: "maxim" });
+    expect(res).toMatchObject({ error: null, data: "daily_cap" });
+    expect(await jobExists(res.jobId)).toBe(false);
+  });
+
+  it("(g2) a used-up global daily cap declines a test job too", async () => {
+    const user = await makeUser("test-path-global-full");
+    const { global } = await readUsage();
+    await setSettings({ admin_test_path_id: "maxim", global_daily_cap: global.day.jobs });
+
+    const res = await admitAsCaller(user.id, { allowTestPath: true, pathId: "maxim" });
+    expect(res).toMatchObject({ error: null, data: "daily_cap" });
+    expect(await jobExists(res.jobId)).toBe(false);
+  });
+
+  it("(h) a test job counts toward the global daily cap, so the next public job gets daily_cap", async () => {
+    const maintainer = await makeUser("test-path-global-admin");
+    const member = await makeUser("test-path-global-public");
+    const { global } = await readUsage();
+    // Room for exactly one more job, across every path.
+    await setSettings({ admin_test_path_id: "maxim", global_daily_cap: global.day.jobs + 1 });
+
+    const test = await admitAsCaller(maintainer.id, { allowTestPath: true, pathId: "maxim" });
+    expect(test).toMatchObject({ error: null, data: "admitted" });
+
+    const usage = await readUsage();
+    expect(usage.global.day.jobs).toBe(global.day.jobs + 1);
+    expect(usage.paths.maxim.day.jobs).toBeGreaterThanOrEqual(1);
+
+    const pub = await admitAsCaller(member.id, { allowTestPath: false, pathId: "bread" });
+    expect(pub).toMatchObject({ error: null, data: "daily_cap" });
+    expect(await jobExists(pub.jobId)).toBe(false);
+  });
+
+  it("(i) the flag does not skip the DB pause; the pause bypass and the flag together admit", async () => {
+    const user = await makeUser("test-path-paused");
+    await setSettings({ admin_test_path_id: "maxim", paused: true });
+
+    const paused = await admitAsCaller(user.id, { allowTestPath: true, pathId: "maxim" });
+    expect(paused).toMatchObject({ error: null, data: "paused" });
+    expect(await jobExists(paused.jobId)).toBe(false);
+
+    const env = await admitAsCaller(user.id, { allowTestPath: true, bypassPause: true, pathId: "maxim", envCap: 0 });
+    expect(env).toMatchObject({ error: null, data: "paused" });
+
+    const both = await admitAsCaller(user.id, { allowTestPath: true, bypassPause: true, pathId: "maxim" });
+    expect(both).toMatchObject({ error: null, data: "admitted" });
+    expect(await jobRow(both.jobId)).toEqual({ path_id: "maxim", est_cost_usd: "0.0200" });
+  });
+
+  it("(j) an unknown id in admin_test_path_id is refused by the foreign key", async () => {
+    const res = await supabaseAdmin
+      .from("cloud_settings")
+      .update({ admin_test_path_id: "no-such-path" })
+      .eq("id", true)
+      .select("id");
+    expect(res.error?.code).toBe("23503");
+  });
+
+  it("(k) an 8-key call (the deployed Worker's shape) resolves and is never unlocked, bypass included", async () => {
+    const user = await makeUser("test-path-eight-key");
+    await setSettings({ admin_test_path_id: "maxim" });
+
+    const jobId = crypto.randomUUID();
+    const eight = (await supabaseAdmin.rpc("admit_cloud_job", {
+      p_job_id: jobId,
+      p_user_id: user.id,
+      p_source_path: `${user.id}/${jobId}/source.jpg`,
+      p_gamma: null,
+      p_strength: null,
+      p_path_id: "maxim",
+      p_env_cap: INT4_MAX,
+      p_bypass_pause: true,
+    })) as { data: string | null; error: { message: string } | null };
+    expect(eight).toMatchObject({ error: null, data: "no_path" });
+    expect(await jobExists(jobId)).toBe(false);
+
+    // The 7-key shape as well, and an 8-key call naming the active path still admits.
+    const seven = await admit(supabaseAdmin, user.id, { pathId: "maxim" });
+    expect(seven).toMatchObject({ error: null, data: "no_path" });
+    const active = await admit(supabaseAdmin, user.id, { pathId: "bread" });
+    expect(active).toMatchObject({ error: null, data: "admitted" });
   });
 });
 
