@@ -499,7 +499,7 @@ Lead decision 2026-12-24 (the owner asked the Lead to run this change; the owner
 
 - [x] 5.1 Docs format — dbc5038
 - [x] 5.2 No stale pointer remains — dbc5038
-- [ ] 5.3 (paid) Hosted smoke, one MAXIM job from the owner's session with the test path set, while a non-admin still sees Sunburst
+- [x] 5.3 (paid) Hosted smoke, one MAXIM job from the owner's session with the test path set, while a non-admin still sees Sunburst — 7c7ff86
 
 #### Manual
 
