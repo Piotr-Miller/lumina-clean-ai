@@ -137,6 +137,16 @@ export const STRINGS = {
       "The brightness adjustment couldn't be applied in your browser, so this is the denoised photo without it.",
   },
 
+  /**
+   * The admin test path (change `cloud-admin-test-path`): shown only to a maintainer
+   * (`ADMIN_USER_IDS`) while the page shows the path set in `/admin/cloud` instead of the
+   * public active one. NEW keys; no frozen locator moves.
+   */
+  adminTest: {
+    /** Under the engine toggle while Cloud AI is selected. Names the path the job will run on. */
+    notice: (pathId: string) => `Admin test path: ${pathId}. Only admins see this; jobs count toward every cap.`,
+  },
+
   /** `ImageUploader.tsx`. */
   uploader: {
     ctaStrong: "Click to upload",

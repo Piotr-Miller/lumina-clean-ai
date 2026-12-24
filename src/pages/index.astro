@@ -4,8 +4,8 @@ import Layout from "@/layouts/Layout.astro";
 import { STRINGS, landingCopyFor } from "@/lib/enhance-strings";
 import { createClient } from "@/lib/supabase";
 import { createAdminClient } from "@/lib/supabase-admin";
-import { readActiveCloudPath } from "@/lib/services/cloud-path.service";
-import type { ActiveCloudPath } from "@/types";
+import { readCloudPathForPage, type CloudPathForPage } from "@/lib/services/cloud-path.service";
+import { isAdmin, parseAdminIds } from "@/lib/admin-access";
 import { getCollection } from "astro:content";
 import {
   SUPABASE_URL,
@@ -13,6 +13,7 @@ import {
   SUPABASE_SERVICE_ROLE_KEY,
   CHROMA_POSTPASS_ENABLED,
   E2E_CHROMA_OVERRIDE,
+  ADMIN_USER_IDS,
 } from "astro:env/server";
 
 const { user } = Astro.locals;
@@ -42,10 +43,16 @@ if (user) {
 // request with a service-role client: `cloud_paths` is readable by service_role
 // only. `null` (no active path, or the read failed — both logged) renders the page
 // with Cloud AI shown as unavailable and the non-Sunburst landing text.
-let activeCloudPath: ActiveCloudPath | null = null;
+// A maintainer (`ADMIN_USER_IDS`, from the session only) with an admin test path set
+// in /admin/cloud is shown that path instead (change `cloud-admin-test-path`): the
+// island's mode follows it and a notice names it. Landing copy and the chroma gate
+// keep following the public path, for everyone.
+const visitorIsAdmin = isAdmin(user?.id, parseAdminIds(ADMIN_USER_IDS));
+let cloudPath: CloudPathForPage = { shown: null, publicPath: null, isAdminTest: false };
 if (SUPABASE_URL && SUPABASE_SERVICE_ROLE_KEY) {
-  activeCloudPath = await readActiveCloudPath(
+  cloudPath = await readCloudPathForPage(
     createAdminClient({ url: SUPABASE_URL, serviceRoleKey: SUPABASE_SERVICE_ROLE_KEY }),
+    { isAdmin: visitorIsAdmin },
   );
 } else {
   // eslint-disable-next-line no-console
@@ -60,7 +67,7 @@ const isLoopbackHost = ["localhost", "127.0.0.1", "::1", "[::1]"].includes(Astro
 const chromaEnabled =
   (E2E_CHROMA_OVERRIDE && isLoopbackHost && Astro.url.searchParams.get("chroma") === "1"
     ? true
-    : CHROMA_POSTPASS_ENABLED) && activeCloudPath?.id === "bread";
+    : CHROMA_POSTPASS_ENABLED) && cloudPath.publicPath?.id === "bread";
 
 // Below-the-fold content (Phase 3). Guide teasers read title/cover/reading-time
 // from the typed `guides` collection (Phase 2 schema is the source of truth);
@@ -68,7 +75,7 @@ const chromaEnabled =
 // `landing.guides.order` so the cards don't reshuffle with the loader.
 const { landing } = STRINGS;
 // How-it-works and FAQ wording follow the active path (Sunburst names OpenAI).
-const { cards: howItWorksCards, faqItems } = landingCopyFor(activeCloudPath);
+const { cards: howItWorksCards, faqItems } = landingCopyFor(cloudPath.publicPath);
 const guides = await getCollection("guides");
 const guideById = new Map(guides.map((g) => [g.id, g]));
 const teasers = landing.guides.order.flatMap((slug) => {
@@ -107,7 +114,8 @@ const teasers = landing.guides.order.flatMap((slug) => {
         supabaseAnonKey={SUPABASE_KEY ?? null}
         accessToken={accessToken}
         chromaEnabled={chromaEnabled}
-        activeCloudPath={activeCloudPath}
+        activeCloudPath={cloudPath.shown}
+        cloudPathIsAdminTest={cloudPath.isAdminTest}
       />
     </div>
 

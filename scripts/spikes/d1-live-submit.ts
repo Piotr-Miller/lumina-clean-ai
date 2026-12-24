@@ -82,6 +82,7 @@ async function main() {
       // A Bread smoke: name Bread as the path shown, and never bypass the pause.
       pathId: "bread",
       bypassPause: false,
+      allowTestPath: false,
     });
     if ("rejected" in created) {
       throw new Error(

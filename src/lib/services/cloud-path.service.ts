@@ -47,3 +47,95 @@ export async function readActiveCloudPath(admin: SupabaseClient): Promise<Active
     return null;
   }
 }
+
+/** What the enhance page renders: the path the island works in, and the public one. */
+export interface CloudPathForPage {
+  /** The path the island is given (its mode follows this provider); `null` = Cloud AI unavailable. */
+  shown: ActiveCloudPath | null;
+  /** The path the public sees. Landing copy and the chroma gate follow this one, for everyone. */
+  publicPath: ActiveCloudPath | null;
+  /** True only when `shown` is the admin test path, a different path from `publicPath`. */
+  isAdminTest: boolean;
+}
+
+/**
+ * Resolves the path the enhance page shows (change `cloud-admin-test-path`,
+ * Phase 2). Everyone gets the public active path ({@link readActiveCloudPath}).
+ * A maintainer (`isAdmin`, decided by the caller from the session and
+ * `ADMIN_USER_IDS`) with an admin test path set in
+ * `cloud_settings.admin_test_path_id` gets that path instead, whatever its
+ * `enabled` / `is_active`, so they see the mode of the path the database will
+ * admit them on (`p_allow_test_path`, migration 20261223120000).
+ *
+ * A non-admin never triggers the settings read. For an admin, no test path set
+ * or a test path equal to the public one shows the public path with no notice
+ * (no difference for anyone). A failed test-path read — an error, a throw, a
+ * timeout, a dangling id — is logged with its consequence and falls back to the
+ * public path with `isAdminTest` false, so the page never shows a notice it
+ * cannot back. Every query keeps the 1.5 s bound.
+ */
+export async function readCloudPathForPage(
+  admin: SupabaseClient,
+  { isAdmin }: { isAdmin: boolean },
+): Promise<CloudPathForPage> {
+  if (!isAdmin) {
+    const publicPath = await readActiveCloudPath(admin);
+    return { shown: publicPath, publicPath, isAdminTest: false };
+  }
+  const [publicPath, testPath] = await Promise.all([readActiveCloudPath(admin), readAdminTestPath(admin)]);
+  if (!testPath || testPath.id === publicPath?.id) {
+    return { shown: publicPath, publicPath, isAdminTest: false };
+  }
+  return { shown: testPath, publicPath, isAdminTest: true };
+}
+
+const TEST_PATH_FALLBACK = "the admin sees the public active path and no admin test-path notice";
+
+/** The admin test path's `id, provider`, or `null` when none is set or it cannot be read (logged). */
+async function readAdminTestPath(admin: SupabaseClient): Promise<ActiveCloudPath | null> {
+  try {
+    const settings = await admin
+      .from("cloud_settings")
+      .select("admin_test_path_id")
+      .abortSignal(AbortSignal.timeout(ACTIVE_PATH_LOOKUP_TIMEOUT_MS))
+      .retry(false)
+      .maybeSingle<{ admin_test_path_id: string | null }>();
+    if (settings.error) {
+      // eslint-disable-next-line no-console
+      console.error(
+        `cloud-path: reading the admin test path failed (${settings.error.message}); ${TEST_PATH_FALLBACK}.`,
+      );
+      return null;
+    }
+    const id = settings.data?.admin_test_path_id ?? null;
+    if (id === null) return null;
+
+    const path = await admin
+      .from("cloud_paths")
+      .select("id, provider")
+      .eq("id", id)
+      .abortSignal(AbortSignal.timeout(ACTIVE_PATH_LOOKUP_TIMEOUT_MS))
+      .retry(false)
+      .maybeSingle<ActiveCloudPath>();
+    if (path.error) {
+      // eslint-disable-next-line no-console
+      console.error(
+        `cloud-path: reading admin test path "${id}" failed (${path.error.message}); ${TEST_PATH_FALLBACK}.`,
+      );
+      return null;
+    }
+    if (!path.data) {
+      // eslint-disable-next-line no-console
+      console.error(`cloud-path: admin test path "${id}" has no cloud_paths row; ${TEST_PATH_FALLBACK}.`);
+      return null;
+    }
+    return { id: path.data.id, provider: path.data.provider };
+  } catch (err) {
+    // eslint-disable-next-line no-console
+    console.error(
+      `cloud-path: reading the admin test path threw; ${TEST_PATH_FALLBACK}:`,
+      err instanceof Error ? err.message : err,
+    );
+    return null;
+  }
+}
