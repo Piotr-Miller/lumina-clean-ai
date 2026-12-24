@@ -21,3 +21,4 @@ Follows the dark rollout of `maxim-cloud-path` (not yet archived; Phase 9 blocke
 
 2026-12-24: owner decision — Phase 1's migration check runs as `npx supabase migration up --local` on the existing local stack, never `db reset` (it would wipe local accounts); plan.md Phase 1 Success Criteria.
 2026-12-24: Lead decision (owner-delegated) — impl review 575dca9 F1–F5 accepted and fixed: the chroma gate follows the shown path; plan.md Definitions, Phase 2 and Addenda.
+2026-12-24: the owner confirmed manual rows 1.5, 2.5, 3.5, 4.3 and 5.4 in session (checked 2026-12-24), recorded at master 7c7ff86, whose surfaces are identical to the inspected material. For 3.5 the Lead proposed checking `/admin/cloud` on production (the same `CloudAdminPanel.tsx` as master) in place of the local stack the row names; the Lead had set and cleared the test path there during the hosted smoke.

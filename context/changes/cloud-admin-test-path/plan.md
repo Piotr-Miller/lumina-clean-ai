@@ -454,7 +454,7 @@ Lead decision 2026-12-24 (the owner asked the Lead to run this change; the owner
 
 #### Manual
 
-- [ ] 1.5 The owner reads the migration header and agrees it states what the new argument unlocks and what it does not
+- [x] 1.5 The owner reads the migration header and agrees it states what the new argument unlocks and what it does not — accepted at 7c7ff8616d8762a77ff2150a6a72ba3bd559c1e8
 
 ### Phase 2: A maintainer's page and submission follow the test path; everyone else's do not
 
@@ -467,7 +467,7 @@ Lead decision 2026-12-24 (the owner asked the Lead to run this change; the owner
 
 #### Manual
 
-- [ ] 2.5 The owner reads the notice wording and agrees it is unmistakable
+- [x] 2.5 The owner reads the notice wording and agrees it is unmistakable — accepted at 7c7ff8616d8762a77ff2150a6a72ba3bd559c1e8
 
 ### Phase 3: The owner sets or clears the admin test path in /admin/cloud
 
@@ -480,7 +480,7 @@ Lead decision 2026-12-24 (the owner asked the Lead to run this change; the owner
 
 #### Manual
 
-- [ ] 3.5 The owner opens /admin/cloud locally as an admin, sets and clears the test path, and reads the help text
+- [x] 3.5 The owner opens /admin/cloud locally as an admin, sets and clears the test path, and reads the help text — accepted at 7c7ff8616d8762a77ff2150a6a72ba3bd559c1e8
 
 ### Phase 4: A non-admin never sees or reaches the admin test path
 
@@ -491,7 +491,7 @@ Lead decision 2026-12-24 (the owner asked the Lead to run this change; the owner
 
 #### Manual
 
-- [ ] 4.3 The owner reads the spec's staged-break evidence
+- [x] 4.3 The owner reads the spec's staged-break evidence — accepted at 7c7ff8616d8762a77ff2150a6a72ba3bd559c1e8
 
 ### Phase 5: Docs, and the hosted rollout
 
@@ -503,4 +503,4 @@ Lead decision 2026-12-24 (the owner asked the Lead to run this change; the owner
 
 #### Manual
 
-- [ ] 5.4 The owner confirms the smoke record and that the test path was cleared afterwards
+- [x] 5.4 The owner confirms the smoke record and that the test path was cleared afterwards — accepted at 7c7ff8616d8762a77ff2150a6a72ba3bd559c1e8
