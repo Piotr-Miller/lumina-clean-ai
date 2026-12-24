@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
-import { readActiveCloudPath, readCloudPathForPage } from "@/lib/services/cloud-path.service";
+import { chromaPostpassApplies, readActiveCloudPath, readCloudPathForPage } from "@/lib/services/cloud-path.service";
 
 /**
  * Hermetic tests for the enhance page's active-path read (change
@@ -267,4 +267,22 @@ describe("readCloudPathForPage", () => {
       expect(loggedText).toContain("public active path");
     },
   );
+});
+
+describe("chromaPostpassApplies", () => {
+  const BREAD = { id: "bread", provider: "replicate" };
+
+  it("follows the path the island is shown, not the public one, so a maintainer's test path gets its own behaviour", () => {
+    // Public Bread, maintainer on the MAXIM test path: Bread's post-pass must not touch a MAXIM result.
+    expect(chromaPostpassApplies(true, { shown: MAXIM, publicPath: BREAD, isAdminTest: true })).toBe(false);
+    // Public Sunburst, maintainer on the Bread test path: the Bread result gets the pass, as the public would on Bread.
+    expect(chromaPostpassApplies(true, { shown: BREAD, publicPath: SUNBURST, isAdminTest: true })).toBe(true);
+  });
+
+  it("is on only for Bread with the flag on, and off when Cloud AI is unavailable", () => {
+    expect(chromaPostpassApplies(true, { shown: BREAD, publicPath: BREAD, isAdminTest: false })).toBe(true);
+    expect(chromaPostpassApplies(false, { shown: BREAD, publicPath: BREAD, isAdminTest: false })).toBe(false);
+    expect(chromaPostpassApplies(true, { shown: SUNBURST, publicPath: SUNBURST, isAdminTest: false })).toBe(false);
+    expect(chromaPostpassApplies(true, { shown: null, publicPath: null, isAdminTest: false })).toBe(false);
+  });
 });

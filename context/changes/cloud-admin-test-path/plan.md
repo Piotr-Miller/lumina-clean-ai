@@ -44,12 +44,12 @@ none — no Predecessor line
 
 ## Definitions
 
-| Term                      | Decided meaning                                                                                                                                                                                                                                                        | Origin                                                       | On degenerate data                                                                                                                                                                                                                                                  | Verified by |
-| ------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------- |
-| Admin test path           | `cloud_settings.admin_test_path_id`, nullable, a foreign key to `cloud_paths(id)`. Null means none.                                                                                                                                                                    | user (2026-12-23)                                            | Null: admins behave exactly as today. An unknown id is refused by the FK and the panel answers 400. Set to the active path: no difference for anyone.                                                                                                               | 1.1, 3.1    |
-| Admitted on the test path | `admit_cloud_job` with `p_allow_test_path = true` (sent only for a maintainer) **and** `p_path_id` equal to a non-null `admin_test_path_id` admits on that row, **whatever its `enabled` or `is_active`**. Every other call resolves the active path exactly as today. | user ("may be disabled", 2026-12-23)                         | A maintainer sending the active path's id is admitted on the active path. A non-maintainer sending the test path's id gets `no_path`. A maintainer sending an id that is neither gets `no_path`. The test path changed between page load and submit gets `no_path`. | 1.1, 4.1    |
-| Counted like any job      | A test job is inserted with the test path's `path_id` and estimate, and counts toward the global caps and budgets and the test path's own caps and budgets, under the same lock and predicate.                                                                         | user ("liczą się wszędzie", 2026-12-23)                      | The test path's caps used up: `daily_cap` / `monthly_cap` for the maintainer. Global caps used up by test jobs: the public gets 429 too, which is accepted. The test path's caps null: only the global level applies.                                               | 1.1         |
-| What a maintainer sees    | With a test path set, the island gets the test path (id and provider), so its mode follows that provider, plus a visible notice naming it. Landing copy and the chroma gate keep following the public active path.                                                     | user (mechanism, 2026-12-23); notice and landing split: plan | Test path set but its read fails: fall back to the public active path, log it, and show no notice. A non-maintainer never gets the test path.                                                                                                                       | 2.1, 4.1    |
+| Term                      | Decided meaning                                                                                                                                                                                                                                                                                                     | Origin                                                       | On degenerate data                                                                                                                                                                                                                                                  | Verified by |
+| ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------- |
+| Admin test path           | `cloud_settings.admin_test_path_id`, nullable, a foreign key to `cloud_paths(id)`. Null means none.                                                                                                                                                                                                                 | user (2026-12-23)                                            | Null: admins behave exactly as today. An unknown id is refused by the FK and the panel answers 400. Set to the active path: no difference for anyone.                                                                                                               | 1.1, 3.1    |
+| Admitted on the test path | `admit_cloud_job` with `p_allow_test_path = true` (sent only for a maintainer) **and** `p_path_id` equal to a non-null `admin_test_path_id` admits on that row, **whatever its `enabled` or `is_active`**. Every other call resolves the active path exactly as today.                                              | user ("may be disabled", 2026-12-23)                         | A maintainer sending the active path's id is admitted on the active path. A non-maintainer sending the test path's id gets `no_path`. A maintainer sending an id that is neither gets `no_path`. The test path changed between page load and submit gets `no_path`. | 1.1, 4.1    |
+| Counted like any job      | A test job is inserted with the test path's `path_id` and estimate, and counts toward the global caps and budgets and the test path's own caps and budgets, under the same lock and predicate.                                                                                                                      | user ("liczą się wszędzie", 2026-12-23)                      | The test path's caps used up: `daily_cap` / `monthly_cap` for the maintainer. Global caps used up by test jobs: the public gets 429 too, which is accepted. The test path's caps null: only the global level applies.                                               | 1.1         |
+| What a maintainer sees    | With a test path set, the island gets the test path (id and provider), so its mode follows that provider, plus a visible notice naming it. Landing copy keeps following the public active path; the chroma gate follows the shown path, whose result it acts on (Lead decision 2026-12-24, impl review 575dca9 F1). | user (mechanism, 2026-12-23); notice and landing split: plan | Test path set but its read fails: fall back to the public active path, log it, and show no notice. A non-maintainer never gets the test path.                                                                                                                       | 2.1, 4.1    |
 
 ## Desired End State
 
@@ -189,7 +189,7 @@ The create-job core sends the new flag. The page resolves which path to show fro
   - **Admin, failed test-path read**: logged with its consequence. `shown` falls back to the public path and `isAdminTest = false`.
 - `src/pages/index.astro` — compute `isAdmin` from the session user and `parseAdminIds(ADMIN_USER_IDS)`, and call the new function.
   - `activeCloudPath={shown}`, plus a new prop `cloudPathIsAdminTest`.
-  - The landing copy and the chroma gate keep using `publicPath`.
+  - The landing copy keeps using `publicPath`. The chroma gate uses `shown` through `chromaPostpassApplies`, because it acts on the shown path's result (Lead decision 2026-12-24, impl review 575dca9 F1).
 - `tests/cloud-path.service.test.ts` — the cases:
   - a non-admin with a test path set still gets the active path;
   - an admin with none set gets the active path;
@@ -429,6 +429,16 @@ An admin page load adds two small reads (the settings column and one path row), 
 - Provider by job path: `supabase/functions/enhance/start-core.ts:273-293`
 - MAXIM path seed and DPA decision: `supabase/migrations/20261222120000_maxim_path.sql`, `context/changes/maxim-cloud-path/plan.md` Phase 9
 
+## Addenda
+
+Lead decision 2026-12-24 (the owner asked the Lead to run this change; the owner may overturn), recording what the implementation added beyond Changes Required (impl review 575dca9 F5). None widens a security or cost boundary.
+
+- `/admin/cloud` shows an amber "Admins are on the test path … Clear it when the test is done" banner, and `pathStateLabel` names each path's enabled/active state in the select (Phase 3, `src/components/admin/CloudAdminPanel.tsx`).
+- `context/foundation/production-config.md` corrects the MAXIM rollout status from "Not applied yet" to "Applied 2026-12-23" (`maxim-cloud-path` `evaluations/rollout.md:19`), and `context/foundation/test-plan.md` corrects the spec count (Phase 5 docs).
+- The E2E spec sends an admitted control request with the active path's id, so its 503 can only come from the path resolution; the control job is deleted in teardown (Phase 4).
+- `tests/e2e/RULES.md` lists the new spec among the `assertDispatchInert` callers; two operator scripts pass `allowTestPath: false`, which the new required `CreatePhotoJobCommand` field forces.
+- The chroma gate moved into `chromaPostpassApplies` (`cloud-path.service.ts`) and follows the shown path (F1; see Definitions).
+
 ## Progress
 
 > Convention: `- [ ]` pending, `- [x]` done, `- [-]` not applicable (` — n/a: <reason>` required). Append ` — <commit sha>` when a step lands. A Manual row takes ` — accepted at <full sha>` when a human confirms it. Do not rename step titles. See `references/progress-format.md`.
@@ -487,8 +497,8 @@ An admin page load adds two small reads (the settings column and one path row), 
 
 #### Automated
 
-- [x] 5.1 Docs format
-- [x] 5.2 No stale pointer remains
+- [x] 5.1 Docs format — 575dca9
+- [x] 5.2 No stale pointer remains — 575dca9
 - [ ] 5.3 (paid) Hosted smoke, one MAXIM job from the owner's session with the test path set, while a non-admin still sees Sunburst
 
 #### Manual

@@ -378,10 +378,18 @@ it (`jobs.path_id` has a foreign key).
 and replaces the 8-argument `admit_cloud_job` with one 9-argument function, adding
 `p_allow_test_path boolean default false`. With the flag exactly `true`, a test path set and
 `p_path_id` equal to it, the job is admitted on that path's row whatever its `enabled` or
-`is_active`; the DB pause, the env kill-switch, the lock and every cap and budget (global and the
-test path's own) still apply, and `p_bypass_pause` still skips only the DB pause. Create-job
-sends `p_allow_test_path: true` only for a user in `ADMIN_USER_IDS`, and only their page shows
-the test path, with an "Admin test path" notice. The owner sets or clears it in `/admin/cloud`.
+`is_active`. Inside the function the flag skips nothing else: the lock and every cap and budget
+(global and the test path's own) still apply, and the DB pause is still checked unless
+`p_bypass_pause` is set. Create-job sends `p_allow_test_path: true` only for a user in
+`ADMIN_USER_IDS`, and only their page shows the test path, with an "Admin test path" notice. The
+owner sets or clears it in `/admin/cloud`.
+
+> ⚠️ **Neither emergency stop halts test jobs.** A maintainer's real submission also carries the
+> maintainer bypass (`cloud-create-job.handler.ts`): it sends `p_bypass_pause: true`, and with env
+> `CLOUD_DAILY_CAP=0` it skips the early 503 and sends no env ceiling. So the DB pause and the
+> kill-switch stop the public, not a maintainer on the test path. To stop test jobs, clear the test
+> path in `/admin/cloud`, or remove the uuid from `ADMIN_USER_IDS`. A positive env value still caps
+> them.
 
 It is **backward compatible**: the new argument defaults to `false`, so the deployed Worker's
 8-key call resolves to the new function and is never unlocked, even with a test path set. The

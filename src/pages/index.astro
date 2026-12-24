@@ -4,7 +4,7 @@ import Layout from "@/layouts/Layout.astro";
 import { STRINGS, landingCopyFor } from "@/lib/enhance-strings";
 import { createClient } from "@/lib/supabase";
 import { createAdminClient } from "@/lib/supabase-admin";
-import { readCloudPathForPage, type CloudPathForPage } from "@/lib/services/cloud-path.service";
+import { chromaPostpassApplies, readCloudPathForPage, type CloudPathForPage } from "@/lib/services/cloud-path.service";
 import { isAdmin, parseAdminIds } from "@/lib/admin-access";
 import { getCollection } from "astro:content";
 import {
@@ -64,10 +64,14 @@ if (SUPABASE_URL && SUPABASE_SERVICE_ROLE_KEY) {
 const isLoopbackHost = ["localhost", "127.0.0.1", "::1", "[::1]"].includes(Astro.url.hostname);
 // The post-pass was tuned on Bread output only: on any other path it is off
 // (owner decision 2026-12-04, round 2), whatever the flag or the E2E override says.
-const chromaEnabled =
-  (E2E_CHROMA_OVERRIDE && isLoopbackHost && Astro.url.searchParams.get("chroma") === "1"
+// It follows the path the island is shown, so a maintainer on an admin test path
+// gets that path's behaviour (chromaPostpassApplies).
+const chromaEnabled = chromaPostpassApplies(
+  E2E_CHROMA_OVERRIDE && isLoopbackHost && Astro.url.searchParams.get("chroma") === "1"
     ? true
-    : CHROMA_POSTPASS_ENABLED) && cloudPath.publicPath?.id === "bread";
+    : CHROMA_POSTPASS_ENABLED,
+  cloudPath,
+);
 
 // Below-the-fold content (Phase 3). Guide teasers read title/cover/reading-time
 // from the typed `guides` collection (Phase 2 schema is the source of truth);

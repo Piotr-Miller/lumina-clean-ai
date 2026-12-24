@@ -52,7 +52,7 @@ export async function readActiveCloudPath(admin: SupabaseClient): Promise<Active
 export interface CloudPathForPage {
   /** The path the island is given (its mode follows this provider); `null` = Cloud AI unavailable. */
   shown: ActiveCloudPath | null;
-  /** The path the public sees. Landing copy and the chroma gate follow this one, for everyone. */
+  /** The path the public sees. Landing copy follows this one, for everyone; the chroma gate follows `shown` ({@link chromaPostpassApplies}). */
   publicPath: ActiveCloudPath | null;
   /** True only when `shown` is the admin test path, a different path from `publicPath`. */
   isAdminTest: boolean;
@@ -87,6 +87,18 @@ export async function readCloudPathForPage(
     return { shown: publicPath, publicPath, isAdminTest: false };
   }
   return { shown: testPath, publicPath, isAdminTest: true };
+}
+
+/**
+ * Whether the island runs the chroma post-pass on its Cloud result. The pass was
+ * tuned on Bread output only, so it is off on any other path whatever the flag
+ * says (owner decision 2026-12-04, round 2). It follows the path the island is
+ * given (`shown`), because that path produces the result it acts on: a
+ * maintainer on an admin test path gets that path's behaviour, not the public
+ * one's (impl review 575dca9 F1). For everyone else `shown` is the public path.
+ */
+export function chromaPostpassApplies(flagOn: boolean, cloudPath: CloudPathForPage): boolean {
+  return flagOn && cloudPath.shown?.id === "bread";
 }
 
 const TEST_PATH_FALLBACK = "the admin sees the public active path and no admin test-path notice";
