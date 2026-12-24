@@ -20,3 +20,4 @@ Owner decisions 2026-12-23 (asked by the Lead):
 Follows the dark rollout of `maxim-cloud-path` (not yet archived; Phase 9 blocked on the Replicate DPA).
 
 2026-12-24: owner decision — Phase 1's migration check runs as `npx supabase migration up --local` on the existing local stack, never `db reset` (it would wipe local accounts); plan.md Phase 1 Success Criteria.
+2026-12-24: Lead decision (owner-delegated) — impl review 575dca9 F1–F5 accepted and fixed: the chroma gate follows the shown path; plan.md Definitions, Phase 2 and Addenda.

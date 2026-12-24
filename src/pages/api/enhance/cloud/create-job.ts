@@ -33,7 +33,8 @@ export const POST: APIRoute = async (context) => {
     // a positive value is a ceiling on the DB's global daily job cap.
     envCap: CLOUD_DAILY_CAP,
     // The core matches the session uuid against this allowlist: a maintainer in
-    // ADMIN_USER_IDS passes both pauses (caps and budgets still apply).
+    // ADMIN_USER_IDS passes both pauses (caps and budgets still apply) and may
+    // submit to the admin test path (`p_allow_test_path`).
     admins: parseAdminIds(ADMIN_USER_IDS),
   });
 };

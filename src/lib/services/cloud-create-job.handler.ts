@@ -189,7 +189,8 @@ export async function createCloudJobResponse(input: CreateCloudJobInput): Promis
 
     // THE admission gate, and the only one (PRD FR-014). `admit_cloud_job`
     // checks the DB pause (skipped for a maintainer), that the requested path is
-    // the enabled active one, and every job cap and USD budget —
+    // the enabled active one (or, for a maintainer, `p_allow_test_path`, the
+    // admin test path), and every job cap and USD budget —
     // global and per path, per UTC day and month — inside one transaction-scoped
     // advisory lock, and inserts the row only when every level admits. There is
     // deliberately no JavaScript pre-check: a copy of four-level policy logic in

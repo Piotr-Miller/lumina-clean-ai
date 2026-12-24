@@ -21,6 +21,7 @@ import {
   updateCloudSettingsResponse,
 } from "@/lib/services/cloud-admin.handler";
 import { parseAdminIds } from "@/lib/admin-access";
+import { readCloudPathForPage } from "@/lib/services/cloud-path.service";
 import type { CloudAdminState, CreatePhotoJobCommand, CreatePhotoJobResponse, JobErrorCode } from "@/types";
 import { supabaseAdmin, supabaseAnonKey, supabaseCli, supabaseUrl, supabaseWorkdir } from "./env";
 import { createTestUser, deleteTestUser, type TestUser } from "./helpers/test-users";
@@ -1994,6 +1995,33 @@ describe("admin test path (admit_cloud_job p_allow_test_path)", () => {
     expect(seven).toMatchObject({ error: null, data: "no_path" });
     const active = await admit(supabaseAdmin, user.id, { pathId: "bread" });
     expect(active).toMatchObject({ error: null, data: "admitted" });
+  });
+
+  it("(l) the page's real lookup shows a maintainer the disabled test path and everyone else the public path", async () => {
+    // readCloudPathForPage's settings and path reads are otherwise covered only by a
+    // stubbed client (impl review 575dca9 F4): a wrong column or table name would
+    // silently fall back to the public path and first show up in the hosted smoke.
+    await setSettings({ admin_test_path_id: "maxim" });
+    const errors = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    try {
+      const forAdmin = await readCloudPathForPage(supabaseAdmin, { isAdmin: true });
+      expect(forAdmin).toEqual({
+        shown: { id: "maxim", provider: "replicate-maxim" },
+        publicPath: { id: "bread", provider: "replicate" },
+        isAdminTest: true,
+      });
+      const forPublic = await readCloudPathForPage(supabaseAdmin, { isAdmin: false });
+      expect(forPublic).toEqual({
+        shown: { id: "bread", provider: "replicate" },
+        publicPath: { id: "bread", provider: "replicate" },
+        isAdminTest: false,
+      });
+      // The lookup logs only on a failed read: none here.
+      expect(errors).not.toHaveBeenCalled();
+    } finally {
+      errors.mockRestore();
+      await setSettings({ admin_test_path_id: null });
+    }
   });
 });
 

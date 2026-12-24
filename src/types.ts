@@ -67,7 +67,8 @@ export interface CreatePhotoJobCommand {
    * The Cloud AI path the user was shown (`cloud_paths.id`), sent as `p_path_id`.
    * The database admits only when it is still the enabled active path, so an
    * admin switch between page load and submit answers `no_path`, never a job on
-   * a path the user did not consent to.
+   * a path the user did not consent to. The one exception is a maintainer naming
+   * the admin test path with `allowTestPath` (`p_allow_test_path`).
    */
   pathId: string;
   /**
@@ -113,7 +114,8 @@ export interface CreatePhotoJobRequest {
  * or `admitted`; it inserts the row only on `admitted`.
  *
  * - `paused` — DB pause, env override 0, or the settings row is missing.
- * - `no_path` — no enabled active Cloud AI path (or the requested path is not it).
+ * - `no_path` — no enabled active Cloud AI path (or the requested path is not it,
+ *   and is not the admin test path a maintainer may name with `p_allow_test_path`).
  * - `daily_cap` / `monthly_cap` — a global or per-path job count is used up.
  * - `daily_budget` / `monthly_budget` — the job's USD estimate would exceed a budget.
  */

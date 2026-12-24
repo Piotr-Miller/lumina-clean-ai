@@ -98,7 +98,8 @@ const ADMISSION_REJECTIONS: ReadonlySet<string> = new Set<AdmissionRejection>([
  * **`public.admit_cloud_job` is the only admission gate** (migration
  * `20261127120000`, change `cloud-ai-paths-admin`). It holds a transaction-scoped
  * advisory lock across the counts AND the insert and checks every policy level —
- * the DB pause, the active path, global and per-path job caps per UTC day and
+ * the DB pause, the active path (or, for a maintainer, the admin test path via
+ * `p_allow_test_path`), global and per-path job caps per UTC day and
  * month, and the USD budgets — against values held in `cloud_settings` and
  * `cloud_paths`. There is no JavaScript copy of that logic, so nothing here can
  * drift from it. `cmd.envCap` is only the env override (`p_env_cap`): a ceiling
