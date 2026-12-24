@@ -40,7 +40,7 @@
   Either way, the change misses its stated goal ("the enhance page as if the test path were active"). The split comes from the plan: the Definitions row "What a maintainer sees" kept "the chroma gate" with the landing copy, on the public path. So this is a flaw in the plan, which the code follows faithfully. Landing copy describes the product to everyone and belongs on the public path. The chroma flag describes the island's own result and belongs on the shown path. No test pins either choice.
 
 - **Fix**: Gate on the shown path: `… && cloudPath.shown?.id === "bread"`. Keep `landingCopyFor(cloudPath.publicPath)`, and amend the plan's Definitions row. For everyone who is not a maintainer, `shown === publicPath` (`readCloudPathForPage`, `cloud-path.service.ts:81-84`), so the public sees no change.
-- **Decision**: ACCEPTED — Lead decision 2026-12-24 (the owner asked the Lead to run this change; the owner may overturn): fix. Gate the chroma post-pass on the shown path through a pure `chromaPostpassApplies(flag, cloudPath)` in `cloud-path.service.ts`, keep landing copy on the public path, amend plan.md's Definitions row and Phase 2 bullet, and unit-test both reviewer scenarios. Applied in the impl-review fix commit.
+- **Decision**: FIXED in 321de8a — the chroma gate is `chromaPostpassApplies(flag, cloudPath)` on the shown path, unit-tested for both reviewer scenarios (staged break: red on the old gate). Was: ACCEPTED — Lead decision 2026-12-24 (the owner asked the Lead to run this change; the owner may overturn): fix. Gate the chroma post-pass on the shown path through a pure `chromaPostpassApplies(flag, cloudPath)` in `cloud-path.service.ts`, keep landing copy on the public path, amend plan.md's Definitions row and Phase 2 bullet, and unit-test both reviewer scenarios. Applied in the impl-review fix commit.
 
 ### F2 — The rollout doc says the DB pause and the env kill-switch still stop test jobs; for a real maintainer submission they do not
 
@@ -50,7 +50,7 @@
 - **Location**: context/foundation/production-config.md:380-382
 - **Detail**: §7 "Admin test path — rollout" says that with the flag set, "the DB pause, the env kill-switch, the lock and every cap and budget … still apply". That is true of `p_allow_test_path` on its own, which is what the migration and AGENTS.md state, and they are precise. It is not true of an actual submission. For a maintainer, `cloud-create-job.handler.ts` always sends `p_bypass_pause: true` (`:204`). With env `0` it skips the early 503 and sends `INT4_MAX` instead (`:167-170`). So neither pause stops a test job. Failure scenario: the owner leaves `admin_test_path_id = 'maxim'` set and hits a Replicate incident. They follow §7's emergency stop (`CLOUD_DAILY_CAP=0` or the DB pause), read this section, and believe MAXIM test submissions are stopped too. Any open maintainer tab can still submit MAXIM jobs. Only clearing the test path stops them, and the section names that only as "Rollback". The impact is bounded, because `ADMIN_USER_IDS` is the owner alone, but this section is the one operators read.
 - **Fix**: In that sentence, say that the flag on its own skips neither pause, but that a maintainer's submission also carries the pause bypass and so passes both pauses. Then add: "to stop test jobs, clear the test path".
-- **Decision**: ACCEPTED — Lead decision 2026-12-24 (the owner asked the Lead to run this change; the owner may overturn): fix. Reword production-config.md's Admin test path section and the AGENTS.md passage: inside the function the flag skips nothing, but a maintainer's real submission also carries the maintainer bypass, so neither the DB pause nor env `0` stops test jobs; clear the test path (or remove the uuid from `ADMIN_USER_IDS`) to stop them. Applied in the impl-review fix commit.
+- **Decision**: FIXED in 321de8a — production-config.md and AGENTS.md now say neither emergency stop halts a maintainer's test jobs and that clearing the test path does. Was: ACCEPTED — Lead decision 2026-12-24 (the owner asked the Lead to run this change; the owner may overturn): fix. Reword production-config.md's Admin test path section and the AGENTS.md passage: inside the function the flag skips nothing, but a maintainer's real submission also carries the maintainer bypass, so neither the DB pause nor env `0` stops test jobs; clear the test path (or remove the uuid from `ADMIN_USER_IDS`) to stop them. Applied in the impl-review fix commit.
 
 ### F3 — In-code pointers still say the database admits only the enabled active path
 
@@ -68,7 +68,7 @@
   Each of these is now false for a maintainer naming the admin test path. A later editor who trusts them could "simplify" the code against a contract that no longer exists, which is the AGENTS.md cap paragraph's drift history repeating in code comments.
 
 - **Fix**: In each of the five places, add the exception: "… or, for a maintainer (`p_allow_test_path`), the admin test path".
-- **Decision**: ACCEPTED — Lead decision 2026-12-24 (the owner asked the Lead to run this change; the owner may overturn): fix. Add the admin-test-path exception to the five comments. Applied in the impl-review fix commit.
+- **Decision**: FIXED in 321de8a — the five comments name the admin test path exception. Was: ACCEPTED — Lead decision 2026-12-24 (the owner asked the Lead to run this change; the owner may overturn): fix. Add the admin-test-path exception to the five comments. Applied in the impl-review fix commit.
 
 ### F4 — The maintainer's test-path read is never run against a real database before production
 
@@ -83,7 +83,7 @@
   This maps to test-plan Risk #2 (an unauthorized request reaching Cloud AI processing) through the plan's Phase 4 risk statement. The security side of that risk is covered by the E2E spec and its staged break 1. Only the maintainer's positive path is uncovered.
 
 - **Fix**: Add one case to `tests/jobs.rls.test.ts` in the admin test path block. With `admin_test_path_id = 'maxim'`, `readCloudPathForPage(supabaseAdmin, { isAdmin: true })` must equal `{ shown: { id: "maxim", provider: "replicate-maxim" }, publicPath: { id: "bread", provider: "replicate" }, isAdminTest: true }`, and `{ isAdmin: false }` must return Bread with `isAdminTest: false`.
-- **Decision**: ACCEPTED — Lead decision 2026-12-24 (the owner asked the Lead to run this change; the owner may overturn): fix. Add case (l) to the admin test path block of `tests/jobs.rls.test.ts`, calling the real `readCloudPathForPage` on the local stack for a maintainer and a non-maintainer, proven by a staged wrong-column break. Applied in the impl-review fix commit.
+- **Decision**: FIXED in 321de8a — `tests/jobs.rls.test.ts` case (l) runs the real page lookup on the local stack (staged wrong-column break: red). Was: ACCEPTED — Lead decision 2026-12-24 (the owner asked the Lead to run this change; the owner may overturn): fix. Add case (l) to the admin test path block of `tests/jobs.rls.test.ts`, calling the real `readCloudPathForPage` on the local stack for a maintainer and a non-maintainer, proven by a staged wrong-column break. Applied in the impl-review fix commit.
 
 ### F5 — Unplanned additions, each benign and explained in its commit body
 
@@ -102,7 +102,7 @@
   None widens a security or cost boundary: the banner only reads `settings`, and the control job is deleted in teardown. The plan, read as ground truth by later reviews and `/rune-archive`, does not mention them.
 
 - **Fix**: Add a short "Addenda" note to plan.md listing the panel banner, the MAXIM status correction and the E2E control request. The forced script edits need no record.
-- **Decision**: ACCEPTED — Lead decision 2026-12-24 (the owner asked the Lead to run this change; the owner may overturn): fix. Add a dated Addenda section to plan.md listing the unplanned additions. Applied in the impl-review fix commit.
+- **Decision**: FIXED in 321de8a — plan.md has a dated Addenda section. Was: ACCEPTED — Lead decision 2026-12-24 (the owner asked the Lead to run this change; the owner may overturn): fix. Add a dated Addenda section to plan.md listing the unplanned additions. Applied in the impl-review fix commit.
 
 ## Review Notes
 
@@ -137,3 +137,67 @@
   - The SQL in the migration cannot be mutated by Stryker. Integration tests (a)–(k) cover it instead.
 - **Session**: fresh. This reviewer did not implement the change.
 - **change.md stamp**: `updated` was already 2026-12-24, and `status: implementing` stays, because row 5.3 is unfinished, so this is not a full review of a finished change. The file is byte-unchanged.
+
+## Re-review 2 (2026-12-24)
+
+- **Scope**: full — the report's scope
+- **Session**: fresh
+- **Base**: 575dca9e2152db3dd2585425c13c13c15b58d370 (previous round)
+- **Head**: 321de8a
+- **Worktree**: excluded (context/changes/cloud-admin-test-path/reviews/impl-review-575dca9.md: this report's own Decision write-back, bookkeeping)
+- **Checks ran at**: 321de8a (current HEAD)
+- **Manual acceptance**: 0 of 5 confirmed — pending: 1.5, 2.5, 3.5, 4.3, 5.4
+- **Verdict**: APPROVED
+- **Findings**: 0 critical, 0 warnings, 1 observation
+- **Closes**: F1, F2, F3, F4, F5
+
+### F6 — The comment above the page's path read still says the chroma gate follows the public path
+
+- **Severity**: 💡 OBSERVATION
+- **Impact**: 🏃 LOW — quick decision; fix is obvious and narrowly scoped
+- **Dimension**: Plan Adherence
+- **Location**: src/pages/index.astro:48-49
+- **Detail**: This is a sibling of F1 that its fix missed. F1's behaviour fix holds (see Notes). But the comment block above the path read still ends: "Landing copy and the chroma gate keep following the public path, for everyone." Twenty lines below, in the same file, the code and its new comment (`:67-68`) say the chroma gate follows the shown path. Failure scenario: the next editor of this file reads the top comment as the contract. They see `chromaPostpassApplies(…, cloudPath)` as a deviation from it and revert it to `publicPath`, which brings back the F1 defect. This is the stale-pointer lesson inside a single file. F1's Decision line lists no siblings, so the "Siblings before FIXED" search either did not reach this comment or was not recorded. The rest of the chroma pointers were checked with `git grep -i 'chroma gate'` outside the archive, and all agree with the fix: `cloud-path.service.ts:55`, the plan's Definitions row and Phase 2 bullet, the Addenda, plan-brief and change.md. The one older mention is `context/changes/maxim-cloud-path/research.md:181`, a snapshot of `index.astro` from before this change.
+- **Fix**: Replace the last sentence at `index.astro:48-49` with "Landing copy keeps following the public path, for everyone; the chroma gate follows the shown path (chromaPostpassApplies)."
+- **Decision**: ACCEPTED — Lead decision 2026-12-24 (the owner asked the Lead to run this change; the owner may overturn): fix. Reword the comment at `src/pages/index.astro:46-49` so the island's mode and the chroma gate follow the shown path and only landing copy follows the public one. Siblings: `git grep -n -i 'chroma gate' -- src` lists only `cloud-path.service.ts:55` (already agrees) and this comment. Applied in the F6 fix commit.
+
+### Notes
+
+- **F1 — closed.**
+  - `chromaPostpassApplies(flagOn, cloudPath)` (`cloud-path.service.ts:100-102`) returns `flagOn && cloudPath.shown?.id === "bread"`. `index.astro:69-74` passes it the same flag expression as before; `a && b && c ? true : d` still groups as `(a && b && c) ? true : d`.
+  - Non-maintainers are unchanged. For them `readCloudPathForPage` returns the same object as `shown` and `publicPath` (`:81-84`, and `:86-88` when an admin's test path is absent or equal to the public one). With the Supabase env missing, both are `null`, so `shown?.id === publicPath?.id` in every non-test case.
+  - Both env flags are `envField.boolean(… default: false)` (`astro.config.mjs:168,175`), so the argument is a real boolean. `npx astro check`, which type-checks the `.astro` file that `tsc --noEmit` skips, reports 0 errors.
+  - The new unit test covers both scenarios from round 1 plus the flag-off and unavailable cases. An independent staged break, the helper reverted to `publicPath` in a temporary worktree at 321de8a, failed: `expected true to be false` on public Bread with the MAXIM test path. Restored, then the worktree was removed.
+- **F2 — closed.**
+  - production-config.md's new ⚠️ block (`:387-392`) matches `cloud-create-job.handler.ts`:
+    - `bypassPause: isAdmin` (`:204`);
+    - env `0` skips the early 503 for a maintainer (`:167`) and becomes `NO_ENV_CEILING` (`:170`);
+    - a positive env value is passed through as the ceiling ("A positive env value still caps them").
+  - The inside-the-function sentence (`:381-383`) is accurate. AGENTS.md:20 carries the same statement and the way out (clear the test path, or remove the uuid from `ADMIN_USER_IDS`).
+- **F3 — closed.** All five comments now name the exception, and each one matches the migration's branch:
+  - `cloud-create-job.handler.ts:191-193`;
+  - `types.ts:68-71`;
+  - `types.ts:117-118`;
+  - `photo-job.service.ts:101-102`;
+  - `api/enhance/cloud/create-job.ts:35-37`.
+- **F4 — closed.**
+  - Case (l) (`tests/jobs.rls.test.ts:2000-2025`) calls the real `readCloudPathForPage` with `supabaseAdmin` on the local stack. A maintainer gets MAXIM with `isAdminTest`, a non-maintainer gets Bread, and nothing is logged. The case clears the setting in `finally`.
+  - Run alone: green. With the same staged break the fix commit names (`.select("admin_test_path_id")` → `.select("admin_test_path")`, in a temporary worktree): red, with `expected { shown: { id: 'bread' … } } to deeply equal { shown: { id: 'maxim' … } }`.
+  - Afterwards the local `admin_test_path_id` reads `null`.
+- **F5 — closed.**
+  - The `## Addenda` section sits after `## References` and before `## Progress`, so Progress stays the single section at the bottom, after References, as the progress-format contract requires.
+  - `acceptance-state.sh` still parses the plan: exit 0, every Manual row `pending`.
+  - The addendum lists the panel banner, the MAXIM status correction, the spec count, the E2E control request, the forced script and RULES.md edits, and the F1 helper.
+- **Nothing else broken.** 321de8a also amends plan.md's Definitions row and Phase 2 bullet, plan-brief.md, and change.md Notes. All are bookkeeping. They also commit the 5.1–5.2 Progress SHAs that round 1 excluded as an uncommitted write-back.
+  - No Manual row was accepted, so none needed reopening, and none is `stale`.
+  - The admission SQL, the handler's flag decision, the E2E spec and the panel are untouched by this commit.
+- **Automated checks at 321de8a (exit codes read directly)**:
+  - `npm run typecheck`: 0.
+  - `npx astro check`: 0 (0 errors, 0 warnings).
+  - `npm run lint`: 0 (0 errors, 104 existing warnings).
+  - `npm run test:unit`: 0 (896 tests, up from 894: the two new `chromaPostpassApplies` cases).
+  - Focused `cloud-path.service`, `cloud-create-job.handler` and `photo-job.service` tests: 0 (73 tests).
+  - `npx prettier --check` on every file 321de8a touched outside the report: 0.
+  - `npx vitest run tests/jobs.rls.test.ts` on the local stack: 0 (107 tests, up from 106: case (l)).
+  - The E2E suite and the paid row 5.3 were not run, as in round 1.
+- **Local stack state.** `tests/jobs.rls.test.ts` restores the migration seed in `afterAll`, which includes `paused = true`. After the integration runs, the local stack is paused, so re-apply the unpause from `tests/README.md` before the next E2E run.
