@@ -7,19 +7,10 @@
  * (`sampleMaximLuma`). Deliberately trivial — all tested logic lives in `auto-params.ts`; this
  * file is the untested DOM seam (parity verified manually, see plan Phase 2).
  */
-import { computeLumaStats } from "./auto-params";
+import { autoSampleSize, computeLumaStats } from "./auto-params";
 import { readImageRgba } from "./canvas-helpers";
 import { lanczosResize } from "./lanczos";
 import type { LumaStats } from "./types";
-
-/** Longest-edge cap for the analysis downscale — sub-ms `getImageData`. */
-const SAMPLE_MAX_EDGE = 512;
-
-/** The analysis size: the longest edge at most {@link SAMPLE_MAX_EDGE}, each side at least 1 px. */
-function sampleSize(width: number, height: number): { width: number; height: number } {
-  const scale = Math.min(1, SAMPLE_MAX_EDGE / Math.max(width, height));
-  return { width: Math.max(1, Math.round(width * scale)), height: Math.max(1, Math.round(height * scale)) };
-}
 
 function sourceDimensions(source: HTMLImageElement | ImageBitmap): { width: number; height: number } {
   if (source instanceof HTMLImageElement) {
@@ -35,7 +26,7 @@ function sourceDimensions(source: HTMLImageElement | ImageBitmap): { width: numb
  */
 export function sampleImageLuma(source: HTMLImageElement | ImageBitmap): LumaStats {
   const { width, height } = sourceDimensions(source);
-  const { width: w, height: h } = sampleSize(width, height);
+  const { width: w, height: h } = autoSampleSize(width, height);
 
   const canvas = document.createElement("canvas");
   canvas.width = w;
@@ -60,6 +51,6 @@ export function sampleImageLuma(source: HTMLImageElement | ImageBitmap): LumaSta
  */
 export function sampleMaximLuma(img: HTMLImageElement): LumaStats {
   const source = readImageRgba(img);
-  const size = sampleSize(source.width, source.height);
+  const size = autoSampleSize(source.width, source.height);
   return computeLumaStats(lanczosResize(source.data, source.width, source.height, size.width, size.height));
 }

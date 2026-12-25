@@ -47,6 +47,20 @@ const SHADOW_T = 0.18; // Y < 0.18 → deep shadow
 const HIGHLIGHT_T = 0.9; // Y > 0.90 → highlight
 const CLIP_T = 0.98; // Y > 0.98 → near-clipped
 
+/** Longest-edge cap of the image Auto analyzes. */
+export const AUTO_SAMPLE_MAX_EDGE = 512;
+
+/**
+ * The size Auto analyzes a `width × height` image at: the longest edge at most
+ * {@link AUTO_SAMPLE_MAX_EDGE}, the aspect kept by rounding, each side at least 1 px. An image
+ * already within the cap is analyzed at its own size. Shared by every sampler, so the canvas
+ * fallback and the exact sample analyze the same number of pixels.
+ */
+export function autoSampleSize(width: number, height: number): { width: number; height: number } {
+  const scale = Math.min(1, AUTO_SAMPLE_MAX_EDGE / Math.max(width, height));
+  return { width: Math.max(1, Math.round(width * scale)), height: Math.max(1, Math.round(height * scale)) };
+}
+
 function clamp(value: number, min: number, max: number): number {
   return Math.min(Math.max(value, min), max);
 }

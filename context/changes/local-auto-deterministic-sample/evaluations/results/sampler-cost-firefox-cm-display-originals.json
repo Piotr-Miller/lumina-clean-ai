@@ -1,0 +1,720 @@
+{
+  "measuredAt": "2026-12-25T23:26:47.488Z",
+  "browser": "firefox 153.0 (Playwright, headless)",
+  "throttles": [1],
+  "repeats": 3,
+  "provenance": {
+    "src/lib/engines/auto-params.client.ts": "805ca6bc9d0f37c23362fabb26612217f15ff66db88b1ce233832aa0b6fc3a48",
+    "src/lib/engines/auto-params.ts": "47bf30156dc28067955027e0e51e313f61b8621f6bd99bcbffc0573989462e32",
+    "src/lib/engines/canvas-helpers.ts": "18d533a252682354b9dc19707ee3f6410e15e71e01ed627dfa57058702fd655e",
+    "src/lib/engines/lanczos.ts": "a0849e20dbc16b4d36df3167ee182c052e426bcd510cd49c6156178700b97ce9",
+    "scripts/spikes/local-auto-sampler.ts": "22ad2ed5b9c91b24d4ac4741377e8245d00b7ab0f2233018248c7c0ffb0276d0"
+  },
+  "blocked": [],
+  "rows": [
+    {
+      "pid": "S17-01",
+      "sha256": "f9e70296c5a24195b95d591b9108b423b4d12635519d00ecf0a4349b72ea4cd8",
+      "natural": [3840, 2560],
+      "readHash": "787bcfef:39321600",
+      "samplers": {
+        "canvas-low": {
+          "gamma": 1.498,
+          "clipRatio": 0,
+          "p50": 0.1647,
+          "p95": 0.6157,
+          "guard": false
+        },
+        "canvas-high": {
+          "gamma": 1.498,
+          "clipRatio": 0,
+          "p50": 0.1647,
+          "p95": 0.6157,
+          "guard": false
+        },
+        "exact": {
+          "gamma": 1.498,
+          "clipRatio": 0,
+          "p50": 0.1647,
+          "p95": 0.6196,
+          "guard": false
+        },
+        "box": {
+          "gamma": 1.498,
+          "clipRatio": 0,
+          "p50": 0.1647,
+          "p95": 0.6196,
+          "guard": false
+        }
+      },
+      "timing": {
+        "x1": {
+          "canvas-low": {
+            "cold": {
+              "readMs": 0,
+              "resampleMs": 7,
+              "totalMs": 7
+            },
+            "median": {
+              "readMs": 0,
+              "resampleMs": 5,
+              "totalMs": 5
+            }
+          },
+          "canvas-high": {
+            "cold": {
+              "readMs": 0,
+              "resampleMs": 4,
+              "totalMs": 4
+            },
+            "median": {
+              "readMs": 0,
+              "resampleMs": 5,
+              "totalMs": 5
+            }
+          },
+          "exact": {
+            "cold": {
+              "readMs": 76,
+              "resampleMs": 902,
+              "totalMs": 978
+            },
+            "median": {
+              "readMs": 57,
+              "resampleMs": 845,
+              "totalMs": 902
+            }
+          },
+          "box": {
+            "cold": {
+              "readMs": 51,
+              "resampleMs": 131,
+              "totalMs": 182
+            },
+            "median": {
+              "readMs": 51,
+              "resampleMs": 131,
+              "totalMs": 189
+            }
+          }
+        }
+      }
+    },
+    {
+      "pid": "S17-02",
+      "sha256": "aa646ac5952cc0dbffa72ef65f7c74109ca869d43cb6b45ea3ec64f01034710b",
+      "natural": [3840, 2221],
+      "readHash": "3466001d:34114560",
+      "samplers": {
+        "canvas-low": {
+          "gamma": 1.0504,
+          "clipRatio": 0,
+          "p50": 0.2824,
+          "p95": 0.7451,
+          "guard": false
+        },
+        "canvas-high": {
+          "gamma": 1.0504,
+          "clipRatio": 0,
+          "p50": 0.2824,
+          "p95": 0.7451,
+          "guard": false
+        },
+        "exact": {
+          "gamma": 1.0389,
+          "clipRatio": 0,
+          "p50": 0.2863,
+          "p95": 0.7412,
+          "guard": false
+        },
+        "box": {
+          "gamma": 1.0389,
+          "clipRatio": 0,
+          "p50": 0.2863,
+          "p95": 0.7412,
+          "guard": false
+        }
+      },
+      "timing": {
+        "x1": {
+          "canvas-low": {
+            "cold": {
+              "readMs": 0,
+              "resampleMs": 4,
+              "totalMs": 4
+            },
+            "median": {
+              "readMs": 0,
+              "resampleMs": 4,
+              "totalMs": 4
+            }
+          },
+          "canvas-high": {
+            "cold": {
+              "readMs": 0,
+              "resampleMs": 5,
+              "totalMs": 5
+            },
+            "median": {
+              "readMs": 0,
+              "resampleMs": 5,
+              "totalMs": 5
+            }
+          },
+          "exact": {
+            "cold": {
+              "readMs": 82,
+              "resampleMs": 923,
+              "totalMs": 1005
+            },
+            "median": {
+              "readMs": 60,
+              "resampleMs": 850,
+              "totalMs": 907
+            }
+          },
+          "box": {
+            "cold": {
+              "readMs": 51,
+              "resampleMs": 126,
+              "totalMs": 177
+            },
+            "median": {
+              "readMs": 53,
+              "resampleMs": 125,
+              "totalMs": 177
+            }
+          }
+        }
+      }
+    },
+    {
+      "pid": "S17-03",
+      "sha256": "e0ef395b60c33599771fa1b1e55de6f3a7aa3090064b82e792af1ac2b05bc531",
+      "natural": [3840, 2560],
+      "readHash": "92ab12a2:39321600",
+      "samplers": {
+        "canvas-low": {
+          "gamma": 1.2157,
+          "clipRatio": 0.0002,
+          "p50": 0.2314,
+          "p95": 0.7137,
+          "guard": false
+        },
+        "canvas-high": {
+          "gamma": 1.2157,
+          "clipRatio": 0.0002,
+          "p50": 0.2314,
+          "p95": 0.7137,
+          "guard": false
+        },
+        "exact": {
+          "gamma": 1.1881,
+          "clipRatio": 0,
+          "p50": 0.2392,
+          "p95": 0.6902,
+          "guard": false
+        },
+        "box": {
+          "gamma": 1.1881,
+          "clipRatio": 0,
+          "p50": 0.2392,
+          "p95": 0.6863,
+          "guard": false
+        }
+      },
+      "timing": {
+        "x1": {
+          "canvas-low": {
+            "cold": {
+              "readMs": 0,
+              "resampleMs": 5,
+              "totalMs": 5
+            },
+            "median": {
+              "readMs": 0,
+              "resampleMs": 4,
+              "totalMs": 4
+            }
+          },
+          "canvas-high": {
+            "cold": {
+              "readMs": 0,
+              "resampleMs": 4,
+              "totalMs": 4
+            },
+            "median": {
+              "readMs": 0,
+              "resampleMs": 5,
+              "totalMs": 5
+            }
+          },
+          "exact": {
+            "cold": {
+              "readMs": 65,
+              "resampleMs": 886,
+              "totalMs": 951
+            },
+            "median": {
+              "readMs": 57,
+              "resampleMs": 1099,
+              "totalMs": 1159
+            }
+          },
+          "box": {
+            "cold": {
+              "readMs": 48,
+              "resampleMs": 113,
+              "totalMs": 161
+            },
+            "median": {
+              "readMs": 49,
+              "resampleMs": 112,
+              "totalMs": 164
+            }
+          }
+        }
+      }
+    },
+    {
+      "pid": "S17-04",
+      "sha256": "c0022a812c6a96c9ffa443a1f91b76bc46b5e82c058f79f09cf02d0dbd322f4d",
+      "natural": [4032, 3024],
+      "readHash": "9b88f240:48771072",
+      "samplers": {
+        "canvas-low": {
+          "gamma": 1.1,
+          "clipRatio": 0.0076,
+          "p50": 0.0941,
+          "p95": 0.8941,
+          "guard": true
+        },
+        "canvas-high": {
+          "gamma": 1.1,
+          "clipRatio": 0.0076,
+          "p50": 0.0941,
+          "p95": 0.8941,
+          "guard": true
+        },
+        "exact": {
+          "gamma": 1.1,
+          "clipRatio": 0.0074,
+          "p50": 0.0941,
+          "p95": 0.8784,
+          "guard": true
+        },
+        "box": {
+          "gamma": 1.5703,
+          "clipRatio": 0.0048,
+          "p50": 0.0941,
+          "p95": 0.8745,
+          "guard": false
+        }
+      },
+      "timing": {
+        "x1": {
+          "canvas-low": {
+            "cold": {
+              "readMs": 0,
+              "resampleMs": 5,
+              "totalMs": 5
+            },
+            "median": {
+              "readMs": 0,
+              "resampleMs": 3,
+              "totalMs": 3
+            }
+          },
+          "canvas-high": {
+            "cold": {
+              "readMs": 0,
+              "resampleMs": 3,
+              "totalMs": 3
+            },
+            "median": {
+              "readMs": 0,
+              "resampleMs": 4,
+              "totalMs": 4
+            }
+          },
+          "exact": {
+            "cold": {
+              "readMs": 61,
+              "resampleMs": 987,
+              "totalMs": 1048
+            },
+            "median": {
+              "readMs": 55,
+              "resampleMs": 855,
+              "totalMs": 910
+            }
+          },
+          "box": {
+            "cold": {
+              "readMs": 57,
+              "resampleMs": 121,
+              "totalMs": 178
+            },
+            "median": {
+              "readMs": 54,
+              "resampleMs": 120,
+              "totalMs": 182
+            }
+          }
+        }
+      }
+    },
+    {
+      "pid": "S17-05",
+      "sha256": "9debe50cec8657b3f147bd134f3c45ad583f5e19ada9993995871a3739c016f7",
+      "natural": [3072, 4080],
+      "readHash": "2f946253:50135040",
+      "samplers": {
+        "canvas-low": {
+          "gamma": 1.1,
+          "clipRatio": 0.0057,
+          "p50": 0.1569,
+          "p95": 0.702,
+          "guard": true
+        },
+        "canvas-high": {
+          "gamma": 1.1,
+          "clipRatio": 0.0057,
+          "p50": 0.1569,
+          "p95": 0.702,
+          "guard": true
+        },
+        "exact": {
+          "gamma": 1.5181,
+          "clipRatio": 0.001,
+          "p50": 0.1608,
+          "p95": 0.698,
+          "guard": false
+        },
+        "box": {
+          "gamma": 1.5181,
+          "clipRatio": 0.0006,
+          "p50": 0.1608,
+          "p95": 0.6941,
+          "guard": false
+        }
+      },
+      "timing": {
+        "x1": {
+          "canvas-low": {
+            "cold": {
+              "readMs": 0,
+              "resampleMs": 4,
+              "totalMs": 4
+            },
+            "median": {
+              "readMs": 0,
+              "resampleMs": 4,
+              "totalMs": 4
+            }
+          },
+          "canvas-high": {
+            "cold": {
+              "readMs": 0,
+              "resampleMs": 3,
+              "totalMs": 3
+            },
+            "median": {
+              "readMs": 0,
+              "resampleMs": 4,
+              "totalMs": 4
+            }
+          },
+          "exact": {
+            "cold": {
+              "readMs": 57,
+              "resampleMs": 948,
+              "totalMs": 1005
+            },
+            "median": {
+              "readMs": 62,
+              "resampleMs": 1058,
+              "totalMs": 1120
+            }
+          },
+          "box": {
+            "cold": {
+              "readMs": 92,
+              "resampleMs": 192,
+              "totalMs": 284
+            },
+            "median": {
+              "readMs": 75,
+              "resampleMs": 180,
+              "totalMs": 255
+            }
+          }
+        }
+      }
+    },
+    {
+      "pid": "S17-06",
+      "sha256": "660535e3ec11613277db8e3dee72b5f8e324ff1367250fcb332d6aa9556de910",
+      "natural": [4284, 5712],
+      "readHash": "ef2598fb:97880832",
+      "samplers": {
+        "canvas-low": {
+          "gamma": 1,
+          "clipRatio": 0.0011,
+          "p50": 0.3373,
+          "p95": 0.702,
+          "guard": false
+        },
+        "canvas-high": {
+          "gamma": 1,
+          "clipRatio": 0.0011,
+          "p50": 0.3373,
+          "p95": 0.702,
+          "guard": false
+        },
+        "exact": {
+          "gamma": 1,
+          "clipRatio": 0.0002,
+          "p50": 0.3373,
+          "p95": 0.6902,
+          "guard": false
+        },
+        "box": {
+          "gamma": 1,
+          "clipRatio": 0.0001,
+          "p50": 0.3373,
+          "p95": 0.6863,
+          "guard": false
+        }
+      },
+      "timing": {
+        "x1": {
+          "canvas-low": {
+            "cold": {
+              "readMs": 0,
+              "resampleMs": 4,
+              "totalMs": 4
+            },
+            "median": {
+              "readMs": 0,
+              "resampleMs": 4,
+              "totalMs": 4
+            }
+          },
+          "canvas-high": {
+            "cold": {
+              "readMs": 0,
+              "resampleMs": 5,
+              "totalMs": 5
+            },
+            "median": {
+              "readMs": 0,
+              "resampleMs": 5,
+              "totalMs": 5
+            }
+          },
+          "exact": {
+            "cold": {
+              "readMs": 149,
+              "resampleMs": 1998,
+              "totalMs": 2147
+            },
+            "median": {
+              "readMs": 149,
+              "resampleMs": 2059,
+              "totalMs": 2225
+            }
+          },
+          "box": {
+            "cold": {
+              "readMs": 134,
+              "resampleMs": 226,
+              "totalMs": 360
+            },
+            "median": {
+              "readMs": 111,
+              "resampleMs": 211,
+              "totalMs": 321
+            }
+          }
+        }
+      }
+    },
+    {
+      "pid": "S17-07",
+      "sha256": "66ae1afaa3af1cb9f5c78824751001c142237f2324ad822334996a4494cdb005",
+      "natural": [5145, 3431],
+      "readHash": "6ff3afc8:70609980",
+      "samplers": {
+        "canvas-low": {
+          "gamma": 1.1,
+          "clipRatio": 0.0058,
+          "p50": 0.0314,
+          "p95": 0.5412,
+          "guard": true
+        },
+        "canvas-high": {
+          "gamma": 1.1,
+          "clipRatio": 0.0058,
+          "p50": 0.0314,
+          "p95": 0.5412,
+          "guard": true
+        },
+        "exact": {
+          "gamma": 1.8,
+          "clipRatio": 0.0042,
+          "p50": 0.0353,
+          "p95": 0.5412,
+          "guard": false
+        },
+        "box": {
+          "gamma": 1.8,
+          "clipRatio": 0.0037,
+          "p50": 0.0353,
+          "p95": 0.5412,
+          "guard": false
+        }
+      },
+      "timing": {
+        "x1": {
+          "canvas-low": {
+            "cold": {
+              "readMs": 0,
+              "resampleMs": 4,
+              "totalMs": 4
+            },
+            "median": {
+              "readMs": 0,
+              "resampleMs": 3,
+              "totalMs": 3
+            }
+          },
+          "canvas-high": {
+            "cold": {
+              "readMs": 0,
+              "resampleMs": 3,
+              "totalMs": 3
+            },
+            "median": {
+              "readMs": 0,
+              "resampleMs": 3,
+              "totalMs": 3
+            }
+          },
+          "exact": {
+            "cold": {
+              "readMs": 112,
+              "resampleMs": 1195,
+              "totalMs": 1307
+            },
+            "median": {
+              "readMs": 77,
+              "resampleMs": 1167,
+              "totalMs": 1242
+            }
+          },
+          "box": {
+            "cold": {
+              "readMs": 113,
+              "resampleMs": 228,
+              "totalMs": 341
+            },
+            "median": {
+              "readMs": 111,
+              "resampleMs": 196,
+              "totalMs": 301
+            }
+          }
+        }
+      }
+    },
+    {
+      "pid": "S17-21",
+      "sha256": "b37babf00e7c81537db2879a66decab351f8c5470f903774d8c1805bc06a306f",
+      "natural": [6016, 4000],
+      "readHash": "b22e57d3:96256000",
+      "samplers": {
+        "canvas-low": {
+          "gamma": 1.7543,
+          "clipRatio": 0.0011,
+          "p50": 0.0941,
+          "p95": 0.2275,
+          "guard": false
+        },
+        "canvas-high": {
+          "gamma": 1.7543,
+          "clipRatio": 0.0011,
+          "p50": 0.0941,
+          "p95": 0.2275,
+          "guard": false
+        },
+        "exact": {
+          "gamma": 1.724,
+          "clipRatio": 0.0003,
+          "p50": 0.098,
+          "p95": 0.2196,
+          "guard": false
+        },
+        "box": {
+          "gamma": 1.724,
+          "clipRatio": 0.0001,
+          "p50": 0.098,
+          "p95": 0.2235,
+          "guard": false
+        }
+      },
+      "timing": {
+        "x1": {
+          "canvas-low": {
+            "cold": {
+              "readMs": 0,
+              "resampleMs": 7,
+              "totalMs": 7
+            },
+            "median": {
+              "readMs": 0,
+              "resampleMs": 6,
+              "totalMs": 6
+            }
+          },
+          "canvas-high": {
+            "cold": {
+              "readMs": 0,
+              "resampleMs": 4,
+              "totalMs": 4
+            },
+            "median": {
+              "readMs": 0,
+              "resampleMs": 5,
+              "totalMs": 5
+            }
+          },
+          "exact": {
+            "cold": {
+              "readMs": 150,
+              "resampleMs": 1765,
+              "totalMs": 1915
+            },
+            "median": {
+              "readMs": 115,
+              "resampleMs": 1598,
+              "totalMs": 1706
+            }
+          },
+          "box": {
+            "cold": {
+              "readMs": 125,
+              "resampleMs": 400,
+              "totalMs": 525
+            },
+            "median": {
+              "readMs": 118,
+              "resampleMs": 213,
+              "totalMs": 329
+            }
+          }
+        }
+      }
+    }
+  ]
+}
