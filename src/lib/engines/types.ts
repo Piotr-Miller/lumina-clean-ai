@@ -89,3 +89,20 @@ export interface ImageEngine {
     opts: { mimeType: string; gamma?: number; blur?: number },
   ): Promise<EnhanceResult>;
 }
+
+/**
+ * A request to the Auto sample worker (change `local-auto-deterministic-sample`): the photo the
+ * user picked, decoded and sampled off the main thread.
+ */
+export interface AutoSampleRequest {
+  id: number;
+  file: Blob;
+}
+
+/**
+ * The Auto sample worker's reply to the request with the same `id`. On success it carries the
+ * exact sample's stats and the decoded, upright size. On failure, `error` is only the error's
+ * class name (e.g. `EncodingError`), never a message that could carry file data.
+ */
+export type AutoSampleReply =
+  { id: number; ok: true; stats: LumaStats; width: number; height: number } | { id: number; ok: false; error: string };
