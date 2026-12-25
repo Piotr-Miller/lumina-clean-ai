@@ -2,13 +2,17 @@ import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { lanczosResize } from "@/lib/engines/lanczos";
+import { createLanczosDownscaler, lanczosResize } from "@/lib/engines/lanczos";
 
 /**
  * `lanczosResize` must reproduce Pillow 12.3's `Image.resize(size, Image.LANCZOS)` on 8-bit RGB
  * byte for byte (change `maxim-cloud-path`, owner decision 2026-12-22): the rated MAXIM inputs
  * were made by that call, and a "close" float re-implementation moved the Auto gamma across the
  * highlight guard. The fixtures and their generating command are in `tests/fixtures/lanczos/`.
+ *
+ * `createLanczosDownscaler` is the same resample fed in strips (change
+ * `local-auto-deterministic-sample`), and must equal `lanczosResize` byte for byte for every
+ * shape and strip height, on the Pillow fixtures and on generated images.
  */
 
 interface LanczosCase {
@@ -90,5 +94,134 @@ describe("lanczosResize — arguments", () => {
     const px = new Uint8ClampedArray(16);
     expect(() => lanczosResize(px, 2, 2, 0, 1)).toThrow(RangeError);
     expect(() => lanczosResize(px, 2, 2, 1.5, 1)).toThrow(RangeError);
+  });
+});
+
+/** Feed `rgba` to a downscaler `stripRows` rows at a time and return its result. */
+function streamed(
+  rgba: Uint8ClampedArray,
+  width: number,
+  height: number,
+  outWidth: number,
+  outHeight: number,
+  stripRows: number,
+): Uint8ClampedArray {
+  const downscaler = createLanczosDownscaler(width, height, outWidth, outHeight);
+  for (let y = 0; y < height; y += stripRows) {
+    const rows = Math.min(stripRows, height - y);
+    downscaler.push(rgba.subarray(y * width * 4, (y + rows) * width * 4), rows);
+  }
+  return downscaler.finish();
+}
+
+/** A deterministic noisy RGBA image with a gradient, so every pass has real work; alpha varies. */
+function generated(width: number, height: number, seed: number): Uint8ClampedArray {
+  const out = new Uint8ClampedArray(width * height * 4);
+  let state = seed >>> 0;
+  for (let i = 0; i < out.length; i++) {
+    state = (Math.imul(state, 1664525) + 1013904223) >>> 0;
+    const pixel = i >> 2;
+    const gradient = ((pixel % width) * 255) / Math.max(1, width - 1);
+    out[i] = (gradient + (state >>> 24)) / 2;
+  }
+  return out;
+}
+
+function countMismatches(a: ArrayLike<number>, b: ArrayLike<number>): number {
+  if (a.length !== b.length) return Math.max(a.length, b.length);
+  let n = 0;
+  for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) n++;
+  return n;
+}
+
+const STRIP_HEIGHTS = [1, 7, 512] as const;
+
+describe("createLanczosDownscaler — streaming parity", () => {
+  for (const c of doc.cases) {
+    it(`${c.name}: strips of ${STRIP_HEIGHTS.join(", ")} rows equal lanczosResize and Pillow`, () => {
+      const input = toRgba(b64(c.input));
+      const whole = lanczosResize(input, c.width, c.height, c.outWidth, c.outHeight);
+      for (const strip of STRIP_HEIGHTS) {
+        const out = streamed(input, c.width, c.height, c.outWidth, c.outHeight, strip);
+        expect(countMismatches(out, whole), `strip ${String(strip)}`).toBe(0);
+        expect(countMismatches(dropAlpha(out), b64(c.output)), `strip ${String(strip)} vs Pillow`).toBe(0);
+      }
+    });
+  }
+
+  // Generated shapes: each pass combination, the tall branch on and off, upscaling, 1×1, and an
+  // analysis-sized reduction whose vertical window crosses many strip boundaries.
+  const SHAPES: [name: string, w: number, h: number, ow: number, oh: number][] = [
+    ["both passes", 97, 61, 23, 17],
+    ["horizontal only", 97, 61, 23, 61],
+    ["vertical only", 61, 97, 61, 23],
+    ["no change", 31, 19, 31, 19],
+    ["upscale", 7, 5, 13, 11],
+    ["tall branch", 3, 400, 1, 37],
+    ["tall but not shrinking vertically", 3, 400, 2, 400],
+    ["one by one", 1, 1, 1, 1],
+    ["analysis size", 1200, 800, 512, 341],
+  ];
+  for (const [name, w, h, ow, oh] of SHAPES) {
+    it(`${name}: ${String(w)}×${String(h)} → ${String(ow)}×${String(oh)} equals lanczosResize for every strip height`, () => {
+      const input = generated(w, h, w * 31 + h);
+      const whole = lanczosResize(input, w, h, ow, oh);
+      for (const strip of [...STRIP_HEIGHTS, h]) {
+        const out = streamed(input, w, h, ow, oh, strip);
+        expect(countMismatches(out, whole), `strip ${String(strip)}`).toBe(0);
+      }
+    });
+  }
+
+  it("leaves the pushed rows unchanged and returns opaque alpha", () => {
+    const input = generated(40, 30, 7);
+    const before = Uint8ClampedArray.from(input);
+    const out = streamed(input, 40, 30, 10, 8, 7);
+    expect(input).toEqual(before);
+    for (let i = 3; i < out.length; i += 4) expect(out[i]).toBe(255);
+  });
+});
+
+describe("createLanczosDownscaler — arguments", () => {
+  it("rejects a non-positive or non-integer size", () => {
+    expect(() => createLanczosDownscaler(0, 2, 1, 1)).toThrow(RangeError);
+    expect(() => createLanczosDownscaler(2, 2, 1.5, 1)).toThrow(RangeError);
+  });
+
+  it("rejects a strip of the wrong length", () => {
+    const d = createLanczosDownscaler(2, 2, 1, 1);
+    expect(() => {
+      d.push(new Uint8ClampedArray(12), 1);
+    }).toThrow(/expected 8 values/);
+  });
+
+  it("rejects a non-positive or non-integer row count", () => {
+    const d = createLanczosDownscaler(2, 2, 1, 1);
+    expect(() => {
+      d.push(new Uint8ClampedArray(0), 0);
+    }).toThrow(RangeError);
+    expect(() => {
+      d.push(new Uint8ClampedArray(8), 1.5);
+    }).toThrow(RangeError);
+  });
+
+  it("rejects rows past the image's height", () => {
+    const d = createLanczosDownscaler(2, 2, 1, 1);
+    d.push(new Uint8ClampedArray(8), 1);
+    expect(() => {
+      d.push(new Uint8ClampedArray(16), 2);
+    }).toThrow(/past height 2/);
+  });
+
+  it("refuses to finish before every row has arrived, and to finish twice or push after", () => {
+    const d = createLanczosDownscaler(2, 2, 1, 1);
+    d.push(new Uint8ClampedArray(8), 1);
+    expect(() => d.finish()).toThrow(/after 1 of 2 rows/);
+    d.push(new Uint8ClampedArray(8), 1);
+    expect(d.finish().length).toBe(4);
+    expect(() => d.finish()).toThrow(/twice/);
+    expect(() => {
+      d.push(new Uint8ClampedArray(8), 1);
+    }).toThrow(/after finish/);
   });
 });

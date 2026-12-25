@@ -20,6 +20,11 @@
  * Input and output are RGBA, as `getImageData` and `putImageData` use them. Alpha is ignored on
  * input and written opaque, since the callers flatten onto white first; Pillow resizes these
  * images as RGB.
+ *
+ * {@link createLanczosDownscaler} is the same resample fed a strip of rows at a time (change
+ * `local-auto-deterministic-sample`), so the Auto sampler never holds the full-size image. The
+ * horizontal pass is row-independent and clips to an 8-bit intermediate, so running it strip by
+ * strip gives the same bytes; the vertical pass then runs once over that intermediate.
  */
 
 /** Pillow: 8 bits for the result, 2 for overflow, the rest for the fraction. */
@@ -96,7 +101,10 @@ function clip8(sum: number): number {
   return v < 0 ? 0 : v > 255 ? 255 : v;
 }
 
-/** Rows `offset .. offset + rows - 1` of `src` resampled horizontally to `outWidth`. */
+/**
+ * Rows `offset .. offset + rows - 1` of `src` resampled horizontally to `outWidth`, written to
+ * `out` from row `outRow` on (a new buffer of `rows` rows by default).
+ */
 function horizontalPass(
   src: ArrayLike<number>,
   width: number,
@@ -104,11 +112,12 @@ function horizontalPass(
   rows: number,
   offset: number,
   { ksize, bounds, kk }: Coefficients,
+  out: Uint8ClampedArray<ArrayBuffer> = new Uint8ClampedArray(outWidth * rows * 4),
+  outRow = 0,
 ): Uint8ClampedArray<ArrayBuffer> {
-  const out = new Uint8ClampedArray(outWidth * rows * 4);
   for (let yy = 0; yy < rows; yy++) {
     const rowIn = (yy + offset) * width * 4;
-    const rowOut = yy * outWidth * 4;
+    const rowOut = (yy + outRow) * outWidth * 4;
     for (let xx = 0; xx < outWidth; xx++) {
       const xmin = bounds[xx * 2];
       const xmax = bounds[xx * 2 + 1];
@@ -214,10 +223,15 @@ function resampleInner(
   return opaqueCopy(src, width * height);
 }
 
-function assertSize(name: string, value: number): void {
+function assertSize(name: string, value: number, caller = "lanczosResize"): void {
   if (!Number.isInteger(value) || value <= 0) {
-    throw new RangeError(`lanczosResize: ${name} must be a positive integer, got ${String(value)}`);
+    throw new RangeError(`${caller}: ${name} must be a positive integer, got ${String(value)}`);
   }
+}
+
+/** Image.resize's tall-image branch: over 100 times taller than wide, shrinking vertically. */
+function isTallBranch(width: number, height: number, outHeight: number): boolean {
+  return height > width * 100 && outHeight < height;
 }
 
 /**
@@ -244,9 +258,100 @@ export function lanczosResize(
   }
   // Image.resize: an image over 100 times taller than wide that shrinks vertically is resized
   // vertically first, then horizontally, each through the same inner resample.
-  if (height > width * 100 && outHeight < height) {
+  if (isTallBranch(width, height, outHeight)) {
     const tall = resampleInner(rgba, width, height, width, outHeight);
     return resampleInner(tall, width, outHeight, outWidth, outHeight);
   }
   return resampleInner(rgba, width, height, outWidth, outHeight);
+}
+
+/** A {@link lanczosResize} fed rows top to bottom, a strip at a time. */
+export interface LanczosDownscaler {
+  /**
+   * Add the next `rowCount` rows, RGBA, `width * rowCount * 4` values.
+   *
+   * @throws RangeError on a wrong strip length, a non-positive or non-integer `rowCount`, rows
+   * past the image's height, or a push after {@link LanczosDownscaler.finish}.
+   */
+  push(rows: ArrayLike<number>, rowCount: number): void;
+  /**
+   * The resized image, byte for byte what {@link lanczosResize} returns for all the rows pushed.
+   *
+   * @throws RangeError when called before every row has arrived, or a second time.
+   */
+  finish(): Uint8ClampedArray<ArrayBuffer>;
+}
+
+/**
+ * Start a strip-fed Lanczos resize of a `width × height` image to `outWidth × outHeight`.
+ *
+ * Memory: the horizontal pass's output (`outWidth` wide, every row), never the full-size input —
+ * except in two cases that buffer the input whole. One is the tall branch (over 100:1), which
+ * Pillow resizes vertically first. The other is a resize whose width does not change.
+ *
+ * @throws RangeError on a non-positive or non-integer size.
+ */
+export function createLanczosDownscaler(
+  width: number,
+  height: number,
+  outWidth: number,
+  outHeight: number,
+): LanczosDownscaler {
+  const caller = "createLanczosDownscaler";
+  assertSize("width", width, caller);
+  assertSize("height", height, caller);
+  assertSize("outWidth", outWidth, caller);
+  assertSize("outHeight", outHeight, caller);
+
+  const tall = isTallBranch(width, height, outHeight);
+  const needHorizontal = !tall && outWidth !== width;
+  // Every input row is stored: on a whole-image resize the vertical pass's window starts at row 0
+  // and ends at the last row (Pillow trims it only for a box, which this port never takes).
+  const storedWidth = needHorizontal ? outWidth : width;
+  const stored = new Uint8ClampedArray(storedWidth * height * 4);
+  const horizontal = needHorizontal ? precomputeCoefficients(width, outWidth) : null;
+
+  let nextRow = 0;
+  let finished = false;
+
+  return {
+    push(rows, rowCount) {
+      if (finished) throw new RangeError(`${caller}: push after finish`);
+      assertSize("rowCount", rowCount, caller);
+      if (nextRow + rowCount > height) {
+        throw new RangeError(
+          `${caller}: rows ${String(nextRow)}..${String(nextRow + rowCount - 1)} run past height ${String(height)}`,
+        );
+      }
+      if (rows.length !== width * rowCount * 4) {
+        throw new RangeError(
+          `${caller}: expected ${String(width * rowCount * 4)} values for ${String(rowCount)} rows of ${String(width)} RGBA, got ${String(rows.length)}`,
+        );
+      }
+      if (horizontal) {
+        horizontalPass(rows, width, outWidth, rowCount, 0, horizontal, stored, nextRow);
+      } else {
+        // Copied as the passes read it: RGB kept, alpha opaque.
+        const dst0 = nextRow * width * 4;
+        for (let i = 0; i < rows.length; i += 4) {
+          stored[dst0 + i] = rows[i];
+          stored[dst0 + i + 1] = rows[i + 1];
+          stored[dst0 + i + 2] = rows[i + 2];
+          stored[dst0 + i + 3] = 255;
+        }
+      }
+      nextRow += rowCount;
+    },
+
+    finish() {
+      if (finished) throw new RangeError(`${caller}: finish called twice`);
+      if (nextRow !== height) {
+        throw new RangeError(`${caller}: finish after ${String(nextRow)} of ${String(height)} rows`);
+      }
+      finished = true;
+      if (tall) return lanczosResize(stored, width, height, outWidth, outHeight);
+      if (outHeight === height) return stored;
+      return verticalPass(stored, storedWidth, outHeight, precomputeCoefficients(height, outHeight));
+    },
+  };
 }
