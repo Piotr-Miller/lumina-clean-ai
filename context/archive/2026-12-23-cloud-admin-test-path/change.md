@@ -1,10 +1,11 @@
 ---
 change_id: cloud-admin-test-path
 title: "Admins can test a Cloud AI path the public does not use"
-status: implemented
+status: archived
+outcome: completed
 created: 2026-12-23
-updated: 2026-12-24
-archived_at: null
+updated: 2026-12-25
+archived_at: 2026-12-25T21:21:41Z
 ---
 
 ## Notes
