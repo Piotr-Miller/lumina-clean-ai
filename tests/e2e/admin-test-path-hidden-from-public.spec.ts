@@ -1,7 +1,7 @@
 /**
  * admin-test-path-hidden-from-public.spec.ts
  *
- * change: context/changes/cloud-admin-test-path/plan.md, Phase 4
+ * change: context/archive/2026-12-23-cloud-admin-test-path/plan.md, Phase 4
  * risk: the risk Phase 4 of change `cloud-admin-test-path` names — with an
  *       admin test path set in /admin/cloud, a signed-in non-admin is shown, or
  *       can submit to, a Cloud AI path the public must not use. One flow: with

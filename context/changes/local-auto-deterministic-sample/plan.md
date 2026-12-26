@@ -337,31 +337,31 @@ E2E phase, driven by `/rune-e2e`. The risk it protects: in the built app, Local'
 
 #### Automated
 
-- [x] 1.1 The streaming and sampler tests pass — f65e714
-- [x] 1.2 The unit suite passes — f65e714
-- [x] 1.3 Type checking passes — f65e714
-- [x] 1.4 Linting has no errors — f65e714
+- [x] 1.1 The streaming and sampler tests pass — 95a8f49
+- [x] 1.2 The unit suite passes — 95a8f49
+- [x] 1.3 Type checking passes — 95a8f49
+- [x] 1.4 Linting has no errors — 95a8f49
 
 ### Phase 2: The worker and its client
 
 #### Automated
 
-- [x] 2.1 The client tests pass — 62e7aad
-- [x] 2.2 The unit suite passes — 62e7aad
-- [x] 2.3 Type checking passes — 62e7aad
-- [x] 2.4 Linting has no errors — 62e7aad
+- [x] 2.1 The client tests pass — 8e4e898
+- [x] 2.2 The unit suite passes — 8e4e898
+- [x] 2.3 Type checking passes — 8e4e898
+- [x] 2.4 Linting has no errors — 8e4e898
 
 ### Phase 3: One Auto analysis in the workspace
 
 #### Automated
 
-- [x] 3.1 The helper tests pass — 537b61e
-- [x] 3.2 The unit suite passes — 537b61e
-- [x] 3.3 Type checking passes — 537b61e
-- [x] 3.4 Linting has no errors — 537b61e
-- [x] 3.5 No stale claim is left — 537b61e
-- [x] 3.6 The build emits the worker — 537b61e
-- [x] 3.7 The existing MAXIM and north-star browser specs still pass — 537b61e
+- [x] 3.1 The helper tests pass — 4354392
+- [x] 3.2 The unit suite passes — 4354392
+- [x] 3.3 Type checking passes — 4354392
+- [x] 3.4 Linting has no errors — 4354392
+- [x] 3.5 No stale claim is left — 4354392
+- [x] 3.6 The build emits the worker — 4354392
+- [x] 3.7 The existing MAXIM and north-star browser specs still pass — 4354392
 
 #### Manual
 
@@ -372,5 +372,5 @@ E2E phase, driven by `/rune-e2e`. The risk it protects: in the built app, Local'
 
 #### Automated
 
-- [x] 4.1 The spec passes — 90e36d7
-- [x] 4.2 The staged deliberate break turns it red — 90e36d7
+- [x] 4.1 The spec passes — be2bdfa
+- [x] 4.2 The staged deliberate break turns it red — be2bdfa

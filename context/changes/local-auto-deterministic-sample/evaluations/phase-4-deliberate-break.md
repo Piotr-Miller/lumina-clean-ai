@@ -2,7 +2,7 @@
 
 The record Phase 4's row 4.2 asks `/rune-e2e` to keep (plan, Phase 4, Automated Verification).
 Run 2026-12-26 on Fedora, local stack up, Playwright 1.62.1's Chromium 151.0.7922.34 (headless),
-from the tree that became commit `90e36d7` (HEAD `537b61e` plus the four staged Phase 4 files). The
+from the tree that became commit `be2bdfa` on master (branch commit `90e36d7`; HEAD then `537b61e`, now `4354392`, plus the four staged Phase 4 files). The
 raw logs lived in the session's scratch directory and were not kept; the numbers below are copied
 from them.
 
@@ -15,7 +15,7 @@ The `setup` project's sign-in counts as the second passed test.
 | Break       | 13:46        | Phase 4 files staged; in `src/components/hooks/useAutoSample.ts` the line `createWorker: createAutoSampleWorker,` replaced by `createWorker: () => null,` (`sed -i`), so Auto takes the canvas fallback | 1 failed, 1 passed (38.7 s) |
 | Restore     | 13:46        | `git checkout -- src/components/hooks/useAutoSample.ts`; `git diff --quiet` on it exit 0                                                                                                                | —                           |
 | Green again | 13:46        | as 4.1                                                                                                                                                                                                  | 2 passed (32.4 s)           |
-| Full suite  | 13:51        | commit `90e36d7`, `npm run test:e2e`                                                                                                                                                                    | 14 passed (1.5 min)         |
+| Full suite  | 13:51        | commit `be2bdfa` (branch `90e36d7`), `npm run test:e2e`                                                                                                                                                 | 14 passed (1.5 min)         |
 
 The red run failed on the slider assertion, for the reason the risk names:
 

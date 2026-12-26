@@ -397,8 +397,8 @@ migration can be applied before the merge, and a code revert needs no migration.
 
 The steps (dry run and `db push` before the merge, the merge and its `deploy`, then one MAXIM job
 on a licensed photo as the owner with the test path set to `maxim`, a non-admin check, and
-clearing the setting) are the change's `plan.md` Phase 5. Their dated record will be
-`context/changes/cloud-admin-test-path/evaluations/rollout.md`.
+clearing the setting) are the change's `plan.md` Phase 5. Their dated record is
+`context/archive/2026-12-23-cloud-admin-test-path/evaluations/rollout.md`.
 
 > ⚠️ **Test jobs count toward every global cap and budget**, so a test run can use up the public's
 > daily cap (owner decision 2026-12-23). `/privacy` does not cover the test path: use only the
