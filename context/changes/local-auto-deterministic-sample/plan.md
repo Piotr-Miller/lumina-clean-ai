@@ -178,7 +178,7 @@ A thin worker that decodes and samples a `File` off the main thread, and a clien
 **Contract**:
 
 - `analyzePhoto(file, deps): { result: Promise<{ stats: LumaStats; source: "exact" | "canvas" }>; cancel(): void }`.
-- On unsupported, a worker error, a failure reply or the timeout, it resolves with `deps.fallback()` and calls `deps.report(reason, { width, height })`. The reasons are `"unsupported"`, `"error"` and `"timeout"`.
+- On unsupported, a worker error, a failure reply or the timeout, it resolves with `deps.fallback()`, then calls `deps.report(reason, error, outcome)`: `error` is the worker's error class name or `null`, and `outcome` is `"canvas"`, or `"none"` when the fallback threw. The reasons are `"unsupported"`, `"error"` and `"timeout"`. The photo's integer size comes from the caller (`useAutoSample` passes the decode's size to `describeAutoSampleFallback`), not from `analyzePhoto` (owner decision 2026-12-26, ai-review P2 on #427).
 - If the fallback also throws, the promise rejects.
 - `cancel()` terminates the in-flight worker and settles nothing further.
 - The production default for `deps` constructs `new Worker(new URL("./auto-sample.worker.ts", import.meta.url), { type: "module" })` lazily.
@@ -337,31 +337,31 @@ E2E phase, driven by `/rune-e2e`. The risk it protects: in the built app, Local'
 
 #### Automated
 
-- [x] 1.1 The streaming and sampler tests pass — f65e714
-- [x] 1.2 The unit suite passes — f65e714
-- [x] 1.3 Type checking passes — f65e714
-- [x] 1.4 Linting has no errors — f65e714
+- [x] 1.1 The streaming and sampler tests pass — 95a8f49
+- [x] 1.2 The unit suite passes — 95a8f49
+- [x] 1.3 Type checking passes — 95a8f49
+- [x] 1.4 Linting has no errors — 95a8f49
 
 ### Phase 2: The worker and its client
 
 #### Automated
 
-- [x] 2.1 The client tests pass — 62e7aad
-- [x] 2.2 The unit suite passes — 62e7aad
-- [x] 2.3 Type checking passes — 62e7aad
-- [x] 2.4 Linting has no errors — 62e7aad
+- [x] 2.1 The client tests pass — 8e4e898
+- [x] 2.2 The unit suite passes — 8e4e898
+- [x] 2.3 Type checking passes — 8e4e898
+- [x] 2.4 Linting has no errors — 8e4e898
 
 ### Phase 3: One Auto analysis in the workspace
 
 #### Automated
 
-- [x] 3.1 The helper tests pass — 537b61e
-- [x] 3.2 The unit suite passes — 537b61e
-- [x] 3.3 Type checking passes — 537b61e
-- [x] 3.4 Linting has no errors — 537b61e
-- [x] 3.5 No stale claim is left — 537b61e
-- [x] 3.6 The build emits the worker — 537b61e
-- [x] 3.7 The existing MAXIM and north-star browser specs still pass — 537b61e
+- [x] 3.1 The helper tests pass — 4354392
+- [x] 3.2 The unit suite passes — 4354392
+- [x] 3.3 Type checking passes — 4354392
+- [x] 3.4 Linting has no errors — 4354392
+- [x] 3.5 No stale claim is left — 4354392
+- [x] 3.6 The build emits the worker — 4354392
+- [x] 3.7 The existing MAXIM and north-star browser specs still pass — 4354392
 
 #### Manual
 
@@ -372,5 +372,5 @@ E2E phase, driven by `/rune-e2e`. The risk it protects: in the built app, Local'
 
 #### Automated
 
-- [x] 4.1 The spec passes — 90e36d7
-- [x] 4.2 The staged deliberate break turns it red — 90e36d7
+- [x] 4.1 The spec passes — be2bdfa
+- [x] 4.2 The staged deliberate break turns it red — be2bdfa
