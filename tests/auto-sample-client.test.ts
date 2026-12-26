@@ -1,8 +1,10 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   analyzePhoto,
+  AUTO_SAMPLE_FALLBACK_CONSEQUENCE,
   AUTO_SAMPLE_TIMEOUT_MS,
   createAutoSampleWorker,
+  describeAutoSampleFallback,
   type AnalyzeDeps,
   type AutoSampleWorker,
 } from "@/lib/engines/auto-sample.client";
@@ -269,5 +271,30 @@ describe("createAutoSampleWorker", () => {
     const [url, options] = StubWorker.mock.calls[0] as [URL, WorkerOptions];
     expect(url.pathname).toMatch(/\/auto-sample\.worker\.ts$/);
     expect(options).toEqual({ type: "module" });
+  });
+});
+
+describe("describeAutoSampleFallback", () => {
+  it("names the reason, the error's class name, the integer size and the consequence", () => {
+    expect(describeAutoSampleFallback("error", "EncodingError", 4032, 3024)).toEqual({
+      message: "auto sample fell back to the canvas estimate: error",
+      extra: {
+        reason: "error",
+        error: "EncodingError",
+        width: 4032,
+        height: 3024,
+        consequence: AUTO_SAMPLE_FALLBACK_CONSEQUENCE,
+      },
+    });
+    expect(AUTO_SAMPLE_FALLBACK_CONSEQUENCE).toBe("Auto used the canvas estimate, which can differ by browser");
+  });
+
+  it("rounds the size and keeps a missing error as null", () => {
+    expect(describeAutoSampleFallback("timeout", null, 4031.6, 0.4).extra).toMatchObject({
+      reason: "timeout",
+      error: null,
+      width: 4032,
+      height: 0,
+    });
   });
 });

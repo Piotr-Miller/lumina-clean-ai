@@ -2,8 +2,7 @@
  * Pure helpers for the parameter panel (S-12) — DOM-free so they're unit-tested
  * under vitest's `node` environment. Keep all panel value math here.
  */
-import type { CloudPathMode } from "@/lib/cloud-path-mode";
-import type { BreadParams, EngineId, LocalParams, LumaStats, MaximParams } from "@/lib/engines/types";
+import type { BreadParams, EngineId, LocalParams, MaximParams } from "@/lib/engines/types";
 
 /** Slider range descriptor (a slice of `PARAM_RANGES`). */
 export interface ParamRange {
@@ -52,28 +51,45 @@ export function isBreadParams(params: PanelParams): params is BreadParams {
   return "strength" in params;
 }
 
-/**
- * Whether MAXIM's exact Auto sample runs: the full-size read through the Pillow-exact Lanczos
- * port, about a second on a desktop and longer on a phone. Only on the MAXIM path with the Cloud
- * engine selected (change `maxim-cloud-path`, Phase 4 review F1), so Local and signed-out
- * visitors never pay for it and Local's first Auto render is never held back.
- */
-export function needsMaximSample(mode: CloudPathMode, engine: EngineId): boolean {
-  return mode === "maxim" && engine === "cloud";
-}
-
-/** MAXIM's exact Auto sample for one photo; `stats: null` records a sample that failed. */
-export interface MaximSample {
-  url: string;
-  stats: LumaStats | null;
-}
+/** Where the photo's Auto sample stands (`useAutoSample`): no photo, running, or landed. */
+export type AutoSampleStatus = "idle" | "analyzing" | "ready";
 
 /**
- * The stats MAXIM's Auto gamma is computed from: the exact sample when it ran and succeeded for
- * this photo, otherwise the canvas sample (`sampleImageLuma`), whose Auto gamma may sit one p50
- * level from it (plan.md Phase 4, owner decision 2026-12-22). Never another photo's sample, and
- * never a stale value after a failure (Phase 4 review F2).
+ * Whether Enhance (Local) or Process with Cloud AI (Bread, MAXIM) waits for the Auto sample
+ * (plan.md Definitions, "Enhance waits for Auto"): only while Auto is on and the current photo's
+ * sample has not landed. With Auto off nothing waits, and Sunburst takes no parameters, so it
+ * never waits either.
  */
-export function maximAutoStats(sample: MaximSample | null, sourceUrl: string, canvas: LumaStats): LumaStats {
-  return sample?.url === sourceUrl && sample.stats ? sample.stats : canvas;
+export function waitsForAutoSample({
+  autoOn,
+  status,
+  engine,
+  isSunburst,
+}: {
+  autoOn: boolean;
+  status: AutoSampleStatus;
+  engine: EngineId;
+  isSunburst: boolean;
+}): boolean {
+  if (!autoOn || status !== "analyzing") return false;
+  return !(engine === "cloud" && isSunburst);
+}
+
+/**
+ * Auto's recommendation, keeping each value the user already set by hand. Auto lands after the
+ * photo's sample, so a slider moved while it ran must not jump back (the rule MAXIM's late exact
+ * sample followed, change `maxim-cloud-path`). Keys of another engine are ignored.
+ */
+export function withAutoKeepingOverrides<P extends object>(
+  recommended: P,
+  current: P,
+  overridden: ReadonlySet<string>,
+): P {
+  const next = { ...recommended };
+  for (const key of overridden) {
+    if (key in current) {
+      (next as Record<string, unknown>)[key] = (current as Record<string, unknown>)[key];
+    }
+  }
+  return next;
 }

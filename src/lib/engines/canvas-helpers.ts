@@ -36,6 +36,20 @@ export function canvasToBlob(canvas: HTMLCanvasElement, mimeType: string, qualit
   });
 }
 
+/** Decode an object URL into a loaded image (rejects on bad data). The caller owns the URL. */
+export function decodeImageUrl(url: string): Promise<HTMLImageElement> {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    img.onload = () => {
+      resolve(img);
+    };
+    img.onerror = () => {
+      reject(new Error("Image failed to decode."));
+    };
+    img.src = url;
+  });
+}
+
 /** Decode a File's bytes into a loaded image via a transient object URL. */
 function decodeFile(file: File): Promise<HTMLImageElement> {
   return new Promise((resolve, reject) => {

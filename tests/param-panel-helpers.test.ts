@@ -9,11 +9,12 @@ import {
   clampParamValue,
   formatParamValue,
   isBreadParams,
-  maximAutoStats,
-  needsMaximSample,
+  waitsForAutoSample,
+  withAutoKeepingOverrides,
   withOverride,
+  type AutoSampleStatus,
 } from "@/components/enhance/param-panel-helpers";
-import type { LumaStats } from "@/lib/engines/types";
+import type { BreadParams, EngineId } from "@/lib/engines/types";
 
 describe("clampParamValue", () => {
   const range = { min: 1.0, max: 1.8 };
@@ -95,57 +96,69 @@ describe("the MAXIM panel range", () => {
   });
 });
 
-// Phase 4 review F1: the full-size MAXIM sample costs about a second, so only a visitor on the
-// MAXIM path with the Cloud engine selected pays for it.
-describe("needsMaximSample", () => {
-  it("is true only on the MAXIM mode with the Cloud engine", () => {
-    expect(needsMaximSample("maxim", "cloud")).toBe(true);
+// plan.md Definitions, "Enhance waits for Auto" (change `local-auto-deterministic-sample`).
+describe("waitsForAutoSample", () => {
+  const base = {
+    autoOn: true,
+    status: "analyzing" as AutoSampleStatus,
+    engine: "local" as EngineId,
+    isSunburst: false,
+  };
+
+  it("waits while Auto is on and the sample has not landed: Local, Bread and MAXIM", () => {
+    expect(waitsForAutoSample(base)).toBe(true);
+    expect(waitsForAutoSample({ ...base, engine: "cloud" })).toBe(true);
   });
 
-  it("is false for Local, on every mode", () => {
-    for (const mode of ["maxim", "bread", "generative", "unavailable"] as const) {
-      expect(needsMaximSample(mode, "local")).toBe(false);
+  it("never waits with Auto off, even mid-analysis", () => {
+    expect(waitsForAutoSample({ ...base, autoOn: false })).toBe(false);
+    expect(waitsForAutoSample({ ...base, autoOn: false, engine: "cloud" })).toBe(false);
+  });
+
+  it("stops waiting once the sample landed, and has nothing to wait for without a photo", () => {
+    for (const status of ["ready", "idle"] as const) {
+      expect(waitsForAutoSample({ ...base, status })).toBe(false);
+      expect(waitsForAutoSample({ ...base, status, engine: "cloud" })).toBe(false);
     }
   });
 
-  it("is false for Cloud on every other mode", () => {
-    for (const mode of ["bread", "generative", "unavailable"] as const) {
-      expect(needsMaximSample(mode, "cloud")).toBe(false);
-    }
+  it("never holds Sunburst, which takes no parameters", () => {
+    expect(waitsForAutoSample({ ...base, engine: "cloud", isSunburst: true })).toBe(false);
+  });
+
+  it("still holds Local's Enhance when the active Cloud path is Sunburst", () => {
+    expect(waitsForAutoSample({ ...base, engine: "local", isSunburst: true })).toBe(true);
   });
 });
 
-// Phase 4 review F2: MAXIM's Auto never shows a gamma computed for another photo, and a failed
-// exact sample falls back to the canvas sample instead of keeping a stale value.
-describe("maximAutoStats", () => {
-  const lumaAt = (p50: number): LumaStats => ({
-    mean: p50,
-    p05: 0,
-    p25: p50,
-    p50,
-    p75: p50,
-    p95: 0.5,
-    p99: 0.6,
-    shadowRatio: 0.5,
-    highlightRatio: 0,
-    clipRatio: 0,
-  });
-  const canvas = lumaAt(0.1);
-  const exact = lumaAt(0.12);
-
-  it("uses the exact sample when it ran and succeeded for this photo", () => {
-    expect(maximAutoStats({ url: "blob:a", stats: exact }, "blob:a", canvas)).toBe(exact);
+describe("withAutoKeepingOverrides", () => {
+  it("takes Auto's values when nothing was set by hand", () => {
+    const rec = { gamma: 1.4, blur: 0.8 };
+    expect(withAutoKeepingOverrides(rec, { gamma: 1.0, blur: 0.5 }, new Set())).toEqual(rec);
   });
 
-  it("falls back to the canvas sample before the exact one has run", () => {
-    expect(maximAutoStats(null, "blob:a", canvas)).toBe(canvas);
+  it("keeps a value set by hand while the sample ran, and takes Auto's for the rest", () => {
+    expect(withAutoKeepingOverrides({ gamma: 1.4, blur: 0.8 }, { gamma: 1.2, blur: 0.5 }, new Set(["gamma"]))).toEqual({
+      gamma: 1.2,
+      blur: 0.8,
+    });
   });
 
-  it("falls back to the canvas sample when the exact sample failed", () => {
-    expect(maximAutoStats({ url: "blob:a", stats: null }, "blob:a", canvas)).toBe(canvas);
+  it("keeps Bread's provisional flag from Auto and ignores another engine's keys", () => {
+    const rec: BreadParams = { gamma: 1.3, strength: 0.1, provisional: true };
+    expect(withAutoKeepingOverrides(rec, { gamma: 1.0, strength: 0.15 }, new Set(["strength", "blur"]))).toStrictEqual({
+      gamma: 1.3,
+      strength: 0.15,
+      provisional: true,
+    });
   });
 
-  it("never uses another photo's exact sample", () => {
-    expect(maximAutoStats({ url: "blob:old", stats: exact }, "blob:new", canvas)).toBe(canvas);
+  it("returns a new object and leaves its inputs alone", () => {
+    const rec = { gamma: 1.4 };
+    const current = { gamma: 1.1 };
+    const next = withAutoKeepingOverrides(rec, current, new Set(["gamma"]));
+    expect(next).not.toBe(rec);
+    expect(rec).toEqual({ gamma: 1.4 });
+    expect(current).toEqual({ gamma: 1.1 });
   });
 });
