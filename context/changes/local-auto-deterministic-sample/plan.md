@@ -178,7 +178,7 @@ A thin worker that decodes and samples a `File` off the main thread, and a clien
 **Contract**:
 
 - `analyzePhoto(file, deps): { result: Promise<{ stats: LumaStats; source: "exact" | "canvas" }>; cancel(): void }`.
-- On unsupported, a worker error, a failure reply or the timeout, it resolves with `deps.fallback()` and calls `deps.report(reason, { width, height })`. The reasons are `"unsupported"`, `"error"` and `"timeout"`.
+- On unsupported, a worker error, a failure reply or the timeout, it resolves with `deps.fallback()`, then calls `deps.report(reason, error, outcome)`: `error` is the worker's error class name or `null`, and `outcome` is `"canvas"`, or `"none"` when the fallback threw. The reasons are `"unsupported"`, `"error"` and `"timeout"`. The photo's integer size comes from the caller (`useAutoSample` passes the decode's size to `describeAutoSampleFallback`), not from `analyzePhoto` (owner decision 2026-12-26, ai-review P2 on #427).
 - If the fallback also throws, the promise rejects.
 - `cancel()` terminates the in-flight worker and settles nothing further.
 - The production default for `deps` constructs `new Worker(new URL("./auto-sample.worker.ts", import.meta.url), { type: "module" })` lazily.
