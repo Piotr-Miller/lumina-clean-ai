@@ -1,7 +1,8 @@
 /**
  * One Auto analysis of a photo (change `local-auto-deterministic-sample`): the exact sample in a
  * Web Worker, matched to its request, cancellable, timed out after 20 s. If the worker cannot give
- * it, the result is today's canvas sample, and the failure is reported, never swallowed.
+ * it, the result is today's canvas sample, and the failure is reported, with what it cost, never
+ * swallowed.
  *
  * Every browser dependency is injected (`AnalyzeDeps`), so the lifecycle is unit-tested in Node
  * with a fake worker and fake timers (`tests/auto-sample-client.test.ts`). The only browser code
@@ -18,33 +19,51 @@ export type AutoSampleSource = "exact" | "canvas";
 /** Why an analysis fell back to the canvas sample. */
 export type AutoSampleFailure = "unsupported" | "error" | "timeout";
 
+/** What the canvas fallback gave: its estimate, or nothing because it threw too. */
+export type AutoSampleFallbackOutcome = "canvas" | "none";
+
 /** What a fallback costs the user, in the report's own words. */
 export const AUTO_SAMPLE_FALLBACK_CONSEQUENCE = "Auto used the canvas estimate, which can differ by browser";
 
-/** The Sentry warning for a fallback: the reason, the error's class name and the integer size. */
+/** What a fallback that threw too costs the user. */
+export const AUTO_SAMPLE_NO_AUTO_CONSEQUENCE = "No Auto for this photo; the sliders keep their values";
+
+/** The Sentry warning for a fallback: the reason, the error's class name, the outcome and the integer size. */
 export interface AutoSampleFallbackReport {
   message: string;
-  extra: { reason: AutoSampleFailure; error: string | null; width: number; height: number; consequence: string };
+  extra: {
+    reason: AutoSampleFailure;
+    error: string | null;
+    outcome: AutoSampleFallbackOutcome;
+    width: number;
+    height: number;
+    consequence: string;
+  };
 }
 
 /**
- * Describe a fallback for Sentry. Scrub-safe: no file name, no message text, only the reason,
- * the error's class name and the photo's size, rounded to integers.
+ * Describe a fallback for Sentry, as it turned out. Scrub-safe: no file name, no message text,
+ * only the reason, the error's class name, the outcome and the photo's size, rounded to integers.
  */
 export function describeAutoSampleFallback(
   reason: AutoSampleFailure,
   error: string | null,
+  outcome: AutoSampleFallbackOutcome,
   width: number,
   height: number,
 ): AutoSampleFallbackReport {
+  const canvas = outcome === "canvas";
   return {
-    message: `auto sample fell back to the canvas estimate: ${reason}`,
+    message: canvas
+      ? `auto sample fell back to the canvas estimate: ${reason}`
+      : `auto sample failed, and so did the canvas estimate: ${reason}`,
     extra: {
       reason,
       error,
+      outcome,
       width: Math.round(width),
       height: Math.round(height),
-      consequence: AUTO_SAMPLE_FALLBACK_CONSEQUENCE,
+      consequence: canvas ? AUTO_SAMPLE_FALLBACK_CONSEQUENCE : AUTO_SAMPLE_NO_AUTO_CONSEQUENCE,
     },
   };
 }
@@ -67,10 +86,11 @@ export interface AnalyzeDeps {
   /** The canvas sample, used when the worker cannot answer. May throw. */
   fallback: () => LumaStats;
   /**
-   * Called once, before the fallback runs. `error` is the worker's error class name when it
-   * sent one, otherwise `null`.
+   * Called once, after the fallback ran and the result settled: `outcome` is `"canvas"` when the
+   * fallback gave stats and `"none"` when it threw. `error` is the worker's error class name when
+   * it sent one, otherwise `null`.
    */
-  report: (reason: AutoSampleFailure, error: string | null) => void;
+  report: (reason: AutoSampleFailure, error: string | null, outcome: AutoSampleFallbackOutcome) => void;
   setTimer?: (callback: () => void, ms: number) => unknown;
   clearTimer?: (handle: unknown) => void;
   timeoutMs?: number;
@@ -83,7 +103,7 @@ export interface AutoSampleResult {
 
 export interface AutoAnalysis {
   /**
-   * The exact sample, or the canvas fallback after a report. Rejects only if the fallback throws.
+   * The exact sample, or the canvas fallback, then a report. Rejects only if the fallback throws.
    * Never settles after {@link AutoAnalysis.cancel}.
    */
   result: Promise<AutoSampleResult>;
@@ -150,15 +170,21 @@ export function analyzePhoto(file: Blob, deps: AnalyzeDeps): AutoAnalysis {
     worker = null;
   };
 
+  // Settle first, report second: the report says what the user actually got, and a report that
+  // throws cannot leave the result pending.
   const fallBack = (reason: AutoSampleFailure, error: string | null) => {
     if (done) return;
     stop();
-    deps.report(reason, error);
+    let stats: LumaStats;
     try {
-      resolve({ stats: deps.fallback(), source: "canvas" });
+      stats = deps.fallback();
     } catch (fallbackError) {
       reject(fallbackError);
+      deps.report(reason, error, "none");
+      return;
     }
+    resolve({ stats, source: "canvas" });
+    deps.report(reason, error, "canvas");
   };
 
   try {

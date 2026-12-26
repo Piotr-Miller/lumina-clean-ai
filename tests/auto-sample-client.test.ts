@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   analyzePhoto,
   AUTO_SAMPLE_FALLBACK_CONSEQUENCE,
+  AUTO_SAMPLE_NO_AUTO_CONSEQUENCE,
   AUTO_SAMPLE_TIMEOUT_MS,
   createAutoSampleWorker,
   describeAutoSampleFallback,
@@ -55,8 +56,8 @@ function setup(overrides: Partial<AnalyzeDeps> = {}) {
   const timers: { callback: () => void; ms: number; handle: number }[] = [];
   const cleared: unknown[] = [];
   const calls: string[] = [];
-  const report = vi.fn((reason: string, error: string | null) => {
-    calls.push(`report:${reason}:${String(error)}`);
+  const report = vi.fn((reason: string, error: string | null, outcome: string) => {
+    calls.push(`report:${reason}:${String(error)}:${outcome}`);
   });
   const fallback = vi.fn(() => {
     calls.push("fallback");
@@ -128,7 +129,7 @@ describe("analyzePhoto — the worker answers", () => {
   });
 });
 
-describe("analyzePhoto — falls back to the canvas sample and reports once", () => {
+describe("analyzePhoto — falls back to the canvas sample, then reports once", () => {
   it("on a failure reply, naming the worker's error", async () => {
     const { worker, calls, report, deps } = setup();
     const analysis = analyzePhoto(FILE, deps);
@@ -137,7 +138,7 @@ describe("analyzePhoto — falls back to the canvas sample and reports once", ()
     } as MessageEvent<AutoSampleReply>);
     await expect(analysis.result).resolves.toEqual({ stats: CANVAS, source: "canvas" });
     expect(report).toHaveBeenCalledTimes(1);
-    expect(calls).toEqual(["report:error:EncodingError", "fallback"]);
+    expect(calls).toEqual(["fallback", "report:error:EncodingError:canvas"]);
     expect(worker.terminated).toBe(1);
   });
 
@@ -149,7 +150,7 @@ describe("analyzePhoto — falls back to the canvas sample and reports once", ()
     worker.onerror?.(event);
     await expect(analysis.result).resolves.toEqual({ stats: CANVAS, source: "canvas" });
     expect(event.defaultPrevented).toBe(true);
-    expect(calls).toEqual(["report:error:null", "fallback"]);
+    expect(calls).toEqual(["fallback", "report:error:null:canvas"]);
   });
 
   it("on a message the page cannot deserialize", async () => {
@@ -157,14 +158,14 @@ describe("analyzePhoto — falls back to the canvas sample and reports once", ()
     const analysis = analyzePhoto(FILE, deps);
     worker.onmessageerror?.(new Event("messageerror") as MessageEvent);
     await expect(analysis.result).resolves.toEqual({ stats: CANVAS, source: "canvas" });
-    expect(calls).toEqual(["report:error:null", "fallback"]);
+    expect(calls).toEqual(["fallback", "report:error:null:canvas"]);
   });
 
   it("when this browser cannot run the worker, without starting a timer", async () => {
     const { timers, calls, deps } = setup({ createWorker: () => null });
     const analysis = analyzePhoto(FILE, deps);
     await expect(analysis.result).resolves.toEqual({ stats: CANVAS, source: "canvas" });
-    expect(calls).toEqual(["report:unsupported:null", "fallback"]);
+    expect(calls).toEqual(["fallback", "report:unsupported:null:canvas"]);
     expect(timers).toHaveLength(0);
   });
 
@@ -175,7 +176,7 @@ describe("analyzePhoto — falls back to the canvas sample and reports once", ()
       },
     });
     await expect(analyzePhoto(FILE, deps).result).resolves.toEqual({ stats: CANVAS, source: "canvas" });
-    expect(calls).toEqual(["report:error:SecurityError", "fallback"]);
+    expect(calls).toEqual(["fallback", "report:error:SecurityError:canvas"]);
   });
 
   it("when the request cannot be posted, naming the error", async () => {
@@ -184,7 +185,7 @@ describe("analyzePhoto — falls back to the canvas sample and reports once", ()
       throw new DOMException("cannot clone", "DataCloneError");
     };
     await expect(analyzePhoto(FILE, deps).result).resolves.toEqual({ stats: CANVAS, source: "canvas" });
-    expect(calls).toEqual(["report:error:DataCloneError", "fallback"]);
+    expect(calls).toEqual(["fallback", "report:error:DataCloneError:canvas"]);
     expect(worker.terminated).toBe(1);
   });
 
@@ -195,7 +196,7 @@ describe("analyzePhoto — falls back to the canvas sample and reports once", ()
     const onmessage = worker.onmessage;
     timers[0].callback();
     await expect(analysis.result).resolves.toEqual({ stats: CANVAS, source: "canvas" });
-    expect(calls).toEqual(["report:timeout:null", "fallback"]);
+    expect(calls).toEqual(["fallback", "report:timeout:null:canvas"]);
     expect(worker.terminated).toBe(1);
     // The handler is detached on terminate; a reference kept from before changes nothing either.
     expect(worker.onmessage).toBeNull();
@@ -210,7 +211,7 @@ describe("analyzePhoto — falls back to the canvas sample and reports once", ()
     expect(timers[0].ms).toBe(1234);
   });
 
-  it("rejects when the fallback itself throws, after reporting", async () => {
+  it("rejects when the fallback itself throws, and reports that no Auto came of it", async () => {
     const boom = new Error("no canvas");
     const { worker, report, deps } = setup({
       fallback: () => {
@@ -221,6 +222,22 @@ describe("analyzePhoto — falls back to the canvas sample and reports once", ()
     worker.onmessage?.({ data: { id: worker.requestId, ok: false, error: "Error" } } as MessageEvent<AutoSampleReply>);
     await expect(analysis.result).rejects.toBe(boom);
     expect(report).toHaveBeenCalledTimes(1);
+    expect(report).toHaveBeenCalledWith("error", "Error", "none");
+  });
+
+  it("still settles when the report itself throws", async () => {
+    const { worker, deps } = setup({
+      report: () => {
+        throw new Error("sentry down");
+      },
+    });
+    const analysis = analyzePhoto(FILE, deps);
+    expect(() => {
+      worker.onmessage?.({
+        data: { id: worker.requestId, ok: false, error: "EncodingError" },
+      } as MessageEvent<AutoSampleReply>);
+    }).toThrow("sentry down");
+    await expect(analysis.result).resolves.toEqual({ stats: CANVAS, source: "canvas" });
   });
 });
 
@@ -275,12 +292,13 @@ describe("createAutoSampleWorker", () => {
 });
 
 describe("describeAutoSampleFallback", () => {
-  it("names the reason, the error's class name, the integer size and the consequence", () => {
-    expect(describeAutoSampleFallback("error", "EncodingError", 4032, 3024)).toEqual({
+  it("names the reason, the error's class name, the outcome, the integer size and the consequence", () => {
+    expect(describeAutoSampleFallback("error", "EncodingError", "canvas", 4032, 3024)).toStrictEqual({
       message: "auto sample fell back to the canvas estimate: error",
       extra: {
         reason: "error",
         error: "EncodingError",
+        outcome: "canvas",
         width: 4032,
         height: 3024,
         consequence: AUTO_SAMPLE_FALLBACK_CONSEQUENCE,
@@ -289,8 +307,23 @@ describe("describeAutoSampleFallback", () => {
     expect(AUTO_SAMPLE_FALLBACK_CONSEQUENCE).toBe("Auto used the canvas estimate, which can differ by browser");
   });
 
+  it("says no Auto came of it when the canvas estimate failed too", () => {
+    expect(describeAutoSampleFallback("unsupported", null, "none", 4032, 3024)).toStrictEqual({
+      message: "auto sample failed, and so did the canvas estimate: unsupported",
+      extra: {
+        reason: "unsupported",
+        error: null,
+        outcome: "none",
+        width: 4032,
+        height: 3024,
+        consequence: AUTO_SAMPLE_NO_AUTO_CONSEQUENCE,
+      },
+    });
+    expect(AUTO_SAMPLE_NO_AUTO_CONSEQUENCE).toBe("No Auto for this photo; the sliders keep their values");
+  });
+
   it("rounds the size and keeps a missing error as null", () => {
-    expect(describeAutoSampleFallback("timeout", null, 4031.6, 0.4).extra).toMatchObject({
+    expect(describeAutoSampleFallback("timeout", null, "canvas", 4031.6, 0.4).extra).toMatchObject({
       reason: "timeout",
       error: null,
       width: 4032,

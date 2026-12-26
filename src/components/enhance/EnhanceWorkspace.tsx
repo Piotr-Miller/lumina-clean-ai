@@ -419,18 +419,19 @@ export default function EnhanceWorkspace({
   }
 
   /**
-   * Recompute every engine's params from the current photo's sample and clear overrides. Before
-   * the sample lands there is nothing to recompute: the landing applies Auto if it is on by then.
+   * Turning Auto on: clear every override, then recompute every engine's params from the current
+   * photo's sample. Before the sample lands there is nothing to recompute, but the overrides are
+   * cleared all the same, so the landing applies Auto to every slider (review F3).
    */
   function applyAuto() {
+    setLocalOverridden(new Set());
+    setBreadOverridden(new Set());
+    setMaximOverridden(new Set());
     const stats = autoSample.stats;
     if (!stats) return;
     setLocalParams(recommendParams(stats, "local"));
     setBreadParams(recommendParams(stats, "cloud"));
     setMaximParams({ gamma: recommendMaximGamma(stats) });
-    setLocalOverridden(new Set());
-    setBreadOverridden(new Set());
-    setMaximOverridden(new Set());
   }
 
   /** Flip Auto; re-enabling it restores the recommendation for the current image. */
@@ -701,14 +702,30 @@ export default function EnhanceWorkspace({
                         )}
                       </Button>
                     )}
+                    {/* Waits for the Auto sample like Process with Cloud AI (review F3): submitCloud
+                        returns early while waiting, so an enabled button would do nothing. */}
                     <Button
                       type="button"
                       variant={cloudIsRgbaError ? "lcsecondary" : "beam"}
-                      disabled={converting}
+                      disabled={converting || waitingForAuto}
                       onClick={submitCloud}
                     >
-                      <RotateCcw className="size-4" />
-                      {STRINGS.workspace.tryAgain}
+                      {waitingForAuto ? (
+                        <span className="flex items-center gap-2">
+                          <span
+                            className={cn(
+                              "size-4 animate-spin rounded-full border-2",
+                              cloudIsRgbaError ? SPINNER_ON_DARK : SPINNER_ON_BEAM,
+                            )}
+                          />
+                          {STRINGS.workspace.analyzing}
+                        </span>
+                      ) : (
+                        <>
+                          <RotateCcw className="size-4" />
+                          {STRINGS.workspace.tryAgain}
+                        </>
+                      )}
                     </Button>
                     <Button type="button" variant="lcquiet" onClick={handleReset} disabled={converting}>
                       {STRINGS.workspace.startOver}
