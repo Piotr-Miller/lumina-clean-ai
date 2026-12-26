@@ -66,8 +66,14 @@ export function useAutoSample(
         const analysis = analyzePhoto(file, {
           createWorker: createAutoSampleWorker,
           fallback: () => sampleImageLuma(img),
-          report: (reason, error) => {
-            const { message, extra } = describeAutoSampleFallback(reason, error, img.naturalWidth, img.naturalHeight);
+          report: (reason, error, outcome) => {
+            const { message, extra } = describeAutoSampleFallback(
+              reason,
+              error,
+              outcome,
+              img.naturalWidth,
+              img.naturalHeight,
+            );
             // eslint-disable-next-line no-console
             console.warn(`useAutoSample: ${extra.consequence} (${reason}).`);
             Sentry.captureMessage(message, { level: "warning", extra });
