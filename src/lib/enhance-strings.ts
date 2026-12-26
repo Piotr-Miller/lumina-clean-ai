@@ -177,6 +177,8 @@ export const STRINGS = {
     /** E2E freeze: button name (the "photo loaded" signal). */
     enhance: "Enhance",
     enhancing: "Enhancing…",
+    /** Shown on Enhance and Process with Cloud AI while Auto's sample runs (change `local-auto-deterministic-sample`). */
+    analyzing: "Analyzing photo…",
     chooseAnother: "Choose another",
     /** E2E freeze: button name. */
     startOver: "Start over",

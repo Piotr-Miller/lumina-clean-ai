@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState } from "react";
-import * as Sentry from "@sentry/astro";
 import { CircleAlert, CloudUpload, RotateCcw, Sparkles } from "lucide-react";
 import { STRINGS } from "@/lib/enhance-strings";
 import { cancelCloudJob } from "@/lib/services/cloud-cancel.client";
@@ -15,12 +14,12 @@ import {
   isGenerativeEditPath,
   processingWatchdogMsFor,
 } from "@/lib/cloud-path-mode";
-import type { BreadParams, EngineId, LocalParams, LumaStats, MaximParams } from "@/lib/engines/types";
+import type { BreadParams, EngineId, LocalParams, MaximParams } from "@/lib/engines/types";
 import { PARAM_RANGES, recommendMaximGamma, recommendParams } from "@/lib/engines/auto-params";
-import { sampleImageLuma, sampleMaximLuma } from "@/lib/engines/auto-params.client";
-import { flattenToRgbJpeg } from "@/lib/engines/canvas-helpers";
+import { decodeImageUrl, flattenToRgbJpeg } from "@/lib/engines/canvas-helpers";
 import { deriveDownloadName } from "@/lib/engines/image-helpers";
 import { Button } from "@/components/ui/button";
+import { useAutoSample, type LandedAutoSample } from "@/components/hooks/useAutoSample";
 import { useBeforeUnloadWarning } from "@/components/hooks/useBeforeUnloadWarning";
 import { useCloudGamma } from "@/components/hooks/useCloudGamma";
 import { useCloudJob } from "@/components/hooks/useCloudJob";
@@ -36,13 +35,12 @@ import { EngineToggle } from "./EngineToggle";
 import { ImageUploader } from "./ImageUploader";
 import { ParameterPanel } from "./ParameterPanel";
 import {
-  maximAutoStats,
-  needsMaximSample,
+  waitsForAutoSample,
+  withAutoKeepingOverrides,
   withOverride,
   type BreadParamKey,
   type LocalParamKey,
   type MaximParamKey,
-  type MaximSample,
   type ParamKey,
 } from "./param-panel-helpers";
 import { cn } from "@/lib/utils";
@@ -88,20 +86,6 @@ const MAXIM_DEFAULTS: MaximParams = { gamma: PARAM_RANGES.maxim.gamma.default };
 /** Local re-process debounce while a slider is dragged (full-res, no live preview). */
 const LOCAL_DEBOUNCE_MS = 350;
 
-/** Decode an object URL into a loaded HTMLImageElement (rejects on bad data). */
-function decodeImage(url: string): Promise<HTMLImageElement> {
-  return new Promise((resolve, reject) => {
-    const img = new Image();
-    img.onload = () => {
-      resolve(img);
-    };
-    img.onerror = () => {
-      reject(new Error("Image failed to decode."));
-    };
-    img.src = url;
-  });
-}
-
 /**
  * The single React island for the enhance flow. Holds the engine selection and
  * the source File, composes the reusable shell (uploader → action → slider →
@@ -113,7 +97,9 @@ function decodeImage(url: string): Promise<HTMLImageElement> {
  * S-12 adds the parameter panel: a deterministic Auto recommendation computed
  * from the selected image (no network), per-slider manual override, debounced
  * Local re-processing, and Cloud (Bread) params that ride the single create-job
- * POST — sliders/Auto never issue a request (cost-safety invariant).
+ * POST — sliders/Auto never issue a request (cost-safety invariant). Auto comes
+ * from one exact sample per photo, taken in a worker (`useAutoSample`), and with
+ * Auto on Enhance waits for it (change `local-auto-deterministic-sample`).
  */
 export default function EnhanceWorkspace({
   isAuthenticated,
@@ -147,16 +133,11 @@ export default function EnhanceWorkspace({
   const [autoOn, setAutoOn] = useState(true);
   const [localOverridden, setLocalOverridden] = useState<ReadonlySet<ParamKey>>(new Set());
   const [breadOverridden, setBreadOverridden] = useState<ReadonlySet<ParamKey>>(new Set());
-  const [stats, setStats] = useState<LumaStats | null>(null);
-  // MAXIM path (change `maxim-cloud-path`): one gamma, its own overrides, and its own sample —
-  // a Pillow-exact Lanczos downscale of the full-size decode, not `sampleImageLuma`'s canvas one.
-  // The exact sample runs only with the Cloud engine selected (Phase 4 review F1); until then,
-  // and if it fails, Auto uses the canvas sample (review F2). Kept in a ref: only the effects and
-  // the Auto handlers read it, and it must never trigger a render.
+  // MAXIM path (change `maxim-cloud-path`): one gamma and its own overrides. Its Auto reads the
+  // same sample as Local's and Bread's.
   const [maximParams, setMaximParams] = useState<MaximParams>(MAXIM_DEFAULTS);
   const [maximOverridden, setMaximOverridden] = useState<ReadonlySet<ParamKey>>(new Set());
-  const maximSampleRef = useRef<MaximSample | null>(null);
-  /** Intrinsic size of the upload, captured from the decode the analyze effect already performs (S-18). */
+  /** Intrinsic size of the upload, from the decode the dims effect performs (S-18). */
   const [sourceDims, setSourceDims] = useState<{ width: number; height: number } | null>(null);
 
   // RGBA → RGB recovery (Phase 2): `converting` disables the button + shows a
@@ -183,91 +164,56 @@ export default function EnhanceWorkspace({
 
   const { sourceUrl, resultUrl, resultBlob, resultWidth, resultHeight, downloadName } = enhancer;
 
-  // Read current Auto without making it a dep of the analyze effect (toggling
-  // Auto must not re-decode the image; the toggle handler recomputes instead).
+  // Read current Auto and the overrides from the sample's landing callback, which runs after an
+  // await: it must see the values of the moment it lands, not of the render that started it.
   const autoOnRef = useRef(autoOn);
-  // The same for MAXIM's overrides: a late exact sample must not overwrite a gamma the user set.
+  const localOverriddenRef = useRef(localOverridden);
+  const breadOverriddenRef = useRef(breadOverridden);
   const maximOverriddenRef = useRef(maximOverridden);
   useEffect(() => {
     autoOnRef.current = autoOn;
+    localOverriddenRef.current = localOverridden;
+    breadOverriddenRef.current = breadOverridden;
     maximOverriddenRef.current = maximOverridden;
   });
 
-  // Analyze the selected image once (client-side, no network) and, if Auto is
-  // on, populate the sliders from the recommendation — all inside the async
-  // callback so no setState fires synchronously in the effect body. Reset
-  // clears `stats` explicitly, so the effect only needs the truthy branch.
+  // S-18: the photo's intrinsic size, for the resolution disclosure. A decode costs no network.
+  // Set inside the async callback so no setState fires synchronously in the effect body; reset
+  // clears it explicitly, so the effect only needs the truthy branch.
   useEffect(() => {
     if (!sourceUrl) return;
     let cancelled = false;
-    decodeImage(sourceUrl)
+    decodeImageUrl(sourceUrl)
       .then((img) => {
         if (cancelled) return;
-        // S-18: the decode already happened for luma sampling; keeping its
-        // intrinsic dimensions costs no extra decode and no network, and the
-        // resolution disclosure needs them.
         setSourceDims({ width: img.naturalWidth, height: img.naturalHeight });
-        const s = sampleImageLuma(img);
-        setStats(s);
-        if (autoOnRef.current) {
-          setLocalParams(recommendParams(s, "local"));
-          setBreadParams(recommendParams(s, "cloud"));
-          // MAXIM's Auto from the exact sample if it already landed for this photo, otherwise
-          // from this canvas sample until the exact one replaces it (Phase 4 review F1, F2).
-          setMaximParams({ gamma: recommendMaximGamma(maximAutoStats(maximSampleRef.current, sourceUrl, s)) });
-          setLocalOverridden(new Set());
-          setBreadOverridden(new Set());
-          setMaximOverridden(new Set());
-        }
       })
       .catch(() => {
-        /* analysis failure → keep current params */
+        /* decode failure → no resolution note */
       });
     return () => {
       cancelled = true;
     };
   }, [sourceUrl]);
 
-  // MAXIM's exact Auto sample: the full-size read through the Pillow-exact Lanczos port (owner
-  // decision 2026-12-22). It costs about a second on a desktop, so it runs once per photo and only
-  // with the Cloud engine selected on the MAXIM path (Phase 4 review F1). A failure is reported
-  // and the canvas sample's gamma stays (review F2); Local's analysis is never touched.
-  const sampleMaxim = needsMaximSample(cloudMode, engine);
-  useEffect(() => {
-    if (!sourceUrl || !sampleMaxim || maximSampleRef.current?.url === sourceUrl) return;
-    let cancelled = false;
-    decodeImage(sourceUrl)
-      .then((img) => {
-        if (cancelled) return;
-        let ms: LumaStats | null = null;
-        try {
-          ms = sampleMaximLuma(img);
-        } catch (err) {
-          // Not a lost result: Auto keeps the canvas sample's gamma, which may sit one p50 level
-          // from the exact one. Scrub-safe payload: integer dims and the error's class name.
-          // eslint-disable-next-line no-console
-          console.warn("EnhanceWorkspace: MAXIM Auto sample failed; Auto uses the canvas sample:", err);
-          Sentry.captureMessage("maxim auto sample failed: canvas estimate kept", {
-            level: "warning",
-            extra: {
-              width: img.naturalWidth,
-              height: img.naturalHeight,
-              error: err instanceof Error ? err.name : "unknown",
-            },
-          });
-        }
-        maximSampleRef.current = { url: sourceUrl, stats: ms };
-        if (ms && autoOnRef.current && !maximOverriddenRef.current.has("gamma")) {
-          setMaximParams({ gamma: recommendMaximGamma(ms) });
-        }
-      })
-      .catch(() => {
-        /* decode failure → the main analysis reports nothing either; Auto keeps the canvas value */
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [sourceUrl, sampleMaxim]);
+  /**
+   * The photo's Auto sample landed. With Auto on, every engine's sliders take Auto for it, except
+   * a value the user set by hand while it ran. With Auto off nothing changes here: the hook keeps
+   * the stats, and turning Auto back on applies them. A sample that could not be taken changes
+   * nothing.
+   */
+  function handleAutoSampleLanded({ stats: s }: LandedAutoSample) {
+    if (!s || !autoOnRef.current) return;
+    const local = localOverriddenRef.current;
+    const bread = breadOverriddenRef.current;
+    const maxim = maximOverriddenRef.current;
+    setLocalParams((p) => withAutoKeepingOverrides(recommendParams(s, "local"), p, local));
+    setBreadParams((p) => withAutoKeepingOverrides(recommendParams(s, "cloud"), p, bread));
+    setMaximParams((p) => withAutoKeepingOverrides({ gamma: recommendMaximGamma(s) }, p, maxim));
+  }
+  const autoSample = useAutoSample(sourceFile, sourceUrl, handleAutoSampleLanded);
+  // Enhance, and Process with Cloud AI on Bread and MAXIM, wait for it while Auto is on.
+  const waitingForAuto = waitsForAutoSample({ autoOn, status: autoSample.status, engine, isSunburst });
 
   // Keep the latest enhance fn reachable from the debounce effect without making
   // it a dep (the hook returns a fresh identity each render, which would
@@ -395,6 +341,7 @@ export default function EnhanceWorkspace({
    */
   function submitCloud() {
     if (activeCloudPath === null || cloudUnavailable) return;
+    if (waitingForAuto) return;
     if (isSunburst && !sunburstConsent) return;
     const options: SubmitCloudJobOptions = isSunburst
       ? { pathId: activeCloudPath.id, prepare: prepareSunburstUpload }
@@ -406,6 +353,13 @@ export default function EnhanceWorkspace({
 
   function handleAccepted(file: File, objectUrl: string) {
     setSunburstConsent(false);
+    // With Auto on, the new photo's sample replaces every value, so the old overrides go now: one
+    // made while the new sample runs is then the user's, and the sample keeps it.
+    if (autoOn) {
+      setLocalOverridden(new Set());
+      setBreadOverridden(new Set());
+      setMaximOverridden(new Set());
+    }
     setSourceFile(file);
     enhancer.onAccepted(file, objectUrl);
   }
@@ -422,8 +376,6 @@ export default function EnhanceWorkspace({
     setBreadOverridden(new Set());
     setMaximOverridden(new Set());
     setAutoOn(true);
-    setStats(null);
-    maximSampleRef.current = null;
     setSourceDims(null);
     lastEnhancedRef.current = null;
     // Disarm a pending convert-retry so a fresh upload (null → file) can't
@@ -466,12 +418,16 @@ export default function EnhanceWorkspace({
     }
   }
 
-  /** Recompute every engine's params from the current image stats and clear overrides. */
+  /**
+   * Recompute every engine's params from the current photo's sample and clear overrides. Before
+   * the sample lands there is nothing to recompute: the landing applies Auto if it is on by then.
+   */
   function applyAuto() {
-    if (!stats || !sourceUrl) return;
+    const stats = autoSample.stats;
+    if (!stats) return;
     setLocalParams(recommendParams(stats, "local"));
     setBreadParams(recommendParams(stats, "cloud"));
-    setMaximParams({ gamma: recommendMaximGamma(maximAutoStats(maximSampleRef.current, sourceUrl, stats)) });
+    setMaximParams({ gamma: recommendMaximGamma(stats) });
     setLocalOverridden(new Set());
     setBreadOverridden(new Set());
     setMaximOverridden(new Set());
@@ -569,15 +525,16 @@ export default function EnhanceWorkspace({
                   type="button"
                   variant="beam"
                   onClick={() => {
+                    if (waitingForAuto) return;
                     lastEnhancedRef.current = localParams;
                     void enhancer.enhance(localParams);
                   }}
-                  disabled={localProcessing}
+                  disabled={localProcessing || waitingForAuto}
                 >
-                  {localProcessing ? (
+                  {localProcessing || waitingForAuto ? (
                     <span className="flex items-center gap-2">
                       <span className={`size-4 animate-spin rounded-full border-2 ${SPINNER_ON_BEAM}`} />
-                      {STRINGS.workspace.enhancing}
+                      {localProcessing ? STRINGS.workspace.enhancing : STRINGS.workspace.analyzing}
                     </span>
                   ) : (
                     <span className="flex items-center gap-2">
@@ -650,12 +607,12 @@ export default function EnhanceWorkspace({
                   type="button"
                   variant="beam"
                   onClick={submitCloud}
-                  disabled={cloudSubmitting || (isSunburst && !sunburstConsent)}
+                  disabled={cloudSubmitting || (isSunburst && !sunburstConsent) || waitingForAuto}
                 >
-                  {cloudSubmitting ? (
+                  {cloudSubmitting || waitingForAuto ? (
                     <span className="flex items-center gap-2">
                       <span className={`size-4 animate-spin rounded-full border-2 ${SPINNER_ON_BEAM}`} />
-                      {STRINGS.workspace.submitting}
+                      {cloudSubmitting ? STRINGS.workspace.submitting : STRINGS.workspace.analyzing}
                     </span>
                   ) : (
                     <span className="flex items-center gap-2">

@@ -18,6 +18,37 @@ export type AutoSampleSource = "exact" | "canvas";
 /** Why an analysis fell back to the canvas sample. */
 export type AutoSampleFailure = "unsupported" | "error" | "timeout";
 
+/** What a fallback costs the user, in the report's own words. */
+export const AUTO_SAMPLE_FALLBACK_CONSEQUENCE = "Auto used the canvas estimate, which can differ by browser";
+
+/** The Sentry warning for a fallback: the reason, the error's class name and the integer size. */
+export interface AutoSampleFallbackReport {
+  message: string;
+  extra: { reason: AutoSampleFailure; error: string | null; width: number; height: number; consequence: string };
+}
+
+/**
+ * Describe a fallback for Sentry. Scrub-safe: no file name, no message text, only the reason,
+ * the error's class name and the photo's size, rounded to integers.
+ */
+export function describeAutoSampleFallback(
+  reason: AutoSampleFailure,
+  error: string | null,
+  width: number,
+  height: number,
+): AutoSampleFallbackReport {
+  return {
+    message: `auto sample fell back to the canvas estimate: ${reason}`,
+    extra: {
+      reason,
+      error,
+      width: Math.round(width),
+      height: Math.round(height),
+      consequence: AUTO_SAMPLE_FALLBACK_CONSEQUENCE,
+    },
+  };
+}
+
 /** The part of a `Worker` an analysis uses. */
 export interface AutoSampleWorker {
   postMessage(message: AutoSampleRequest): void;
@@ -57,7 +88,7 @@ export interface AutoAnalysis {
    */
   result: Promise<AutoSampleResult>;
   /** Stop the analysis: terminates its worker and settles nothing further. */
-  cancel(): void;
+  cancel: () => void;
 }
 
 let nextId = 1;
