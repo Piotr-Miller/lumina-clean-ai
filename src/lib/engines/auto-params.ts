@@ -185,9 +185,10 @@ export function recommendParams(stats: LumaStats, engine: "local" | "cloud"): Lo
 
 /**
  * MAXIM's Auto gamma (change `maxim-cloud-path`, Definitions "Auto gamma (MAXIM)"): Local Auto's
- * gamma rule, unchanged. The workspace feeds it `sampleMaximLuma` stats — a ≤ 512 px Pillow-exact
- * Lanczos downscale of the full-size decode — not canvas `sampleImageLuma` stats, so on one photo
- * it can differ from Local's Auto by one p50 level (owner decision 2026-12-22).
+ * gamma rule, unchanged. Since change `local-auto-deterministic-sample` every engine's Auto reads
+ * the same sample (the worker's ≤ 512 px Pillow-exact Lanczos downscale of the full-size decode,
+ * or the canvas estimate when the worker is unavailable), so on one photo MAXIM's Auto gamma
+ * equals Local's.
  */
 export function recommendMaximGamma(stats: LumaStats): number {
   return recommendParams(stats, "local").gamma;
