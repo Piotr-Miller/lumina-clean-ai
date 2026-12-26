@@ -104,3 +104,42 @@ PY
 ```
 
 Check the upload with `exiftool -s -Make -Model -GPSLatitude -GPSLongitude -ImageSize tests/e2e/fixtures/maxim-exif-gps-2048.jpg`.
+
+## `local-auto-stripes-2048.png`
+
+A synthetic image made in this repository for `local-auto-exact-sample.spec.ts`
+(change `local-auto-deterministic-sample`, Phase 4). It is not a photograph and
+derives from no third-party material, so the test-photograph rule in `AGENTS.md`
+does not apply to it.
+
+A 2048 × 1536 RGB PNG with no ancillary chunks (no ICC profile, `sRGB`, `gAMA`
+or `cHRM`), so every browser decodes the same bytes Node reads: grey vertical
+stripes repeating every 3 px, one column at 90 and two at 12. Downscaled to
+Auto's 512 × 384 analysis size, the stripes alias in a browser's canvas resampler
+but average out in the Pillow-exact Lanczos port, so the two samplers disagree
+on the median.
+
+Measured in Playwright 1.62.1's Chromium 151.0.7922.34 (headless), Local Auto:
+
+| Sampler                                      | p50 (of 255) | Gamma  |
+| -------------------------------------------- | ------------ | ------ |
+| Canvas downscale (`sampleImageLuma`)         | 31           | 1.5643 |
+| Exact sample (Lanczos port, worker and Node) | 38           | 1.4132 |
+
+The spec re-checks in the running browser that the two gammas stay at least
+0.01 apart, and fails with a message pointing here if they do not.
+
+Generated with Pillow 12.3.0 from the repository root:
+
+```bash
+python3 -I - <<'PY'
+from PIL import Image
+w, h = 2048, 1536
+row = bytes((90, 12, 12)[x % 3] for x in range(w))
+Image.frombytes("L", (w, h), row * h).convert("RGB").save("tests/e2e/fixtures/local-auto-stripes-2048.png", "PNG")
+PY
+```
+
+Check it has no colour chunk with
+`python3 -I -c "from PIL import Image; im = Image.open('tests/e2e/fixtures/local-auto-stripes-2048.png'); print(im.mode, im.size, sorted(im.info))"`,
+which prints `RGB (2048, 1536) []`.
