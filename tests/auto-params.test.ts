@@ -216,7 +216,8 @@ describe("recommendParams — oracle (committed fixtures)", () => {
 
 /**
  * MAXIM's Auto (change `maxim-cloud-path`, Definitions "Auto gamma (MAXIM)"): Local's gamma
- * range and Local Auto's gamma rule, unchanged. Only the sampler feeding it differs.
+ * range and Local Auto's gamma rule, unchanged, fed the same sample as Local's Auto (change
+ * `local-auto-deterministic-sample`).
  */
 describe("MAXIM Auto gamma", () => {
   it("has exactly Local's gamma range", () => {
