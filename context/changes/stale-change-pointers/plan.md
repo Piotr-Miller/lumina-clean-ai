@@ -299,16 +299,16 @@ None. No data or schema changes.
 
 #### Automated
 
-- [x] 2.1 No live pointer to an archived change is left
-- [x] 2.2 The repo-wide guard passes
-- [x] 2.3 A staged stale pointer turns the guard red
-- [x] 2.4 The unit suite passes
-- [x] 2.5 Type checking passes
-- [x] 2.6 Linting passes
-- [x] 2.7 Formatting passes
-- [x] 2.8 The skill trees stay in parity
-- [x] 2.9 The code-reviewer package passes
-- [ ] 2.10 The PR's required checks pass
+- [x] 2.1 No live pointer to an archived change is left — 26b1337
+- [x] 2.2 The repo-wide guard passes — 26b1337
+- [x] 2.3 A staged stale pointer turns the guard red — 26b1337
+- [x] 2.4 The unit suite passes — 26b1337
+- [x] 2.5 Type checking passes — 26b1337
+- [x] 2.6 Linting passes — 26b1337
+- [x] 2.7 Formatting passes — 26b1337
+- [x] 2.8 The skill trees stay in parity — 26b1337
+- [x] 2.9 The code-reviewer package passes — 26b1337
+- [x] 2.10 The PR's required checks pass — 26b1337
 
 #### Manual
 
