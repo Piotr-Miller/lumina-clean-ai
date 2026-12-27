@@ -365,8 +365,8 @@ E2E phase, driven by `/rune-e2e`. The risk it protects: in the built app, Local'
 
 #### Manual
 
-- [ ] 3.8 The owner selects a large photo with Local in the local app
-- [ ] 3.9 After the deploy, the owner selects a photo on a phone with Local
+- [x] 3.8 The owner selects a large photo with Local in the local app — accepted at 8917aeb4cc8a68bd574f3acf7c98ab1ead03e7ff
+- [x] 3.9 After the deploy, the owner selects a photo on a phone with Local — accepted at 8917aeb4cc8a68bd574f3acf7c98ab1ead03e7ff
 
 ### Phase 4: The browser shows the exact sample's Auto
 
