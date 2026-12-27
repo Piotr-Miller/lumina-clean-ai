@@ -8,7 +8,7 @@
  * no `astro:env`, no Deno globals).
  *
  * The version hash and the gamma/strength defaults are locked by the Phase-0
- * spike (`context/changes/cloud-ai-realtime-result/spike-findings.md`).
+ * spike (`context/archive/2026-05-31-cloud-ai-realtime-result/spike-findings.md`).
  */
 
 /** Pinned `mingcv/bread` model version. Bump reviewably via `npm run resolve:bread-version` — never hand-edit to follow "latest". */

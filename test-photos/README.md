@@ -20,7 +20,7 @@ Every Cloud AI trial in this project's history — all three of S-17's evidence 
 used images traced on 2026-09-22 to <https://capturetheatlas.com/noise-in-photography/>, a site whose
 footer reads `ALL RIGHTS RESERVED`. Nobody recorded that at the time, so for months the corpus had no
 stated provenance and nobody could tell whether a larger copy could be obtained. See
-`context/changes/cloud-quality-below-local/result-dimensions-census.md` § Provenance.
+`context/archive/2026-08-31-cloud-quality-below-local/result-dimensions-census.md` § Provenance.
 
 `context/changes/local-engine-ceiling/change.md` had already rejected an older sample set for exactly
 this reason: _"fetched from third-party URLs by a script and their provenance cannot be asserted"_.
@@ -54,7 +54,7 @@ After each download it prints the dimensions and flags two things that would sil
 photos before new engine experiments. Includes three full-size published phone JPEGs,
 five people scenes and three non-aurora night landscapes. See the
 [gallery](s17-gallery.html), [manifest](s17-benchmark.json) and
-[selection/split rationale](../context/changes/cloud-quality-below-local/photo-candidates.md).
+[selection/split rationale](../context/archive/2026-08-31-cloud-quality-below-local/photo-candidates.md).
 Verify frozen bytes from the repo root with `sha256sum -c test-photos/s17-benchmark.sha256`.
 The manifest contains per-file authors, licence links, sources and limitations; all 18 are
 registered in `fetch.sh`. Do not silently replace frozen files after an upstream change.
@@ -63,7 +63,7 @@ registered in `fetch.sh`. Do not silently replace frozen files after an upstream
 8 tuning / 12 validation. S17-05 and S17-06 moved to tuning after their Bread outputs were
 opened; the two new full-size phone JPEGs took their validation places. See the
 [manifest](s17-benchmark-v2.json) and the reasons in
-[`cloud-model-comparison/change.md`](../context/changes/cloud-model-comparison/change.md) § Holdout
+[`cloud-model-comparison/change.md`](../context/archive/2026-09-28-cloud-model-comparison/change.md) § Holdout
 replacement. Verify with `sha256sum -c test-photos/s17-benchmark-v2.sha256`. v1 above stays frozen
 as history; the gallery shows v1 only.
 
@@ -86,7 +86,7 @@ Degener"_, the Author field **Chr Grundo**, Source _Own work_, dated 26 October 
 while marking the upload _own work_; that gap is recorded here rather than resolved, since the
 licence grant rests on the uploader's claim.
 
-It exists for **Run A** of `context/changes/cloud-quality-below-local/defaults-experiment.md`, the run
+It exists for **Run A** of `context/archive/2026-08-31-cloud-quality-below-local/defaults-experiment.md`, the run
 that separates saturation-dependence from size-dependence. Every prior trial used a ~0.5 MP web copy,
 so that variable has never been moved. The geometry deliberately matches the repo's existing
 `01-very-dark-iso160000.jpg` night sample, which makes the two directly comparable.
@@ -122,6 +122,6 @@ yellow-green (RGB ≈ 59 / 62 / 37, mean saturation 0.40, only 7 % of pixels bel
 dark scene with a tinted foreground rather than neutral ground.
 
 Both files exist for the baseline-like-scene runs in
-`context/changes/cloud-quality-below-local/defaults-experiment.md`. The runs use **896 px copies**
+`context/archive/2026-08-31-cloud-quality-below-local/defaults-experiment.md`. The runs use **896 px copies**
 resized with LANCZOS (JPEG q95, no chroma subsampling) and kept in the gitignored `private/` folder;
 those copies are adaptations of the files above and carry the same terms.

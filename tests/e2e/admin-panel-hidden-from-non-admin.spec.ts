@@ -1,7 +1,7 @@
 /**
  * admin-panel-hidden-from-non-admin.spec.ts
  *
- * risk: context/changes/cloud-ai-paths-admin/plan.md Phase 4 — a signed-in
+ * risk: context/archive/2026-11-26-cloud-ai-paths-admin/plan.md Phase 4 — a signed-in
  *       non-admin (or an anonymous visitor) opens the owner's Cloud AI admin
  *       panel at /admin/cloud and sees live caps, budgets and usage.
  * seed: tests/e2e/seed.spec.ts

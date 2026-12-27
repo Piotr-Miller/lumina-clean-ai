@@ -16,7 +16,7 @@ import {
 // WHY it is ours: since 2026-09-20 the only endpoint OpenRouter routed a
 // `json_schema` request to for glm-4.6 (Venice) stopped applying
 // `response_format`, and 35/35 finder runs failed to parse
-// (context/changes/finder-serialization-outage/frame.md). The finder therefore
+// (context/archive/2026-09-24-finder-serialization-outage/frame.md). The finder therefore
 // no longer asks the provider for structured output: the format is carried in
 // the prompt, and this parser is the only thing that decides whether the
 // response is a review.
