@@ -35,7 +35,7 @@ export default defineConfig({
   // the client island build (Astro 6 needs the client env key — see that
   // comment). `filesToDeleteAfterUpload` below deletes the emitted maps AFTER
   // upload so they never ship publicly (follow-up 3.7 — see
-  // context/changes/sentry-prod-sourcemaps).
+  // context/archive/2026-06-18-sentry-prod-sourcemaps).
   integrations: [
     react(),
     // All indexable pages are on demand, so they come from `sitemapPages`

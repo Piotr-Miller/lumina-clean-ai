@@ -7,7 +7,7 @@
  *
  * ⚠️ Several values are load-bearing for the Playwright E2E specs, which match
  * them verbatim via getByRole/getByLabel/getByText (see the "E2E locator
- * contract" freeze list in context/changes/enhance-ui-refresh/plan.md). Do not
+ * contract" freeze list in context/archive/2026-06-30-enhance-ui-refresh/plan.md). Do not
  * reword without updating the specs in the same change.
  *
  * Plain TS with no `astro:env` imports — importable from Astro frontmatter,

@@ -14,7 +14,7 @@
 //
 // verify_jwt = false (supabase/config.toml): neither invoker (the DB webhook
 // nor Replicate) carries a Supabase user JWT, so the function authenticates
-// calls itself. See context/changes/cloud-ai-realtime-result/plan.md.
+// calls itself. See context/archive/2026-05-31-cloud-ai-realtime-result/plan.md.
 //
 // Deno import boundary (lesson #4): the job-state transitions and the Bread
 // input mapping are the SAME shared modules the Astro app uses, imported by

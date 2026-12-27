@@ -54,7 +54,7 @@ would change what "the local engine" even is, and would retire "the frozen cloud
 product's reference. **Sequence: let S-17 decide the model first**; then re-derive the reference
 set and the objective from whatever that decision leaves standing; only then spend the freeze.
 
-Sources: `context/changes/cloud-quality-below-local/frame.md` (cause, confirmed against the
+Sources: `context/archive/2026-08-31-cloud-quality-below-local/frame.md` (cause, confirmed against the
 production artifact) and `.../research.md` §"Bread's colour branch", §"We are operating the model
 outside its documented defaults", §"The alternatives". **Everything below is preserved as written
 on 2026-08-25 and must be read through these four corrections.**

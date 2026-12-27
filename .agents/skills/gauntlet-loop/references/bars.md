@@ -137,7 +137,7 @@ at rather than an opinion about denoising.
 > `idea-notes.md` says so. Change `cloud-quality-below-local` (S-17, [#203](https://github.com/Piotr-Miller/lumina-clean-ai/issues/203))
 > keeps Bread and is measuring that criterion; until it records a verdict, a Bread output is a bar for
 > Local **only on a photo where that output was visually accepted**. What is known today
-> (`context/changes/cloud-quality-below-local/defaults-experiment.md`):
+> (`context/archive/2026-08-31-cloud-quality-below-local/defaults-experiment.md`):
 >
 > - **The reported green → magenta model-fault diagnosis is unsupported on these sources.** The
 >   2026-09-20 diagnosis that Bread turns saturated green night scenes magenta is **withdrawn**. The

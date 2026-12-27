@@ -36,7 +36,7 @@ const EPOCH_MS_RE = /^\d+$/;
 
 /**
  * The whole idle policy as one pure decision (see the decision table in
- * `context/changes/session-idle-timeout/plan.md`):
+ * `context/archive/2026-07-08-session-idle-timeout/plan.md`):
  *
  * - anon without cookie → `noop`; anon with cookie → `cleanup`
  * - authed with a missing/malformed/future-dated cookie → `start` (fresh window)

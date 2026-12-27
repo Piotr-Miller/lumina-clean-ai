@@ -34,7 +34,7 @@ export interface ChromaDenoiseParams {
 /**
  * Phase-5-tuned defaults. A ground-truth A/B (clean photo + injected shadow
  * chroma noise → measured restoration vs the clean original; see
- * `context/changes/bread-chroma-postpass/tuning-results.md`) showed the prior
+ * `context/archive/2026-06-18-bread-chroma-postpass/tuning-results.md`) showed the prior
  * `(2, 0.8, 3)` was too conservative (~36–56% chroma-noise restoration). These
  * restore ~45–66% with no luminance change (`maxΔY ≈ 0`) and no visible color
  * bleeding. The box blur's cost is radius-independent, so the wider radius is

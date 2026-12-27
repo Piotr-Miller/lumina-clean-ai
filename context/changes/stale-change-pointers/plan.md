@@ -289,25 +289,25 @@ None. No data or schema changes.
 
 #### Automated
 
-- [x] 1.1 The pointer tests pass
-- [x] 1.2 The check lists exactly the 34 pointers of Phase 2's checklist
-- [x] 1.3 The unit suite passes
-- [x] 1.4 Type checking passes
-- [x] 1.5 Linting passes
+- [x] 1.1 The pointer tests pass — 3941a5f
+- [x] 1.2 The check lists exactly the 34 pointers of Phase 2's checklist — 3941a5f
+- [x] 1.3 The unit suite passes — 3941a5f
+- [x] 1.4 Type checking passes — 3941a5f
+- [x] 1.5 Linting passes — 3941a5f
 
 ### Phase 2: Repoint the pointers and enforce the guard
 
 #### Automated
 
-- [ ] 2.1 No live pointer to an archived change is left
-- [ ] 2.2 The repo-wide guard passes
-- [ ] 2.3 A staged stale pointer turns the guard red
-- [ ] 2.4 The unit suite passes
-- [ ] 2.5 Type checking passes
-- [ ] 2.6 Linting passes
-- [ ] 2.7 Formatting passes
-- [ ] 2.8 The skill trees stay in parity
-- [ ] 2.9 The code-reviewer package passes
+- [x] 2.1 No live pointer to an archived change is left
+- [x] 2.2 The repo-wide guard passes
+- [x] 2.3 A staged stale pointer turns the guard red
+- [x] 2.4 The unit suite passes
+- [x] 2.5 Type checking passes
+- [x] 2.6 Linting passes
+- [x] 2.7 Formatting passes
+- [x] 2.8 The skill trees stay in parity
+- [x] 2.9 The code-reviewer package passes
 - [ ] 2.10 The PR's required checks pass
 
 #### Manual
