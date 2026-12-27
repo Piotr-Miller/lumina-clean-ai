@@ -1,7 +1,7 @@
 /**
  * local-auto-exact-sample.spec.ts
  *
- * change: context/changes/local-auto-deterministic-sample/plan.md, Phase 4
+ * change: context/archive/2026-12-25-local-auto-deterministic-sample/plan.md, Phase 4
  * risk: the risk Phase 4 of change `local-auto-deterministic-sample` names: in
  *       the built app, Local's Auto in a real browser must come from the
  *       worker's exact sample (the decoded pixels downscaled by the Pillow-exact
