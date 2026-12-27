@@ -20,7 +20,8 @@
     "test:watch": "vitest",
     "test:mutation": "stryker run",
     "resolve:bread-version": "tsx scripts/resolve-bread-version.ts",
-    "check:skills": "tsx scripts/check-skills-sync.ts"
+    "check:skills": "tsx scripts/check-skills-sync.ts",
+    "check:pointers": "tsx scripts/check-change-pointers.ts"
   },
   "dependencies": {
     "@astrojs/check": "^0.9.10",
