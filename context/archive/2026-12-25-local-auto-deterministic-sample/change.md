@@ -1,10 +1,11 @@
 ---
 change_id: local-auto-deterministic-sample
 title: "Give the Local engine's Auto one deterministic sample, computed in a worker"
-status: impl_reviewed
+status: archived
+outcome: completed
 created: 2026-12-25
 updated: 2026-12-27
-archived_at: null
+archived_at: 2026-12-27T21:51:42Z
 ---
 
 ## Notes
