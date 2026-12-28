@@ -149,7 +149,13 @@ describe("applyExemptions", () => {
   it("ships the exemptions the plan decided, each with a reason", () => {
     expect(EXEMPTIONS.map((e) => `${e.kind} ${e.path}`)).toEqual([
       "prefix context/archive/",
-      "prefix scripts/",
+      "prefix scripts/s19/",
+      "prefix scripts/s20/",
+      "prefix scripts/gpt26/",
+      "prefix scripts/spikes/",
+      "file scripts/gen_auto_params_fixtures.py",
+      "file scripts/prod-result-dimensions.py",
+      "file scripts/lib/change-pointers.ts",
       "prefix packages/code-reviewer/scripts/",
       "prefix supabase/migrations/",
       "file test-photos/s17-benchmark-v2.json",
@@ -157,6 +163,12 @@ describe("applyExemptions", () => {
       "pointer packages/code-reviewer/evals/README.md",
     ]);
     for (const exemption of EXEMPTIONS) expect(exemption.reason.length).toBeGreaterThan(20);
+  });
+
+  it("still scans maintained scripts, exempting only the closed studies under scripts/", () => {
+    const maintained = stale("scripts/lib/docs-only.ts", "context/changes/zz-old-one/plan.md");
+    const study = stale("scripts/s20/common.py", "context/changes/zz-old-one/plan.md");
+    expect(applyExemptions([maintained, study])).toEqual([maintained]);
   });
 });
 
@@ -220,7 +232,7 @@ describe("scanRepo", () => {
     write(root, "docs/a.md", "line one\nsee context/changes/zz-old-one/plan.md\n");
     write(root, "docs/live.md", "see context/changes/zz-live/plan.md\n");
     write(root, "docs/made-up.md", "see context/changes/x/plan.md\n");
-    write(root, "scripts/tool.py", 'CHANGE = "context/changes/zz-old-one"\n');
+    write(root, "scripts/s20/tool.py", 'CHANGE = "context/changes/zz-old-one"\n');
     write(root, "context/archive/2026-01-02-zz-old-one/plan.md", "see context/changes/zz-old-one/frame.md\n");
     git(root, "add", "--", ".");
     write(root, "docs/untracked.md", "see context/changes/zz-old-one/plan.md\n");
@@ -235,7 +247,7 @@ describe("scanRepo", () => {
         archiveFolder: "2026-01-02-zz-old-one",
       },
     ]);
-    // Read: a.md, live.md, made-up.md and the exempt scripts/tool.py; not the archive, not the untracked file.
+    // Read: a.md, live.md, made-up.md and the exempt scripts/s20/tool.py; not the archive, not the untracked file.
     expect(result.pointersRead).toBe(4);
   });
 
