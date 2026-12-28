@@ -289,26 +289,26 @@ None. No data or schema changes.
 
 #### Automated
 
-- [x] 1.1 The pointer tests pass — 3941a5f
-- [x] 1.2 The check lists exactly the 34 pointers of Phase 2's checklist — 3941a5f
-- [x] 1.3 The unit suite passes — 3941a5f
-- [x] 1.4 Type checking passes — 3941a5f
-- [x] 1.5 Linting passes — 3941a5f
+- [x] 1.1 The pointer tests pass — d48d3f7
+- [x] 1.2 The check lists exactly the 34 pointers of Phase 2's checklist — d48d3f7
+- [x] 1.3 The unit suite passes — d48d3f7
+- [x] 1.4 Type checking passes — d48d3f7
+- [x] 1.5 Linting passes — d48d3f7
 
 ### Phase 2: Repoint the pointers and enforce the guard
 
 #### Automated
 
-- [x] 2.1 No live pointer to an archived change is left — 26b1337
-- [x] 2.2 The repo-wide guard passes — 26b1337
-- [x] 2.3 A staged stale pointer turns the guard red — 26b1337
-- [x] 2.4 The unit suite passes — 26b1337
-- [x] 2.5 Type checking passes — 26b1337
-- [x] 2.6 Linting passes — 26b1337
-- [x] 2.7 Formatting passes — 26b1337
-- [x] 2.8 The skill trees stay in parity — 26b1337
-- [x] 2.9 The code-reviewer package passes — 26b1337
-- [x] 2.10 The PR's required checks pass — 26b1337
+- [x] 2.1 No live pointer to an archived change is left — adc778a
+- [x] 2.2 The repo-wide guard passes — adc778a
+- [x] 2.3 A staged stale pointer turns the guard red — adc778a
+- [x] 2.4 The unit suite passes — adc778a
+- [x] 2.5 Type checking passes — adc778a
+- [x] 2.6 Linting passes — adc778a
+- [x] 2.7 Formatting passes — adc778a
+- [x] 2.8 The skill trees stay in parity — adc778a
+- [x] 2.9 The code-reviewer package passes — adc778a
+- [x] 2.10 The PR's required checks pass — adc778a
 
 #### Manual
 
