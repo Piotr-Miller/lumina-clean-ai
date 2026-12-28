@@ -38,7 +38,7 @@ import { register } from "tsx/esm/api";
 // .ts, which plain node cannot resolve; tsx's loader can.
 register();
 const { parseExcludedPaths } = await import("../src/cli.ts");
-const { IMPL_REVIEW_MAX_OUTPUT_TOKENS, resolveModels } = await import("../src/config.ts");
+const { DEFAULT_IMPL_REVIEW_MODEL, IMPL_REVIEW_MAX_OUTPUT_TOKENS } = await import("../src/config.ts");
 const { createImplReviewer } = await import("../src/impl-reviewer.ts");
 const { asStepCost, capDiff, capPlan, DEFAULT_IMPL_REVIEW_TIMEOUT_MS, EXCLUDED_PATHS_CAP, orderDiffForCap } =
   await import("../src/pipeline.ts");
@@ -167,7 +167,27 @@ const withList = {
 const instructions = buildImplReviewInstructions();
 const promptT = buildImplReviewPrompt(withList);
 const promptC = buildImplReviewPrompt(common);
-const model = resolveModels({}).implReviewModel;
+// CI hands the pass vars.OPENROUTER_IMPL_REVIEW_MODEL, and an unset variable
+// arrives as "" so the package default applies (review.yml -> action.yml ->
+// resolveModels' `||`). Read that same variable rather than this shell's env,
+// so the replay runs the model CI runs and the record says where it came from
+// (PR #434 review P1). `gh variable get` exits 1 with "not found" when unset.
+function readCiModel() {
+  const name = "OPENROUTER_IMPL_REVIEW_MODEL";
+  const result = spawnSync("gh", ["variable", "get", name], { cwd: root, encoding: "utf8" });
+  if (result.error !== undefined) throw new Error(`cannot run gh to read ${name}: ${result.error.message}`);
+  const value = result.stdout.trim();
+  if (result.status === 0 && value !== "") return { model: value, source: `gh variable ${name}` };
+  if (result.status === 0 || /not found/i.test(result.stderr)) {
+    return { model: DEFAULT_IMPL_REVIEW_MODEL, source: `gh variable ${name} unset -> package default` };
+  }
+  throw new Error(`gh variable get ${name} exited ${String(result.status)}: ${result.stderr.trim()}`);
+}
+const { model, source: modelSource } = readCiModel();
+const localModel = process.env.OPENROUTER_IMPL_REVIEW_MODEL;
+if (localModel !== undefined && localModel !== "" && localModel !== model) {
+  console.error(`note: this shell sets OPENROUTER_IMPL_REVIEW_MODEL=${localModel}; using CI's ${model} instead`);
+}
 
 const record = {
   change: "impl-review-excluded-paths",
@@ -177,6 +197,7 @@ const record = {
   createdAt: new Date().toISOString(),
   dryRun: args["dry-run"],
   model,
+  modelSource,
   maxUsd,
   inputs: {
     base: baseSha,
