@@ -160,8 +160,6 @@ describe("applyExemptions", () => {
       "prefix supabase/migrations/",
       "file test-photos/s17-benchmark-v2.json",
       "pointer packages/code-reviewer/evals/README.md",
-      "pointer context/changes/impl-review-excluded-paths/plan.md",
-      "file context/changes/impl-review-excluded-paths/evaluations/replay-431.json",
     ]);
     for (const exemption of EXEMPTIONS) expect(exemption.reason.length).toBeGreaterThan(20);
   });
