@@ -116,21 +116,6 @@ export const EXEMPTIONS: readonly Exemption[] = [
     pointer: "context/changes/finder-tool-loop-evals/results/",
     reason: "the output path of an export command; repointed, it would tell a reader to write into the archive",
   },
-  // Change impl-review-excluded-paths replays PR #431, whose plan sat at its
-  // pre-archive path in that PR's head commit (65d347c).
-  {
-    kind: "pointer",
-    path: "context/changes/impl-review-excluded-paths/plan.md",
-    pointer: "context/changes/stale-change-pointers/plan.md",
-    reason:
-      "the Phase 3 replay reads PR #431's plan with git show 65d347c:<path>, where it lived before the archive; repointed, the command names a path that commit does not have",
-  },
-  {
-    kind: "file",
-    path: "context/changes/impl-review-excluded-paths/evaluations/replay-431.json",
-    reason:
-      "machine-written record of PR #431's inputs at commit 65d347c; its paths are as they were then, and rewriting them would falsify the record",
-  },
 ];
 
 /** The `git grep -E` pattern that finds candidate lines. `findStalePointers` re-parses each one. */
