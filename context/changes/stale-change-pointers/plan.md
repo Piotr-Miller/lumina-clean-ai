@@ -312,4 +312,4 @@ None. No data or schema changes.
 
 #### Manual
 
-- [ ] 2.11 The owner reads the new `AGENTS.md` bullet
+- [x] 2.11 The owner reads the new `AGENTS.md` bullet — accepted at 0e3af85c28be7b9a9798561f4f4727f83b28b540
