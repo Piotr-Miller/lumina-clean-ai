@@ -1,7 +1,7 @@
 ---
 change_id: stale-change-pointers
 title: "Repoint live references to archived changes at their archive folders"
-status: implemented
+status: impl_reviewed
 created: 2026-12-28
 updated: 2026-12-28
 archived_at: null

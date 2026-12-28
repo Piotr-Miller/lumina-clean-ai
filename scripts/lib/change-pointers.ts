@@ -74,11 +74,25 @@ export const EXEMPTIONS: readonly Exemption[] = [
     path: "context/archive/",
     reason: "archived changes are immutable; their pointers record where things were",
   },
-  {
+  // The tooling of closed studies is exempt folder by folder, not as all of
+  // `scripts/`: maintained scripts there (`scripts/lib/`, `check-*.ts`, …) are
+  // scanned like any other live file. A new study folder gets its own line here.
+  ...["scripts/s19/", "scripts/s20/", "scripts/gpt26/", "scripts/spikes/"].map((path): Exemption => ({
     kind: "prefix",
-    path: "scripts/",
+    path,
     reason:
-      "tooling of closed studies reads and writes these paths at run time or in pre-registered configs; repointing would make it write into the archive",
+      "tooling of a closed study reads and writes these paths at run time or in pre-registered configs; repointing would make it write into the archive",
+  })),
+  ...["scripts/gen_auto_params_fixtures.py", "scripts/prod-result-dimensions.py"].map((path): Exemption => ({
+    kind: "file",
+    path,
+    reason:
+      "tooling of a closed study reads or writes its change folder at run time; repointing would make it use the archive",
+  })),
+  {
+    kind: "file",
+    path: "scripts/lib/change-pointers.ts",
+    reason: "holds the exemption constants, which name the old paths on purpose",
   },
   {
     kind: "prefix",
