@@ -396,10 +396,10 @@ Before the push, replay the implementation review on PR #431's real inputs with 
 
 #### Automated
 
-- [x] 1.1 Package unit tests pass
-- [x] 1.2 Package lint passes
-- [x] 1.3 Package typecheck passes
-- [x] 1.4 Repo formatting passes
+- [x] 1.1 Package unit tests pass — 226e7f6
+- [x] 1.2 Package lint passes — 226e7f6
+- [x] 1.3 Package typecheck passes — 226e7f6
+- [x] 1.4 Repo formatting passes — 226e7f6
 
 #### Manual
 
@@ -409,10 +409,10 @@ Before the push, replay the implementation review on PR #431's real inputs with 
 
 #### Automated
 
-- [ ] 2.1 Package unit tests pass, including the new workflow-step test
-- [ ] 2.2 Package lint passes
-- [ ] 2.3 Package typecheck passes
-- [ ] 2.4 Repo formatting passes
+- [x] 2.1 Package unit tests pass, including the new workflow-step test
+- [x] 2.2 Package lint passes
+- [x] 2.3 Package typecheck passes
+- [x] 2.4 Repo formatting passes
 
 ### Phase 3: Live check on the case that failed
 

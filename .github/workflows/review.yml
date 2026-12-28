@@ -256,16 +256,40 @@ jobs:
           # Array, not `${PLAN_PATH:+…}`: an unquoted expansion word-splits a
           # path containing a space into a broken pathspec and fails the step
           # red. The PR controls its own filenames, so that is reachable.
-          EXCLUDES=(
-            ':(exclude,glob)**/reviews/*.md'
-            ':(exclude,glob)**/results/*.json'
-            ':(exclude,glob)**/ground-truth/*'
-            ':(exclude,glob)**/*.md'
-            ':(exclude,glob)**/*.jsonl'
+          #
+          # The five globs are declared ONCE and both pathspec lists derive from
+          # them, so the diff and the excluded-paths list below cannot drift.
+          EXCLUDED_GLOBS=(
+            '**/reviews/*.md'
+            '**/results/*.json'
+            '**/ground-truth/*'
+            '**/*.md'
+            '**/*.jsonl'
           )
-          [ -n "$PLAN_PATH" ] && EXCLUDES+=(":(exclude)${PLAN_PATH}")
-          git diff "origin/${BASE_REF}...${HEAD_SHA}" -- . "${EXCLUDES[@]}" > "$RUNNER_TEMP/pr.diff"
+          EXCLUDES=()
+          INCLUDES=()
+          for glob in "${EXCLUDED_GLOBS[@]}"; do
+            EXCLUDES+=(":(exclude,glob)${glob}")
+            INCLUDES+=(":(glob)${glob}")
+          done
+          PLAN_EXCLUDE=()
+          [ -n "$PLAN_PATH" ] && PLAN_EXCLUDE=(":(exclude)${PLAN_PATH}")
+          git diff "origin/${BASE_REF}...${HEAD_SHA}" -- . "${EXCLUDES[@]}" "${PLAN_EXCLUDE[@]}" > "$RUNNER_TEMP/pr.diff"
           wc -c "$RUNNER_TEMP/pr.diff"
+
+          # The NAMES of the changed paths the globs cut, for the implementation
+          # review only (change impl-review-excluded-paths). That pass grades the
+          # PR against its plan, and the comparison rule grades anything absent
+          # from the diff MISSING -> FAIL -> REJECTED: PR #431 was REJECTED for
+          # exactly its 24 planned repoints in .md files, all present on the
+          # branch. Status letters let it tell "changed but unseen" from "not
+          # changed"; content never goes in. -z keeps any filename intact,
+          # --no-renames lists a move as D old + A new, and the plan stays out
+          # because the pass already receives its whole text. Always written,
+          # even empty: the CLI treats an unreadable file as a technical failure.
+          git diff --name-status --no-renames -z "origin/${BASE_REF}...${HEAD_SHA}" -- "${INCLUDES[@]}" "${PLAN_EXCLUDE[@]}" \
+            > "$RUNNER_TEMP/excluded-paths"
+          echo "excluded changed paths: $(( $(tr -cd '\0' < "$RUNNER_TEMP/excluded-paths" | wc -c) / 2 ))"
 
           # A PR whose only content is a plan and/or review documents filters
           # down to an exactly-empty diff, and the CLI rejects that before the
@@ -274,6 +298,12 @@ jobs:
           # the last valid verdict on the PR survives untouched. This class
           # reviews fine today — the guard exists because the exclusions above
           # introduce the regression.
+          #
+          # A Markdown-only PR filters down the same way and must keep skipping
+          # (owner requirement 2026-12-28), so this test reads pr.diff ALONE —
+          # never the excluded-paths list above, which is non-empty for exactly
+          # those PRs. packages/code-reviewer/src/review-workflow.test.ts runs
+          # this step's text to pin that.
           if [ ! -s "$RUNNER_TEMP/pr.diff" ]; then
             echo "SKIP_REVIEW=1" >> "$GITHUB_ENV"
             echo "No reviewable code in this PR after excluding the plan and review documents — skipping the AI review." \
@@ -311,6 +341,9 @@ jobs:
           # package stays byte-identical to its pre-feature behavior.
           plan-file: ${{ env.PLAN_PATH != '' && format('{0}/plan.md', runner.temp) || '' }}
           plan-path: ${{ env.PLAN_PATH }}
+          # Names and git status of the changed paths pr.diff excludes; only
+          # the implementation review sees them (change impl-review-excluded-paths).
+          excluded-paths-file: ${{ runner.temp }}/excluded-paths
           github-token: ${{ secrets.GITHUB_TOKEN }}
 
       # Preserve the full review output beyond the runner's lifetime — the

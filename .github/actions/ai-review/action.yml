@@ -13,6 +13,9 @@
 # implementation review judges the diff against that plan. It is advisory and
 # fully isolated — its failure renders as a warning inside the same comment and
 # never changes the exit code, the ai-cr:* labels, or the code review above.
+# excluded-paths-file, when set, names the changed paths the caller cut out of
+# diff-file (git status + path, never content) so that pass does not grade
+# planned edits to them MISSING; the finder and judge never see it.
 
 name: AI Code Review
 description: Two-pass AI review (finder + judge) over the PR diff, plus a plan-aware implementation review when a plan resolves; posts a sticky scorecard comment and flips ai-cr:* labels.
@@ -60,6 +63,10 @@ inputs:
     description: Repo-relative location of the plan, for display in the review comment (untrusted metadata; passed via env, never interpolated into scripts)
     required: false
     default: ""
+  excluded-paths-file:
+    description: Absolute path to the raw `git diff --name-status --no-renames -z` output for the changed paths diff-file excludes (names are untrusted PR content); empty = not passed, so the CLI invocation is byte-identical to the pre-feature one
+    required: false
+    default: ""
   github-token:
     description: Token for the sticky comment + label steps (needs pull-requests write)
     required: true
@@ -93,6 +100,7 @@ runs:
         PROJECT_CONTEXT_FILE: ${{ inputs.project-context-file }}
         PLAN_FILE: ${{ inputs.plan-file }}
         PLAN_PATH: ${{ inputs.plan-path }}
+        EXCLUDED_PATHS_FILE: ${{ inputs.excluded-paths-file }}
       run: |
         ARGS=(--diff-file "$DIFF_FILE" --out-dir .review-out --source-root "$GITHUB_WORKSPACE")
         if [[ -n "$PROJECT_CONTEXT_FILE" ]]; then
@@ -103,6 +111,9 @@ runs:
         # an argument — it is untrusted (the PR body can name the plan).
         if [[ -n "$PLAN_FILE" ]]; then
           ARGS+=(--plan-file "$PLAN_FILE")
+        fi
+        if [[ -n "$EXCLUDED_PATHS_FILE" ]]; then
+          ARGS+=(--excluded-paths-file "$EXCLUDED_PATHS_FILE")
         fi
         npm run review -- "${ARGS[@]}"
 
