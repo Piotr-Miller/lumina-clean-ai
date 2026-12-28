@@ -43,6 +43,11 @@ supabase/.temp/
 # claude code transient scheduled-task lock (harness artifact)
 .claude/scheduled_tasks.lock
 
+# claude code personal settings: each machine's "always allow" grants land here.
+# Untracked since 2026-12-28 (owner decision); settings meant for every clone go
+# in the tracked .claude/settings.json.
+.claude/settings.local.json
+
 # 10x-Workflow course artifacts are LOCAL-ONLY in this public repo (course
 # rule: don't publish the workflow skills; m5l3 explicitly allowlists ONLY
 # 10x-impl-review-ci for public repos — it powers the public CI reviewer).
