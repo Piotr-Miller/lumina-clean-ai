@@ -1,10 +1,11 @@
 ---
 change_id: impl-review-excluded-paths
 title: "Tell the implementation review which changed files the diff excludes"
-status: implemented
+status: archived
+outcome: completed
 created: 2026-12-28
 updated: 2026-12-29
-archived_at: null
+archived_at: 2026-12-28T23:22:35Z
 ---
 
 ## Notes
