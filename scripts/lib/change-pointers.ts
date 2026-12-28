@@ -111,11 +111,6 @@ export const EXEMPTIONS: readonly Exemption[] = [
     reason: "its bytes are pinned by test-photos/s17-benchmark-v2.sha256",
   },
   {
-    kind: "file",
-    path: ".claude/settings.local.json",
-    reason: "permission strings match commands as typed, they are not links",
-  },
-  {
     kind: "pointer",
     path: "packages/code-reviewer/evals/README.md",
     pointer: "context/changes/finder-tool-loop-evals/results/",

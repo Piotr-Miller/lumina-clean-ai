@@ -159,7 +159,6 @@ describe("applyExemptions", () => {
       "prefix packages/code-reviewer/scripts/",
       "prefix supabase/migrations/",
       "file test-photos/s17-benchmark-v2.json",
-      "file .claude/settings.local.json",
       "pointer packages/code-reviewer/evals/README.md",
     ]);
     for (const exemption of EXEMPTIONS) expect(exemption.reason.length).toBeGreaterThan(20);
