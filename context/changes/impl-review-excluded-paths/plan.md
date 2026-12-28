@@ -396,32 +396,32 @@ Before the push, replay the implementation review on PR #431's real inputs with 
 
 #### Automated
 
-- [x] 1.1 Package unit tests pass — 226e7f6
-- [x] 1.2 Package lint passes — 226e7f6
-- [x] 1.3 Package typecheck passes — 226e7f6
-- [x] 1.4 Repo formatting passes — 226e7f6
+- [x] 1.1 Package unit tests pass — 536a3f9
+- [x] 1.2 Package lint passes — 536a3f9
+- [x] 1.3 Package typecheck passes — 536a3f9
+- [x] 1.4 Repo formatting passes — 536a3f9
 
 #### Manual
 
-- [x] 1.5 The owner reads the note's wording and confirms it says what was decided — accepted at bfd5469c633eb25c871f71c0b30bf460c0c319cb
+- [x] 1.5 The owner reads the note's wording and confirms it says what was decided — accepted at cc0fe0b5f66dc9cac632b051e49cd9fdcd4f7584
 
 ### Phase 2: The workflow computes the list and keeps the Markdown-only skip
 
 #### Automated
 
-- [x] 2.1 Package unit tests pass, including the new workflow-step test — aac52fb
-- [x] 2.2 Package lint passes — aac52fb
-- [x] 2.3 Package typecheck passes — aac52fb
-- [x] 2.4 Repo formatting passes — aac52fb
+- [x] 2.1 Package unit tests pass, including the new workflow-step test — 6315c78
+- [x] 2.2 Package lint passes — 6315c78
+- [x] 2.3 Package typecheck passes — 6315c78
+- [x] 2.4 Repo formatting passes — 6315c78
 
 ### Phase 3: Live check on the case that failed
 
 #### Automated
 
-- [x] 3.1 Probe lint passes — 395a2bd
-- [x] 3.2 (paid) Replay of PR #431 with the excluded list, within $0.50 — 395a2bd
+- [x] 3.1 Probe lint passes — 580d8d7
+- [x] 3.2 (paid) Replay of PR #431 with the excluded list, within $0.50 — 580d8d7
 
 #### Manual
 
-- [x] 3.3 The owner hand-reads every draw in the replay artifact and records PASS or FAIL — accepted at bfd5469c633eb25c871f71c0b30bf460c0c319cb
-- [x] 3.4 On this change's own PR, the AI review comment shows the excluded-paths line and no listed path is graded MISSING — accepted at bfd5469c633eb25c871f71c0b30bf460c0c319cb
+- [x] 3.3 The owner hand-reads every draw in the replay artifact and records PASS or FAIL — accepted at cc0fe0b5f66dc9cac632b051e49cd9fdcd4f7584
+- [x] 3.4 On this change's own PR, the AI review comment shows the excluded-paths line and no listed path is graded MISSING — accepted at cc0fe0b5f66dc9cac632b051e49cd9fdcd4f7584

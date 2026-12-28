@@ -3,7 +3,7 @@ change_id: impl-review-excluded-paths
 title: "Tell the implementation review which changed files the diff excludes"
 status: implemented
 created: 2026-12-28
-updated: 2026-12-28
+updated: 2026-12-29
 archived_at: null
 ---
 
@@ -19,3 +19,7 @@ Planning decisions (2026-12-28, /rune-plan):
 - Correction to the note above: the skill trees are **not** in scope. `10x-impl-review-ci` computes the full changed-file list (`SKILL.md:99`) and excludes nothing, so the bug exists only in the `packages/code-reviewer` port, the same place the `diffTruncated` note lives. `check:skills` is unaffected.
 - 2026-12-28: owner accepted 1.5, 3.3 (PASS: T1 and T2 APPROVED, plan_adherence PASS, no finding on a listed path; control C not run, within the $0.50 limit) and 3.4 (PR #434's comment shows "3 changed paths were left out", no listed path graded MISSING) at bfd5469c633eb25c871f71c0b30bf460c0c319cb.
 - 2026-12-28: PR #434 review P1 fixed — `excluded-paths-replay.mjs` now reads `gh variable get OPENROUTER_IMPL_REVIEW_MODEL` itself and records `modelSource`. The recorded run (`replay-431.json`) predates that: the variable was read by hand just before it (`variable OPENROUTER_IMPL_REVIEW_MODEL was not found`, so the package default `anthropic/claude-sonnet-5`, the same model CI ran). P2 (the two pointer exemptions) and P3 (one JSON object per line instead of one `JSON.stringify`) accepted as they are; code-review F1–F3 dismissed (F1 is the planned loud degrade, F2 is covered by the shared glob array, F3 is wrong: `JSON.stringify` escapes quotes and `<` is neutralised).
+- 2026-12-29: re-confirmed 1.5 — was accepted at bfd5469c633eb25c871f71c0b30bf460c0c319cb; accepted at cc0fe0b5f66dc9cac632b051e49cd9fdcd4f7584
+- 2026-12-29: re-confirmed 3.3 — was accepted at bfd5469c633eb25c871f71c0b30bf460c0c319cb; accepted at cc0fe0b5f66dc9cac632b051e49cd9fdcd4f7584
+- 2026-12-29: re-confirmed 3.4 — was accepted at bfd5469c633eb25c871f71c0b30bf460c0c319cb; accepted at cc0fe0b5f66dc9cac632b051e49cd9fdcd4f7584
+- 2026-12-29: Progress SHAs repointed to their master commits after the rebase-merge of PR #434 (226e7f6 → 536a3f9, aac52fb → 6315c78, 395a2bd → 580d8d7; same patch-id).
