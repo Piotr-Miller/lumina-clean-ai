@@ -172,6 +172,16 @@ function renderImplReviewSection(result: PipelineResult): string[] {
           "⚠️ The diff was truncated at 100 KB, so this review saw only part of the change. Findings that claim work is missing may reflect the truncation rather than the PR.",
         ]
       : []),
+    // Deterministic, so the reader learns about the gap whatever the model
+    // did with it: the pass grades planned edits to these files neutrally
+    // (owner decision 2026-12-28, change impl-review-excluded-paths), which
+    // means nothing in its findings will mention them.
+    ...(result.excludedPathCount !== undefined && result.excludedPathCount > 0
+      ? [
+          "",
+          `ℹ️ ${String(result.excludedPathCount)} changed ${result.excludedPathCount === 1 ? "path was" : "paths were"} left out of the reviewed diff (Markdown and generated artifacts); the implementation review was given their names but could not check their content.`,
+        ]
+      : []),
     "",
     sanitizeInline(block.verdictReason),
   ];

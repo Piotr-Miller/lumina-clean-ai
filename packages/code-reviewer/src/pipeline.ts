@@ -9,7 +9,7 @@ import {
   type ImplReviewerOptions,
 } from "./impl-reviewer.js";
 import { createJudge, type Judge, type JudgeCallOptions, type JudgeOptions } from "./judge.js";
-import { type ImplReviewPromptInput, type JudgePromptInput } from "./prompts.js";
+import { type ExcludedPath, type ImplReviewPromptInput, type JudgePromptInput } from "./prompts.js";
 import { asStepCost, asStepProvider } from "./provider-metadata.js";
 import { withOneRetry } from "./retry.js";
 import {
@@ -325,6 +325,16 @@ export function capPlan(text: string): { plan: string; truncated: boolean } {
   return { plan: text.slice(0, PLAN_CAP_CHARS) + PLAN_TRUNCATION_MARKER, truncated: true };
 }
 
+export type { ExcludedPath } from "./prompts.js";
+
+// The excluded-path list is PR-controlled in length too: a PR that moves a
+// whole archive folder lists every file twice (--no-renames: D old + A new).
+// 200 entries is ~14 KB at worst, small beside the 100 KB diff cap, and more
+// than any planned PR so far (#431, the case that motivated the list, had 15).
+// Past the cap the pass is told how many it was not shown, so an unlisted
+// planned path reads as "could not verify", never as MISSING.
+export const EXCLUDED_PATHS_CAP = 200;
+
 export interface PipelineOverrides {
   apiKey?: string;
   reviewModel?: string;
@@ -457,6 +467,15 @@ export interface PipelineInput {
    * `implReview` is absent from the result.
    */
   plan?: { text: string; path?: string };
+  /**
+   * Paths this PR changed that the caller cut out of `diff` — names and git
+   * status only (change impl-review-excluded-paths). UNTRUSTED: the PR controls
+   * its own filenames. Only the implementation-review pass sees them; the
+   * finder and judge inputs are unchanged. Capped here at EXCLUDED_PATHS_CAP.
+   * Absent → `excludedPathCount` is absent from the result and every prompt is
+   * byte-identical to the pre-feature one.
+   */
+  excludedPaths?: readonly ExcludedPath[];
   /**
    * Production observability: fires when a pass is about to be retried, with
    * the pass name, the swallowed first failure, and the pre-retry delay.
@@ -651,6 +670,9 @@ export async function runReviewPipeline(input: PipelineInput): Promise<PipelineR
     // Key absent (not `false`) when the run had no plan, so a plan-less
     // review.json stays byte-identical to what shipped before this feature.
     ...(plan === undefined ? {} : { planTruncated: plan.truncated }),
+    // The total before the cap, and the key absent (not 0) when the caller
+    // supplied no list, so a legacy review.json stays byte-identical.
+    ...(input.excludedPaths === undefined ? {} : { excludedPathCount: input.excludedPaths.length }),
     droppedFindingIdRefs: judgeResult.droppedFindingIdRefs,
     // Key absent when nothing was dropped, so a clean run's review.json is unchanged.
     ...(malformedFindingsDropped > 0 ? { malformedFindingsDropped } : {}),
@@ -697,6 +719,7 @@ async function runImplReviewPass(
 ): Promise<{ implReview?: ImplReviewBlock; implReviewTelemetry?: ImplReviewTelemetry }> {
   const { input, plan } = args;
   if (plan === undefined || input.plan === undefined) return {};
+  const excludedPaths = input.excludedPaths ?? [];
 
   // Cost gate. Stated, never silent: rendering this as the no-plan section
   // would tell the reader something false about their own PR.
@@ -759,6 +782,12 @@ async function runImplReviewPass(
             // what separates "the plan's work is absent" from "absent from the
             // 100 KB we showed you".
             ...(args.diffTruncated ? { diffTruncated: true } : {}),
+            // Spread-empty when absent or empty, so the prompt stays
+            // byte-identical; past the cap the pass learns how many it missed.
+            ...(excludedPaths.length > 0 ? { excludedPaths: excludedPaths.slice(0, EXCLUDED_PATHS_CAP) } : {}),
+            ...(excludedPaths.length > EXCLUDED_PATHS_CAP
+              ? { excludedPathsOmitted: excludedPaths.length - EXCLUDED_PATHS_CAP }
+              : {}),
           },
           { timeoutMs: args.timeoutMs },
         ),

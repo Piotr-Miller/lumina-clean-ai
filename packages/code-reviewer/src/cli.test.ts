@@ -7,6 +7,7 @@ import {
   FINDER_TEXT_CAP_CHARS,
   FINDER_TEXT_TRUNCATION_MARKER,
   formatRejectedOutputLine,
+  parseExcludedPaths,
   REJECTED_OUTPUT_CAP_CHARS,
   REJECTED_OUTPUT_TRUNCATION_MARKER,
   runReviewCli,
@@ -255,6 +256,86 @@ describe("runReviewCli input routing and pipeline wiring", () => {
     expect(inputOf(pipeline).plan).toBeUndefined();
     expect(io.errors).toEqual([]);
     expect(io.files.get(join(".review-out", "review.json"))).not.toContain("planTruncated");
+  });
+
+  // Change impl-review-excluded-paths. The file is review.yml's raw
+  // `git diff --name-status --no-renames -z` output: STATUS\0PATH\0 repeated.
+  describe("--excluded-paths-file", () => {
+    const LIST = "M\0AGENTS.md\0A\0docs/with space.md\0D\0odd\nname.md\0";
+
+    it("forwards the parsed list and logs its size", async () => {
+      const pipeline = okPipeline();
+      const io = fakeIo({ readFile: (path) => (path === "excluded" ? LIST : `content of ${path}`) });
+      expect(await runReviewCli(["--excluded-paths-file", "excluded"], {}, io, pipeline)).toBe(0);
+      expect(inputOf(pipeline).excludedPaths).toEqual([
+        { status: "M", path: "AGENTS.md" },
+        { status: "A", path: "docs/with space.md" },
+        // NUL-separated, so even a newline in a name survives intact here; the
+        // prompt neutralises it later.
+        { status: "D", path: "odd\nname.md" },
+      ]);
+      expect(io.errors).toEqual(["excluded paths supplied: 3"]);
+    });
+
+    // An empty file is the workflow's "nothing was excluded" — a known state,
+    // forwarded as an empty list so the result still reports a count of 0.
+    it("treats an empty file as an empty list", async () => {
+      const pipeline = okPipeline();
+      const io = fakeIo({ readFile: () => "" });
+      expect(await runReviewCli(["--excluded-paths-file", "excluded"], {}, io, pipeline)).toBe(0);
+      expect(inputOf(pipeline).excludedPaths).toEqual([]);
+      expect(io.errors).toEqual(["excluded paths supplied: 0"]);
+    });
+
+    // Advisory input: exit 1 would discard the paid code review. The line must
+    // name the consequence, or "ignored" reads as harmless.
+    it("ignores a malformed file loudly and keeps the run going", async () => {
+      const pipeline = okPipeline();
+      const io = fakeIo({ readFile: () => "M\0AGENTS.md" });
+      expect(await runReviewCli(["--excluded-paths-file", "excluded"], {}, io, pipeline)).toBe(0);
+      expect(inputOf(pipeline).excludedPaths).toBeUndefined();
+      expect(io.errors).toEqual([
+        "excluded paths file is malformed — ignored; the implementation review may grade planned edits to excluded files as MISSING",
+      ]);
+    });
+
+    it("rejects every malformed shape in the parser", () => {
+      expect(parseExcludedPaths("")).toEqual([]);
+      expect(parseExcludedPaths("M\0a.md")).toBeUndefined(); // no final NUL
+      expect(parseExcludedPaths("M\0")).toBeUndefined(); // odd field count
+      expect(parseExcludedPaths("M\0\0")).toBeUndefined(); // empty path
+      expect(parseExcludedPaths("R100\0a.md\0")).toBeUndefined(); // not one capital letter
+      expect(parseExcludedPaths("m\0a.md\0")).toBeUndefined();
+      expect(parseExcludedPaths("T\0a.md\0")).toEqual([{ status: "T", path: "a.md" }]);
+    });
+
+    // The owner's requirement: a diff that is only Markdown never reaches a
+    // model. The list must not turn an empty diff into a reviewable one.
+    it("still rejects an empty diff before reading the list or calling the pipeline", async () => {
+      const pipeline = okPipeline();
+      const readFile = vi.fn((path: string) => (path === "excluded" ? LIST : "  \n"));
+      const io = fakeIo({ readFile });
+      expect(
+        await runReviewCli(["--diff-file", "pr.diff", "--excluded-paths-file", "excluded"], {}, io, pipeline),
+      ).toBe(1);
+      expect(io.errors.at(0)).toContain("Empty diff");
+      expect(pipeline).not.toHaveBeenCalled();
+      expect(readFile).not.toHaveBeenCalledWith("excluded");
+    });
+
+    it("stays byte-identical to the legacy invocation when the flag is absent", async () => {
+      const pipeline = okPipeline();
+      const io = fakeIo();
+      await runReviewCli([], {}, io, pipeline);
+      expect("excludedPaths" in inputOf(pipeline)).toBe(false);
+      expect(io.errors).toEqual([]);
+    });
+
+    it("advertises the flag in the usage line", async () => {
+      const io = fakeIo();
+      expect(await runReviewCli(["--excluded-paths-file"], {}, io, okPipeline())).toBe(1);
+      expect(io.errors.at(0)).toContain("[--excluded-paths-file <path>]");
+    });
   });
 
   it("wires onRetry to a stderr line naming the pass, error, and delay", async () => {

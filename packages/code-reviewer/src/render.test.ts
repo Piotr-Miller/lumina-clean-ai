@@ -360,6 +360,29 @@ describe("renderStickyComment implementation-review section", () => {
       "this review saw only part of the change",
     );
   });
+
+  // Change impl-review-excluded-paths: the pass grades planned edits to excluded
+  // files neutrally, so nothing in its findings mentions them. This line is how
+  // the reader learns about the gap, whatever the model did.
+  it("states how many changed paths the reviewed diff left out, beside the verdict", () => {
+    const comment = renderStickyComment(result({ implReview: reviewed(), excludedPathCount: 15 }));
+    expect(comment).toContain(
+      "ℹ️ 15 changed paths were left out of the reviewed diff (Markdown and generated artifacts); the implementation review was given their names but could not check their content.",
+    );
+    expect(renderStickyComment(result({ implReview: reviewed(), excludedPathCount: 1 }))).toContain(
+      "ℹ️ 1 changed path was left out of the reviewed diff",
+    );
+  });
+
+  it("adds no excluded-paths line for a count of zero, an absent count, or a pass that did not review", () => {
+    const line = "left out of the reviewed diff";
+    expect(renderStickyComment(result({ implReview: reviewed(), excludedPathCount: 0 }))).not.toContain(line);
+    expect(renderStickyComment(result({ implReview: reviewed() }))).not.toContain(line);
+    expect(
+      renderStickyComment(result({ implReview: { status: "failed", error: "boom" }, excludedPathCount: 4 })),
+    ).not.toContain(line);
+    expect(renderStickyComment(result({ excludedPathCount: 4 }))).not.toContain(line);
+  });
 });
 
 describe("renderStickyComment gated implementation review", () => {
