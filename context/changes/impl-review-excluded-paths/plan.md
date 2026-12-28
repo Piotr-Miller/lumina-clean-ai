@@ -418,8 +418,8 @@ Before the push, replay the implementation review on PR #431's real inputs with 
 
 #### Automated
 
-- [x] 3.1 Probe lint passes
-- [x] 3.2 (paid) Replay of PR #431 with the excluded list, within $0.50
+- [x] 3.1 Probe lint passes — 395a2bd
+- [x] 3.2 (paid) Replay of PR #431 with the excluded list, within $0.50 — 395a2bd
 
 #### Manual
 
