@@ -409,17 +409,17 @@ Before the push, replay the implementation review on PR #431's real inputs with 
 
 #### Automated
 
-- [x] 2.1 Package unit tests pass, including the new workflow-step test
-- [x] 2.2 Package lint passes
-- [x] 2.3 Package typecheck passes
-- [x] 2.4 Repo formatting passes
+- [x] 2.1 Package unit tests pass, including the new workflow-step test — aac52fb
+- [x] 2.2 Package lint passes — aac52fb
+- [x] 2.3 Package typecheck passes — aac52fb
+- [x] 2.4 Repo formatting passes — aac52fb
 
 ### Phase 3: Live check on the case that failed
 
 #### Automated
 
-- [ ] 3.1 Probe lint passes
-- [ ] 3.2 (paid) Replay of PR #431 with the excluded list, within $0.50
+- [x] 3.1 Probe lint passes
+- [x] 3.2 (paid) Replay of PR #431 with the excluded list, within $0.50
 
 #### Manual
 

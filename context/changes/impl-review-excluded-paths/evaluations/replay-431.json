@@ -1,0 +1,220 @@
+{
+  "change": "impl-review-excluded-paths",
+  "phase": 3,
+  "purpose": "Replay of the implementation review on real PR inputs, with (T) and without (C) the excluded-paths list",
+  "preRegistered": "context/changes/impl-review-excluded-paths/plan.md, Phase 3, 'Pre-registered result'",
+  "createdAt": "2026-12-28T21:56:37.708Z",
+  "dryRun": false,
+  "model": "anthropic/claude-sonnet-5",
+  "maxUsd": 0.5,
+  "inputs": {
+    "base": "2a472fdd3bf48fce79a16c8e008ee6413ac97136",
+    "head": "65d347c00d89cf878a4cec248c740b75fe8cd530",
+    "baseRef": "master",
+    "planPath": "context/changes/stale-change-pointers/plan.md",
+    "planChars": 29920,
+    "planTruncated": false,
+    "rawDiffBytes": 37031,
+    "diffBytes": 37031,
+    "diffTruncated": false,
+    "diffFiles": [
+      "astro.config.mjs",
+      "package.json",
+      "packages/code-reviewer/src/output-repair.ts",
+      "packages/code-reviewer/src/prompts.ts",
+      "scripts/check-change-pointers.ts",
+      "scripts/lib/change-pointers.ts",
+      "src/components/Nav.astro",
+      "src/lib/engines/chroma-denoise.ts",
+      "src/lib/enhance-strings.ts",
+      "src/lib/idle-session.ts",
+      "src/lib/services/bread.ts",
+      "supabase/functions/enhance/index.ts",
+      "tests/change-pointers.repo.test.ts",
+      "tests/change-pointers.test.ts",
+      "tests/e2e/admin-panel-hidden-from-non-admin.spec.ts",
+      "vitest.config.stryker.ts"
+    ],
+    "excludedPathCount": 15,
+    "excludedPaths": [
+      {
+        "status": "M",
+        "path": ".agents/skills/gauntlet-loop/references/bars.md"
+      },
+      {
+        "status": "M",
+        "path": ".claude/skills/gauntlet-loop/references/bars.md"
+      },
+      {
+        "status": "M",
+        "path": "AGENTS.md"
+      },
+      {
+        "status": "M",
+        "path": "context/changes/local-engine-ceiling/change.md"
+      },
+      {
+        "status": "M",
+        "path": "context/changes/maxim-cloud-path/change.md"
+      },
+      {
+        "status": "A",
+        "path": "context/changes/stale-change-pointers/change.md"
+      },
+      {
+        "status": "A",
+        "path": "context/changes/stale-change-pointers/plan-brief.md"
+      },
+      {
+        "status": "A",
+        "path": "context/changes/stale-change-pointers/reviews/impl-review-ecb3e49.md"
+      },
+      {
+        "status": "M",
+        "path": "context/foundation/github-issues.md"
+      },
+      {
+        "status": "M",
+        "path": "context/foundation/production-config.md"
+      },
+      {
+        "status": "M",
+        "path": "context/foundation/roadmap.md"
+      },
+      {
+        "status": "M",
+        "path": "context/foundation/test-plan.md"
+      },
+      {
+        "status": "M",
+        "path": "idea-notes.md"
+      },
+      {
+        "status": "M",
+        "path": "packages/code-reviewer/evals/README.md"
+      },
+      {
+        "status": "M",
+        "path": "test-photos/README.md"
+      }
+    ],
+    "excludedPathsOmitted": 0,
+    "diffStepSha256": "265471c74caa44dcc3ba03960bf88db6fe42745e6cd9c456d62bd6a8e0e78db0",
+    "diffStepLog": "37031 $RUNNER_TEMP/pr.diff\nexcluded changed paths: 15\n",
+    "instructionsSha256": "ca703f31e1c08b6bdd971e2046cf527331e3d6cd257cfc57bd5342ef48dcb35c",
+    "promptWithListSha256": "057180f38ba2d9a459c8e74d627d7046ae69dfc99d29f5a47f9742888db1d0fd",
+    "promptWithListChars": 68835,
+    "promptControlSha256": "27fefab2734e17b79514e46c7c7e558f614c969e839572600710d75e99c3b7c8",
+    "promptControlChars": 67124
+  },
+  "pricing": {
+    "source": "https://openrouter.ai/api/v1/models/anthropic/claude-sonnet-5/endpoints",
+    "readAt": "2026-12-28T21:56:37.854Z",
+    "promptUsdPerToken": 0.000002,
+    "completionUsdPerToken": 0.00001,
+    "worstCaseWithListUsd": 0.377848,
+    "worstCaseControlUsd": 0.37670600000000004
+  },
+  "keyUsage": {
+    "before": {
+      "readAt": "2026-12-28T21:56:37.886Z",
+      "usage": 69.76939213,
+      "limitRemaining": 130.23060787
+    },
+    "after": {
+      "readAt": "2026-12-28T22:00:17.473Z",
+      "usage": 69.92226213,
+      "limitRemaining": 130.07773787000002
+    }
+  },
+  "draws": [
+    {
+      "label": "T1",
+      "withList": true,
+      "boundUsd": 0.377848,
+      "startedAt": "2026-12-28T21:56:37.889Z",
+      "ok": true,
+      "verdict": "APPROVED",
+      "grades": {
+        "plan_adherence": "PASS",
+        "scope_discipline": "PASS",
+        "safety_quality": "PASS",
+        "architecture": "PASS",
+        "pattern_consistency": "PASS",
+        "test_coverage": "PASS",
+        "success_criteria": "PASS"
+      },
+      "result": {
+        "grades": {
+          "plan_adherence": "PASS",
+          "scope_discipline": "PASS",
+          "safety_quality": "PASS",
+          "architecture": "PASS",
+          "pattern_consistency": "PASS",
+          "test_coverage": "PASS",
+          "success_criteria": "PASS"
+        },
+        "verdict": "APPROVED",
+        "verdictReason": "All 10 visible (non-excluded) pointer repoints match the plan's checklist exactly, both planned library/CLI/test files were added with contracts matching the plan's Phase 1 and Phase 2 specifications, the stryker exclusion and package.json script were wired in as planned, and no excluded tooling paths were touched.",
+        "findings": []
+      },
+      "durationMs": 90365,
+      "model": "anthropic/claude-sonnet-5",
+      "steps": [
+        {
+          "inputTokens": 31335,
+          "outputTokens": 9020,
+          "cost": 0.15287,
+          "provider": "anthropic/claude-sonnet-5"
+        }
+      ],
+      "attempts": 1,
+      "cost": 0.15287
+    },
+    {
+      "label": "T2",
+      "withList": true,
+      "boundUsd": 0.19108750000000002,
+      "startedAt": "2026-12-28T21:58:08.256Z",
+      "ok": true,
+      "verdict": "APPROVED",
+      "grades": {
+        "plan_adherence": "PASS",
+        "scope_discipline": "PASS",
+        "safety_quality": "PASS",
+        "architecture": "PASS",
+        "pattern_consistency": "PASS",
+        "test_coverage": "PASS",
+        "success_criteria": "PASS"
+      },
+      "result": {
+        "grades": {
+          "plan_adherence": "PASS",
+          "scope_discipline": "PASS",
+          "safety_quality": "PASS",
+          "architecture": "PASS",
+          "pattern_consistency": "PASS",
+          "test_coverage": "PASS",
+          "success_criteria": "PASS"
+        },
+        "verdict": "APPROVED",
+        "verdictReason": "Every planned pointer repoint lands exactly where the plan specified (verified by line and target), the Phase 1 guard core/CLI/tests and Phase 2 repo-wide test plus Stryker exclusion match their contracts precisely, and no excluded or out-of-scope work was touched.",
+        "findings": []
+      },
+      "durationMs": 129180,
+      "model": "anthropic/claude-sonnet-5",
+      "steps": [
+        {
+          "inputTokens": 31335,
+          "outputTokens": 12465,
+          "cost": 0.18732,
+          "provider": "anthropic/claude-sonnet-5"
+        }
+      ],
+      "attempts": 1,
+      "cost": 0.18732
+    }
+  ],
+  "spentUsd": 0.34019,
+  "stoppedBecause": "before C: spent $0.3402 + bound $0.2341 > $0.50"
+}
