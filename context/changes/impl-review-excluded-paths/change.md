@@ -1,0 +1,19 @@
+---
+change_id: impl-review-excluded-paths
+title: "Tell the implementation review which changed files the diff excludes"
+status: implementing
+created: 2026-12-28
+updated: 2026-12-28
+archived_at: null
+---
+
+## Notes
+
+Tell ai-review's implementation review which changed files the diff excludes, so it stops grading them MISSING. Since #237 (2026-09-21) review.yml cuts all **/*.md from the one pr.diff that both the finder and the implementation review read; the implementation review is never told, so every planned edit to a .md file becomes MISSING → plan_adherence FAIL → REJECTED (seen on PR #431: P1 listed exactly the 24 repoints in .md files, P2 the AGENTS.md bullet). Owner decision 2026-12-28: option B — pass the names of the changed-but-excluded paths (no content) plus a prompt note modelled on the existing diffTruncated note (prompts.ts:264): do not grade them MISSING, say they could not be verified. Owner requirement, verbatim: "B, ale w dalszym ciagu chce, zeby diff tylko z pikami md nie przechodzil wszytskich czeków" — a PR whose diff is only Markdown must still skip (today: empty pr.diff → SKIP_REVIEW, no provider call); the exact scope of "all checks" (AI review only, or also CI's docs-only skip) is to be confirmed in /rune-plan. The prompt is a transcription of the public 10x-impl-review-ci skill pinned by prompts.test.ts, so both skill trees and check:skills are in scope. Push, merge and spend still need the owner.
+
+Planning decisions (2026-12-28, /rune-plan):
+
+- "All checks" means the AI review only. CI's docs-only skip (`scripts/lib/docs-only.ts`) stays unchanged (owner answer).
+- A planned change to a listed excluded path is graded neutrally: not MISSING, no finding, no grade lowered. The comment carries a deterministic count line (owner answer).
+- Live verification: a paid replay of PR #431 (≤ $0.50) plus this change's own PR run (owner answer).
+- Correction to the note above: the skill trees are **not** in scope. `10x-impl-review-ci` computes the full changed-file list (`SKILL.md:99`) and excludes nothing, so the bug exists only in the `packages/code-reviewer` port, the same place the `diffTruncated` note lives. `check:skills` is unaffected.

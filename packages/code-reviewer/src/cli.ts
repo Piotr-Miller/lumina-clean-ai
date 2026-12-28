@@ -1,6 +1,6 @@
 import { join } from "node:path";
 
-import { runReviewPipeline, type FinderStepInfo, type PipelineInput } from "./pipeline.js";
+import { runReviewPipeline, type ExcludedPath, type FinderStepInfo, type PipelineInput } from "./pipeline.js";
 import { renderStickyComment } from "./render.js";
 import type { PipelineResult } from "./schemas.js";
 import { createDiffScopedSourceForDiff } from "./source-provider.js";
@@ -43,6 +43,13 @@ interface CliArgs {
    * empty → no plan, which is a known state, not an error.
    */
   planFile?: string;
+  /**
+   * The changed paths the workflow cut out of the diff, as the raw output of
+   * `git diff --name-status --no-renames -z` (STATUS\0PATH\0 …). Names only,
+   * UNTRUSTED (the PR controls its filenames). Absent → the run is
+   * byte-identical to the pre-feature invocation, stderr included.
+   */
+  excludedPathsFile?: string;
 }
 
 export function parseArgs(argv: string[]): CliArgs {
@@ -65,13 +72,38 @@ export function parseArgs(argv: string[]): CliArgs {
     } else if (flag === "--plan-file" && value !== undefined) {
       args.planFile = value;
       i += 1;
+    } else if (flag === "--excluded-paths-file" && value !== undefined) {
+      args.excludedPathsFile = value;
+      i += 1;
     } else {
       throw new Error(
-        `Unknown or valueless argument: ${flag ?? ""}. Usage: npm run review -- --diff-file <path> [--out-dir <dir>] [--project-context-file <path>] [--source-root <dir>] [--plan-file <path>]`,
+        `Unknown or valueless argument: ${flag ?? ""}. Usage: npm run review -- --diff-file <path> [--out-dir <dir>] [--project-context-file <path>] [--source-root <dir>] [--plan-file <path>] [--excluded-paths-file <path>]`,
       );
     }
   }
   return args;
+}
+
+/**
+ * Parses `git diff --name-status --no-renames -z` output: STATUS\0PATH\0
+ * repeated, every field NUL-terminated. Returns undefined when the text is not
+ * that shape — an odd field count, a missing final NUL, an empty path, or a
+ * status that is not one capital letter (--no-renames means no R/C entries
+ * with a second path) — so the caller can say so rather than guess.
+ */
+export function parseExcludedPaths(text: string): ExcludedPath[] | undefined {
+  if (text === "") return [];
+  if (!text.endsWith("\0")) return undefined;
+  const fields = text.slice(0, -1).split("\0");
+  if (fields.length % 2 !== 0) return undefined;
+  const entries: ExcludedPath[] = [];
+  for (let i = 0; i < fields.length; i += 2) {
+    const status = fields.at(i) ?? "";
+    const path = fields.at(i + 1) ?? "";
+    if (!/^[A-Z]$/.test(status) || path === "") return undefined;
+    entries.push({ status, path });
+  }
+  return entries;
 }
 
 /** CI default for the finder's loop budget when a source is active. */
@@ -358,11 +390,29 @@ export async function runReviewCli(
       }
     }
 
+    // Advisory input, so a bad file degrades loudly instead of failing: an
+    // exit 1 here would throw away the paid code review over an extra the
+    // implementation review merely benefits from. The line names the
+    // consequence, because "ignored" alone reads as harmless.
+    let excludedInput: Pick<PipelineInput, "excludedPaths"> = {};
+    if (args.excludedPathsFile !== undefined) {
+      const parsed = parseExcludedPaths(io.readFile(args.excludedPathsFile));
+      if (parsed === undefined) {
+        io.logError(
+          "excluded paths file is malformed — ignored; the implementation review may grade planned edits to excluded files as MISSING",
+        );
+      } else {
+        excludedInput = { excludedPaths: parsed };
+        io.logError(`excluded paths supplied: ${String(parsed.length)}`);
+      }
+    }
+
     const result = await pipeline({
       diff,
       ...sourceInputs,
       onFinderStep,
       ...planInput,
+      ...excludedInput,
       prTitle: env.PR_TITLE,
       prBody: env.PR_BODY,
       timeouts: {

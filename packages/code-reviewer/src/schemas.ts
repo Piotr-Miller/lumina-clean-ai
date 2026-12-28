@@ -254,6 +254,13 @@ export interface PipelineResult {
    * plan-less review.json is byte-identical to the pre-feature shape.
    */
   planTruncated?: boolean;
+  /**
+   * How many changed paths the caller cut out of the reviewed diff (Markdown
+   * and generated artifacts), before EXCLUDED_PATHS_CAP. Present only when the
+   * caller supplied a list — absent otherwise, so a legacy review.json is
+   * byte-identical. Only the implementation review is told their names.
+   */
+  excludedPathCount?: number;
   droppedFindingIdRefs: number;
   /**
    * Findings the finder wrote but the schema rejected, dropped whole so the

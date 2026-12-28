@@ -17,6 +17,7 @@ import {
   capPlan,
   DIFF_CAP_BYTES,
   DIFF_TRUNCATION_MARKER,
+  EXCLUDED_PATHS_CAP,
   orderDiffForCap,
   PLAN_CAP_CHARS,
   PLAN_TRUNCATION_MARKER,
@@ -949,6 +950,112 @@ describe("runReviewPipeline implementation-review pass", () => {
     });
     expect(seen.at(0)?.diffTruncated).toBe(true);
     expect(seen.at(0)?.planTruncated).toBeUndefined();
+  });
+
+  // Change impl-review-excluded-paths: the names reach the implementation
+  // review alone. The finder's own invisible-files note was measured inert and
+  // reverted (r5-finder-truncation-note), so the finder and judge inputs must
+  // be byte-identical with and without the list.
+  describe("excluded paths", () => {
+    const EXCLUDED = [
+      { status: "M", path: "AGENTS.md" },
+      { status: "D", path: "context/changes/x/old.md" },
+    ];
+
+    it("hands the list to the implementation review only, and counts it in the result", async () => {
+      const seen: { excludedPaths?: readonly { status: string; path: string }[]; omitted?: number }[] = [];
+      const result = await runReviewPipeline({
+        diff: SMALL_DIFF,
+        plan: PLAN,
+        excludedPaths: EXCLUDED,
+        deps: {
+          ...twoPasses,
+          implReviewer: (input) => {
+            seen.push({ excludedPaths: input.excludedPaths, omitted: input.excludedPathsOmitted });
+            return Promise.resolve(implReviewResult());
+          },
+        },
+      });
+      expect(seen.at(0)?.excludedPaths).toEqual(EXCLUDED);
+      expect(seen.at(0)?.omitted).toBeUndefined();
+      expect(result.excludedPathCount).toBe(2);
+    });
+
+    it("gives the finder and the judge byte-identical input with and without the list", async () => {
+      const capture = async (excludedPaths?: typeof EXCLUDED) => {
+        const finderInputs: unknown[] = [];
+        const judgeInputs: unknown[] = [];
+        await runReviewPipeline({
+          diff: SMALL_DIFF,
+          plan: PLAN,
+          ...(excludedPaths === undefined ? {} : { excludedPaths }),
+          deps: {
+            finder: (unit) => {
+              finderInputs.push(unit);
+              return Promise.resolve({ summary: "s", findings: [] });
+            },
+            judge: (input) => {
+              judgeInputs.push(input);
+              return Promise.resolve(judgeResult());
+            },
+            implReviewer: () => Promise.resolve(implReviewResult()),
+          },
+        });
+        return JSON.stringify({ finderInputs, judgeInputs });
+      };
+      expect(await capture(EXCLUDED)).toBe(await capture());
+    });
+
+    it("caps the list and tells the pass how many it dropped", async () => {
+      const many = Array.from({ length: EXCLUDED_PATHS_CAP + 1 }, (_, i) => ({
+        status: "M",
+        path: `doc-${String(i)}.md`,
+      }));
+      const seen: { count?: number; omitted?: number; last?: string }[] = [];
+      const result = await runReviewPipeline({
+        diff: SMALL_DIFF,
+        plan: PLAN,
+        excludedPaths: many,
+        deps: {
+          ...twoPasses,
+          implReviewer: (input) => {
+            seen.push({
+              count: input.excludedPaths?.length,
+              omitted: input.excludedPathsOmitted,
+              last: input.excludedPaths?.at(-1)?.path,
+            });
+            return Promise.resolve(implReviewResult());
+          },
+        },
+      });
+      expect(seen.at(0)).toEqual({ count: 200, omitted: 1, last: "doc-199.md" });
+      // The result reports the PR's real total, not the capped count.
+      expect(result.excludedPathCount).toBe(201);
+    });
+
+    it("sends no list field for an empty list, and omits the count when none was supplied", async () => {
+      const seen: { hasList: boolean; hasOmitted: boolean }[] = [];
+      const withEmpty = await runReviewPipeline({
+        diff: SMALL_DIFF,
+        plan: PLAN,
+        excludedPaths: [],
+        deps: {
+          ...twoPasses,
+          implReviewer: (input) => {
+            seen.push({ hasList: "excludedPaths" in input, hasOmitted: "excludedPathsOmitted" in input });
+            return Promise.resolve(implReviewResult());
+          },
+        },
+      });
+      expect(seen.at(0)).toEqual({ hasList: false, hasOmitted: false });
+      expect(withEmpty.excludedPathCount).toBe(0);
+      const legacy = await runReviewPipeline({
+        diff: SMALL_DIFF,
+        plan: PLAN,
+        deps: { ...twoPasses, implReviewer: () => Promise.resolve(implReviewResult()) },
+      });
+      expect("excludedPathCount" in legacy).toBe(false);
+    });
   });
 
   // The pass runs AFTER the judge, so a throw here would discard a complete,
