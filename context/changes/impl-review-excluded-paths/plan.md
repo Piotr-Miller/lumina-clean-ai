@@ -403,7 +403,7 @@ Before the push, replay the implementation review on PR #431's real inputs with 
 
 #### Manual
 
-- [ ] 1.5 The owner reads the note's wording and confirms it says what was decided
+- [x] 1.5 The owner reads the note's wording and confirms it says what was decided — accepted at bfd5469c633eb25c871f71c0b30bf460c0c319cb
 
 ### Phase 2: The workflow computes the list and keeps the Markdown-only skip
 
@@ -423,5 +423,5 @@ Before the push, replay the implementation review on PR #431's real inputs with 
 
 #### Manual
 
-- [ ] 3.3 The owner hand-reads every draw in the replay artifact and records PASS or FAIL
-- [ ] 3.4 On this change's own PR, the AI review comment shows the excluded-paths line and no listed path is graded MISSING
+- [x] 3.3 The owner hand-reads every draw in the replay artifact and records PASS or FAIL — accepted at bfd5469c633eb25c871f71c0b30bf460c0c319cb
+- [x] 3.4 On this change's own PR, the AI review comment shows the excluded-paths line and no listed path is graded MISSING — accepted at bfd5469c633eb25c871f71c0b30bf460c0c319cb

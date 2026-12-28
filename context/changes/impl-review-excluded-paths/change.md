@@ -17,3 +17,4 @@ Planning decisions (2026-12-28, /rune-plan):
 - A planned change to a listed excluded path is graded neutrally: not MISSING, no finding, no grade lowered. The comment carries a deterministic count line (owner answer).
 - Live verification: a paid replay of PR #431 (≤ $0.50) plus this change's own PR run (owner answer).
 - Correction to the note above: the skill trees are **not** in scope. `10x-impl-review-ci` computes the full changed-file list (`SKILL.md:99`) and excludes nothing, so the bug exists only in the `packages/code-reviewer` port, the same place the `diffTruncated` note lives. `check:skills` is unaffected.
+- 2026-12-28: owner accepted 1.5, 3.3 (PASS: T1 and T2 APPROVED, plan_adherence PASS, no finding on a listed path; control C not run, within the $0.50 limit) and 3.4 (PR #434's comment shows "3 changed paths were left out", no listed path graded MISSING) at bfd5469c633eb25c871f71c0b30bf460c0c319cb.
